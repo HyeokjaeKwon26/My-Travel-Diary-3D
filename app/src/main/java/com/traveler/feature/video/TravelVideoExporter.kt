@@ -9,6 +9,7 @@ import android.os.Environment
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import com.traveler.core.model.Trip
+import com.traveler.core.model.resolvedSubtitle
 import com.traveler.feature.map.renderer.TravelMapRenderModel
 import com.traveler.core.media.StoryDurationProfile
 import com.traveler.feature.map.story.StoryEndCard
@@ -58,7 +59,7 @@ object TravelVideoExporter {
             title = trip.title,
             dateRangeStr = if (trip.startDateIso == trip.endDateIso) trip.startDateIso
                 else "${trip.startDateIso} — ${trip.endDateIso}",
-            subtitle = "My Travel Diary 3D",
+            subtitle = trip.resolvedSubtitle(),
             durationSeconds = 2.0f
         )
 
@@ -93,7 +94,12 @@ object TravelVideoExporter {
         onProgress: ((Float) -> Unit)? = null
     ): File? = withContext(Dispatchers.IO) {
         val safeModel = if (generalizeHomeAddress) com.traveler.feature.video.ExportPrivacy.generalize(renderModel) else renderModel
-        val safeTrip = if (generalizeHomeAddress) trip.copy(title = com.traveler.feature.video.ExportPrivacy.title(trip.title)) else trip
+        val safeTrip = if (generalizeHomeAddress) trip.copy(
+            title = ExportPrivacy.title(trip.title),
+            bookEdits = trip.bookEdits.copy(tripSubtitle = trip.bookEdits.tripSubtitle?.let {
+                it.takeIf { text -> ExportPrivacy.title(text) == text }.orEmpty()
+            })
+        ) else trip
         val timeline = buildExportTimeline(safeTrip, safeModel, profile)
         val terrain = com.traveler.core.terrain.JourneyTerrain.load(context,renderModel)
         val frozenMaps=ExportMapSnapshot.create(context) { onProgress?.invoke(it*.03f) }

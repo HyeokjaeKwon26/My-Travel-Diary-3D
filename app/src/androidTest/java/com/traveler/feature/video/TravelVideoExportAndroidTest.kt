@@ -18,18 +18,22 @@ import java.io.File
 class TravelVideoExportAndroidTest {
 
     private fun createSyntheticTrip(): Pair<Trip, TravelMapRenderModel> {
+        val start = java.time.Instant.parse("2026-08-16T19:00:00Z").toEpochMilli()
+        val zone = "America/New_York"
         val visit1 = Visit(
+            timezoneId = zone,
             id = "v_nyc",
             location = GeoPoint(40.7128, -74.0060),
-            startTimestampEpochMs = 1723800000000L,
-            endTimestampEpochMs = 1723807200000L,
+            startTimestampEpochMs = start,
+            endTimestampEpochMs = start + 7200000L,
             confidence = 0.95f,
             placeName = "New York City"
         )
         val drive1 = MovementSegment(
+            startTimezoneId = zone, endTimezoneId = zone,
             id = "s_drive",
-            startTimestampEpochMs = 1723807200000L,
-            endTimestampEpochMs = 1723814400000L,
+            startTimestampEpochMs = start + 7200000L,
+            endTimestampEpochMs = start + 14400000L,
             startPoint = GeoPoint(40.7128, -74.0060),
             endPoint = GeoPoint(42.1292, -80.0851),
             distanceMeters = 600_000.0,
@@ -37,20 +41,28 @@ class TravelVideoExportAndroidTest {
             transport = TransportPrediction(TransportMode.CAR, 0.95f, "Interstate")
         )
         val visit2 = Visit(
+            timezoneId = zone,
             id = "v_erie",
             location = GeoPoint(42.1292, -80.0851),
-            startTimestampEpochMs = 1723814400000L,
-            endTimestampEpochMs = 1723821600000L,
+            startTimestampEpochMs = start + 14400000L,
+            endTimestampEpochMs = start + 21600000L,
             confidence = 0.95f,
             placeName = "Erie"
         )
 
+        // A real decodable JPEG fixture, isolated from the device photo library.
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val image = File(context.cacheDir, "film-sample.jpg")
+        val bitmap = android.graphics.Bitmap.createBitmap(1280, 800, android.graphics.Bitmap.Config.ARGB_8888)
+        FilmTitles().draw(android.graphics.Canvas(bitmap),1280,800,"","",emptyList(),false,.28f,1f)
+        image.outputStream().use { check(bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG,96,it)) }
+        bitmap.recycle()
         val photo1 = MediaItem(
             id = "p_nyc_1",
-            contentUriString = "android.resource://${com.traveler.BuildConfig.APPLICATION_ID}/drawable/ic_launcher_background",
+            contentUriString = android.net.Uri.fromFile(image).toString(),
             fileName = "times_square.jpg",
             mimeType = "image/jpeg",
-            timestampEpochMs = 1723803600000L,
+            timestampEpochMs = start + 3600000L,
             timestampConfidence = TimestampConfidence.EXIF_EXACT,
             location = GeoPoint(40.7580, -73.9855),
             locationConfidence = LocationConfidenceLevel.GPS_EXACT,
@@ -63,7 +75,7 @@ class TravelVideoExportAndroidTest {
             id = "trip_test_east",
             title = "East Coast Adventure",
             startDateIso = "2026-08-16",
-            endDateIso = "2026-08-21",
+            endDateIso = "2026-08-16",
             totalDistanceMeters = 600_000.0,
             days = listOf(
                 TripDay(
@@ -304,7 +316,7 @@ class TravelVideoExportAndroidTest {
                 videoFile = tempFile,
                 tripTitle = "East Adventure",
                 startDateIso = "2026-08-16",
-                endDateIso = "2026-08-21"
+                endDateIso = "2026-08-16"
             )
 
             assertNotNull("MediaStore URI must not be null", uri)

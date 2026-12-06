@@ -320,6 +320,18 @@ class TripRepositoryImpl(
         }
     }
 
+    suspend fun renameTrip(id: String, title: String, subtitle: String?, english: Boolean): BookEdits =
+        database.withTransaction {
+            val dao = database.tripDao()
+            val old = checkNotNull(dao.getTripById(id)) { "여행을 찾을 수 없습니다." }
+            val clean = title.trim()
+            require(clean.isNotEmpty() && (clean.length <= 100 || clean == old.title.trim()))
+            check(dao.rename(id, clean) == 1)
+            editBook(id) { current ->
+                current.copy(tripSubtitle = subtitle?.trim(), subtitleEnglish = english)
+            }
+        }
+
     suspend fun editBook(tripId: String, transform: (BookEdits) -> BookEdits): BookEdits = database.withTransaction {
         val dao = database.tripDao()
         check(dao.getTripById(tripId) != null) { "여행을 찾을 수 없습니다." }

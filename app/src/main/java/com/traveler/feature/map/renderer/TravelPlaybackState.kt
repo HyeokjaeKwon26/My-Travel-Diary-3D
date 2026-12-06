@@ -28,7 +28,9 @@ data class TravelPlaybackState(
     val currentSpeedKmh: Double = 0.0,
     val currentTraveledDistanceMeters: Double = 0.0,
     val totalTripDistanceMeters: Double = 0.0,
-    val animationTimeSeconds: Double? = null
+    val animationTimeSeconds: Double? = null,
+    // Exact eased distance fraction, including pauses for media. Independent of timestamp rounding.
+    val routeFraction: Double? = null
 ) {
     val isRecordingGap: Boolean get() = currentSegment?.isRecordingGap == true
 }

@@ -6,6 +6,9 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface TripDao {
+    @Query("UPDATE trips SET title = :title WHERE id = :tripId")
+    suspend fun rename(tripId: String, title: String): Int
+
     @Query("SELECT content FROM photo_book_edits WHERE tripId = :tripId")
     suspend fun bookContent(tripId: String): String?
 

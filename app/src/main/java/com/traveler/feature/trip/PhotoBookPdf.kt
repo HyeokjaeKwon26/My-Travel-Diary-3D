@@ -1,5 +1,6 @@
 package com.traveler.feature.trip
 
+import com.traveler.core.model.resolvedSubtitle
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -47,7 +48,7 @@ internal object PhotoBookPdf {
                     try {
                         val c = page.canvas
                         c.drawColor(paper)
-                        if (index == 0) cover(context, c, book, chapters)
+                        if (index == 0) cover(context, c, book, chapters, places, writing)
                         else {
                             val (ch, note) = pages[index - 1]
                             if (index > 1 && pages[index - 2].first.key == ch.key) {
@@ -71,10 +72,13 @@ internal object PhotoBookPdf {
         } finally { temp.delete() }
     }
 
-    private fun cover(ctx: Context, c: Canvas, book: PhotoBook, chapters: List<BookChapter>) {
+    private fun cover(ctx: Context, c: Canvas, book: PhotoBook, chapters: List<BookChapter>, places: Boolean, writing: Boolean) {
         label(c, "여행 사진책", 36, 30, 260, 16, muted, bold = true)
         label(c, "${book.trip.startDateIso}   —   ${book.trip.endDateIso}", 36, 65, 520, 15, accent)
         label(c, book.title, 34, 103, 525, 40, ink, 2, serif = true)
+        val subtitle = if (places) book.subtitle else book.trip.resolvedSubtitle(includePlaces = false)
+        if ((writing || book.trip.bookEdits.tripSubtitle == null) && subtitle.isNotBlank())
+            label(c, subtitle, 36, 207, 522, 15, muted)
         val image = book.coverFor(chapters)
         if (image != null) photo(ctx, c, image, Rect(36, 240, 559, 666))
         else {

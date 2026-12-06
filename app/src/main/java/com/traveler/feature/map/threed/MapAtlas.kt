@@ -15,7 +15,7 @@ internal data class AtlasRequest(val window: OfflineMapDrape.Window, val tiles: 
 internal data class MapAtlas(val request: AtlasRequest, val bitmap: Bitmap, val base: FloatBuffer)
 
 /** One owner for raster/mesh preparation. Export calls it synchronously; live playback uses a worker. */
-internal class MapAtlasPainter(context: Context, private val streets: StreetMapSession) : AutoCloseable {
+internal class MapAtlasPainter(context: Context, private val streets: StreetMapSession, private val film: Boolean = false) : AutoCloseable {
     private val drape by lazy { OfflineMapDrape(context) }
     private var window: OfflineMapDrape.Window? = null
     private var reference: Bitmap? = null
@@ -26,7 +26,7 @@ internal class MapAtlasPainter(context: Context, private val streets: StreetMapS
     fun prepare(request: AtlasRequest): MapAtlas {
         if (window != request.window) {
             reference?.recycle()
-            reference = drape.rasterize(request.window)
+            reference = drape.rasterize(request.window, film = film)
             base = buildBase(request.window)
             window = request.window
         }

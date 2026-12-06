@@ -95,6 +95,8 @@ internal fun PhotoBookScreen(book: PhotoBook, initialChapter: String? = null, on
                 TextButton(onClick = { exportOpen = true }) { Text("PDF 저장", color = fern) }
             }
         }
+        if (book.subtitle.isNotBlank()) Text(book.subtitle, Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+            color = fern, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
         HorizontalPager(state = pager, key = { chapters[it].key }, modifier = Modifier.fillMaxWidth().weight(1f),
             verticalAlignment = Alignment.Top) { index ->
             val ch = chapters[index]
@@ -228,10 +230,12 @@ private fun PhotoBookExport(book: PhotoBook, index: Int, onClose: () -> Unit) {
                 Checkbox(checked = places, onCheckedChange = { places = it })
                 Text("방문 장소명 포함")
             }
-            if (selection.any { it.edit.title.isNotBlank() || it.edit.note.isNotBlank() }) {
+            if (!places && !book.trip.bookEdits.tripSubtitle.isNullOrBlank())
+                Text("직접 쓴 부제는 장소명 포함을 켜면 실립니다.", style = MaterialTheme.typography.bodySmall)
+            if ((places && !book.trip.bookEdits.tripSubtitle.isNullOrBlank()) || selection.any { it.edit.title.isNotBlank() || it.edit.note.isNotBlank() }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = writing, onCheckedChange = { writing = it })
-                    Text("직접 쓴 장 제목·이야기 포함")
+                    Text("직접 쓴 부제·장 제목·이야기 포함")
                 }
             }
             Text("표지와 ${selection.size}개 장 · 사진과 사진책 제목이 실립니다.", style = MaterialTheme.typography.bodySmall)

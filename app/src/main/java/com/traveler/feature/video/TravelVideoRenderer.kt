@@ -3,10 +3,8 @@ package com.traveler.feature.video
 import android.content.Context
 import android.graphics.*
 import com.traveler.core.model.MediaItem
-import com.traveler.feature.map.renderer.PlaybackOverlayContent
 import com.traveler.feature.map.renderer.TravelPlaybackState
 import com.traveler.feature.map.renderer.RegionalBasemapCache
-import com.traveler.feature.map.renderer.SafeContentInsets
 import com.traveler.feature.map.renderer.TravelMapRenderModel
 import com.traveler.feature.map.renderer.TravelMapRenderer
 import com.traveler.feature.map.story.TravelStoryTimeline
@@ -54,10 +52,14 @@ class TravelVideoRenderer(
         surface.makeCurrent()
         val gl = glRenderer ?: com.traveler.feature.map.threed.TravelGlRenderer(context, sceneGeometry,
             com.traveler.feature.map.threed.StreetMapSession(context,cacheDirectory=streetCacheDirectory ?: java.io.File(context.cacheDir,"street_maps_v1")))
-            .also { it.initialize(); glRenderer = it }
-        gl.render(width, height, timeline.evaluateAtStoryTime(storySeconds), calmCamera,mapScale)
+            .also { it.filmExport = true; it.initialize(); glRenderer = it }
+        val state = mapState(storySeconds)
+        val shot = direction.shot(state, storySeconds)
+        gl.filmShot = shot
+        gl.render(width, height, state, calmCamera, mapScale)
         canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
-        renderFrame(canvas, width, height, storySeconds, renderMap = false)
+        gl.annotate(canvas,state)
+        composite(canvas, width, height, storySeconds, false, state, shot)
         surface.drawFrame(bitmap, ptsNs, clear = false)
     }
 
@@ -65,152 +67,65 @@ class TravelVideoRenderer(
         mapRenderer.loadRegionalBasemap(stream)
     }
 
-    private val subtitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFFE2E8F0.toInt()
-        typeface = Typeface.DEFAULT
-        textAlign = Paint.Align.CENTER
-    }
-
     private val filmTitles = FilmTitles()
-    private val cardBackgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(220, 15, 23, 42) // Slate 900 with alpha
+    private val direction = FilmDirection(timeline, tripStartDateIso)
+    private val overlay = FilmOverlay()
+
+    fun renderFrame(canvas: Canvas, width: Int, height: Int, storyTimeSeconds: Float, renderMap: Boolean = true) {
+        val state = mapState(storyTimeSeconds)
+        composite(canvas,width,height,storyTimeSeconds,renderMap,state,direction.shot(state,storyTimeSeconds))
     }
 
-    /**
-     * Renders a single deterministic offscreen frame at [storyTimeSeconds].
-     */
-    fun renderFrame(
-        canvas: Canvas,
-        width: Int,
-        height: Int,
-        storyTimeSeconds: Float,
-        renderMap: Boolean = true
-    ) {
+    private fun mapState(seconds: Float): TravelPlaybackState {
+        val start = timeline.titleCard?.durationSeconds ?: 0f
+        val end = timeline.totalStoryDurationSeconds - (timeline.endCard?.durationSeconds ?: 0f)
+        // Hold the adjacent map frame through the dissolve. The overview camera must
+        // not replace the outgoing city during the final 15 frames of the map.
+        return timeline.evaluateAtStoryTime(seconds.coerceIn(start,maxOf(start,end-.001f)))
+    }
+
+    private fun composite(canvas: Canvas, width: Int, height: Int, storyTimeSeconds: Float,
+                          renderMap: Boolean, state: TravelPlaybackState, shot: FilmShot) {
         frameStorySeconds = storyTimeSeconds
-        val totalSec = maxOf(0.001f, timeline.totalStoryDurationSeconds)
-        val progress = (storyTimeSeconds / totalSec).coerceIn(0f, 1f)
-        val playbackState = timeline.evaluateAtStoryTime(storyTimeSeconds, progress)
-
-        // 1. Render base map, routes, and traveler marker with vertical safe insets
-        val insets = SafeContentInsets(
-            left = width * 0.05f,
-            top = height * 0.08f,
-            right = width * 0.05f,
-            bottom = height * 0.12f
-        )
-
-        if (renderMap) mapRenderer.render(
-            canvas = canvas,
-            width = width,
-            height = height,
-            renderModel = renderModel,
-            playbackState = playbackState,
-            insets = insets
-        )
-
-        if (!renderMap && sceneGeometry.uncertain(playbackState)) {
-            subtitlePaint.textSize = width * .026f
-            canvas.drawRoundRect(width*.12f, height*.46f, width*.88f, height*.51f, 16f, 16f, cardBackgroundPaint)
-            canvas.drawText("Height estimated", width*.5f, height*.492f, subtitlePaint)
+        val totalSec = timeline.totalStoryDurationSeconds
+        val fullyCovered = (timeline.titleCard?.let { storyTimeSeconds <= it.durationSeconds - .25f } == true) ||
+            (timeline.endCard?.let { storyTimeSeconds >= totalSec - it.durationSeconds + .5f } == true)
+        if (!fullyCovered) {
+            if (renderMap) {
+                mapRenderer.render(canvas, width, height, renderModel, state)
+            }
+            if (storyTimeSeconds >= (timeline.titleCard?.durationSeconds ?: 0f) &&
+                storyTimeSeconds < totalSec - (timeline.endCard?.durationSeconds ?: 0f)) {
+                fun decode(photo: MediaItem): Bitmap? {
+                    val w = (width * if (width > height) .56f else .89f).toInt()
+                    val h = (height * if (width > height) .74f else .58f).toInt()
+                    return getOrDecodePhotoBitmap(photo,w,h)
+                }
+                val media = shot.photo?.let(::decode)
+                val prior = if (shot.crossfade < 1f) shot.previousPhoto?.let(::decode) else null
+                overlay.draw(canvas,width,height,shot,media,prior,false)
+            }
         }
-
-        if (!playbackState.isTitleCardActive && !playbackState.isEndCardActive) renderPlaybackHeader(canvas, width, height, playbackState)
-
-        // 2. Active Photo Moment Card Overlay (Top-Right / Side)
-        playbackState.activePhoto?.let { photo ->
-            renderPhotoOverlay(canvas, width, height, photo)
-        }
-
         // Keep the attribution on every map frame, including the dissolves.
         val opening = timeline.titleCard
         val closing = timeline.endCard
         if (opening != null && storyTimeSeconds < opening.durationSeconds) {
             val opacity = dissolve(opening.durationSeconds - storyTimeSeconds, .25f)
             filmTitles.draw(canvas, width, height, opening.title, opening.dateRangeStr,
-                emptyList(), false, storyTimeSeconds, opacity)
+                emptyList(), false, storyTimeSeconds, opacity, opening.subtitle)
             if (opacity == 1f) return
         } else if (closing != null && storyTimeSeconds >= totalSec - closing.durationSeconds) {
             val elapsed = storyTimeSeconds - (totalSec - closing.durationSeconds)
             val opacity = dissolve(elapsed, .5f)
             filmTitles.draw(canvas, width, height, closing.title, "",
                 listOf(closing.totalDaysStr, closing.totalDistanceStr, closing.memoriesCountStr),
-                true, elapsed, opacity)
+                true, elapsed, opacity, opening?.subtitle.orEmpty())
             if (opacity == 1f) return
         }
-        val credit=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=Color.WHITE;textSize=width*.020f;typeface=Typeface.DEFAULT }
-        val label="© OpenStreetMap contributors · Natural Earth"
-        val textWidth=credit.measureText(label)
-        canvas.drawRect(width*.025f,height-width*.063f,width*.045f+textWidth,height-width*.017f,cardBackgroundPaint)
-        canvas.drawText(label,width*.035f,height-width*.031f,credit)
-
+        overlay.credit(canvas,width,height)
     }
 
-    private fun dissolve(seconds: Float, duration: Float): Float {
-        val t = (seconds / duration).coerceIn(0f, 1f)
-        return t * t * (3f - 2f * t)
-    }
-
-    private fun fitText(paint: Paint, text: String, width: Float) {
-        val measured = paint.measureText(text)
-        if (measured > width) paint.textSize *= width / measured
-    }
-
-    private fun drawFittedText(canvas: Canvas, text: String, x: Float, y: Float, width: Float, paint: Paint) {
-        val originalSize = paint.textSize
-        fitText(paint, text, width)
-        canvas.drawText(text, x, y, paint)
-        paint.textSize = originalSize
-    }
-
-    private fun renderPlaybackHeader(canvas: Canvas, width: Int, height: Int, state: TravelPlaybackState) {
-        val unit = minOf(width, height) / 360f
-        val margin = 8 * unit
-        val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; typeface = Typeface.DEFAULT_BOLD; textSize = 11 * unit }
-        val date = PlaybackOverlayContent.date(state, timeline)
-        val dateWidth = text.measureText(date) + 16 * unit
-        val dateLeft = width - margin - dateWidth
-        val cardWidth = minOf(200 * unit, dateLeft - 2 * margin)
-        canvas.drawRoundRect(margin, margin, margin + cardWidth, margin + 48 * unit, 8 * unit, 8 * unit, cardBackgroundPaint)
-        val mode = if (state.isRecordingGap) PlaybackOverlayContent.mode(state)
-            else "${state.currentTransportMode.emoji} ${PlaybackOverlayContent.mode(state)}"
-        fitText(text, mode, cardWidth - 16 * unit)
-        canvas.drawText(mode, margin + 8 * unit, margin + 16 * unit, text)
-        text.textSize = 10 * unit; text.color = 0xFF72D6F6.toInt()
-        val distance = PlaybackOverlayContent.distance(state)
-        fitText(text, distance, cardWidth - 16 * unit)
-        canvas.drawText(distance, margin + 8 * unit, margin + 32 * unit, text)
-        val fraction = (state.currentTraveledDistanceMeters / maxOf(1.0, state.totalTripDistanceMeters)).toFloat().coerceIn(0f, 1f)
-        text.color = 0xFF536172.toInt()
-        canvas.drawRect(margin + 8 * unit, margin + 40 * unit, margin + cardWidth - 8 * unit, margin + 42 * unit, text)
-        text.color = 0xFF45CDB5.toInt()
-        canvas.drawRect(margin + 8 * unit, margin + 40 * unit, margin + 8 * unit + (cardWidth - 16 * unit) * fraction, margin + 42 * unit, text)
-        canvas.drawRoundRect(dateLeft, margin, width - margin, margin + 40 * unit, 8 * unit, 8 * unit, cardBackgroundPaint)
-        text.color = Color.WHITE; text.textSize = 11 * unit
-        canvas.drawText(date, dateLeft + 8 * unit, margin + 16 * unit, text)
-        text.color = 0xFFCBD5E1.toInt(); text.textSize = 10 * unit
-        canvas.drawText(PlaybackOverlayContent.day(state, timeline, tripStartDateIso), dateLeft + 8 * unit, margin + 32 * unit, text)
-    }
-
-    private fun renderPhotoOverlay(
-        canvas: Canvas, width: Int, height: Int, photo: MediaItem
-    ) {
-        val unit = minOf(width, height) / 360f
-        val maxWidth = minOf(width * .38f, 180 * unit)
-        val maxHeight = minOf(height * .30f, 180 * unit)
-        val bitmap = getOrDecodePhotoBitmap(photo, maxWidth.toInt(), maxHeight.toInt()) ?: return
-        val fitted = PlaybackOverlayContent.fitPhoto(bitmap.width.toFloat(), bitmap.height.toFloat(), maxWidth, maxHeight)
-        val padding = 4 * unit
-        val cardWidth = fitted.width + padding * 2
-        val cardHeight = fitted.height + padding * 2
-        val left = width - cardWidth - 8 * unit
-        val top = 64 * unit
-        val rect = RectF(left, top, left + cardWidth, top + cardHeight)
-        canvas.drawRoundRect(rect, 8 * unit, 8 * unit, cardBackgroundPaint)
-        val imgRect = RectF(left + padding, top + padding, left + padding + fitted.width, top + padding + fitted.height)
-        // Full upright bitmap, with an aspect-matched destination. No clipping of photo corners.
-        canvas.drawBitmap(bitmap, null, imgRect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
-
-    }
+    private fun dissolve(seconds: Float, duration: Float): Float = easeFilm(seconds / duration)
 
     private fun getOrDecodePhotoBitmap(photo: MediaItem, reqWidth: Int, reqHeight: Int): Bitmap? {
         if (photo.isVideo && photo.videoClip?.enabled == true) {

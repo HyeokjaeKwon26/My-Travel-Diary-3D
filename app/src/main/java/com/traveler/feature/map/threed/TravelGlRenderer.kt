@@ -10,6 +10,7 @@ import com.traveler.core.common.geo.WebMercator
 import com.traveler.core.common.geo.WorldPoint
 import com.traveler.core.model.TransportMode
 import com.traveler.feature.map.renderer.TravelPlaybackState
+import com.traveler.feature.map.renderer.BundledBasemapCache
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
@@ -19,6 +20,20 @@ import kotlin.math.*
 class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
                        val streets:StreetMapSession=StreetMapSession(context),
                        private val asyncMaps:Boolean=false,private val onMapReady:()->Unit={}) {
+    // Set only by the offline encoder. Interactive map rendering keeps its own style.
+    internal var filmExport = false
+    internal var filmShot: com.traveler.feature.video.FilmShot? = null
+    private var filmEye = Vec3(0.0,0.0,0.0)
+    private val filmNames by lazy { FilmGlLabels(scene, BundledBasemapCache.load(context).first.places) }
+    internal fun annotate(canvas: android.graphics.Canvas, state: TravelPlaybackState) {
+        val shot = filmShot ?: return
+        if (filmExport && !state.isTitleCardActive && !state.isEndCardActive)
+            filmNames.draw(canvas,matrix,filmEye,state,shot)
+    }
+    private var filmUniform = 0
+    private var landUniform = 0
+    private var waterUniform = 0
+    private var routeUniform = 0
     private var program = 0
     private var texture = 0
     private var mapTexture = 0
@@ -70,12 +85,37 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
             precision mediump float; varying vec4 vColor; varying vec2 vUv; varying vec2 vGlobeUv;
             uniform sampler2D uTexture; uniform sampler2D uMapTexture;
             uniform float uUseTexture; uniform float uAlpha;
+            uniform vec4 uFilm; // active, dark, inverse viewport height, reserved
+            uniform vec3 uLand, uWater;
+            uniform vec4 uTrail; // travelled fraction, amber rgb
             void main(){
                 vec4 c=vColor;
                 if(uUseTexture>1.5){
                     bool inside=vUv.x>=0.0 && vUv.x<=1.0 && vUv.y>=0.0 && vUv.y<=1.0;
                     c*=inside ? texture2D(uMapTexture,vUv) : texture2D(uTexture,vGlobeUv);
                 } else if(uUseTexture>0.5) c*=texture2D(uTexture,vUv);
+                if(uFilm.x>0.5 && uUseTexture>0.5){
+                    // Preserve relief shading separately from the atlas tint.
+                    vec3 raw=c.rgb/max(vec3(.16),vColor.rgb);
+                    float water=smoothstep(.025,.15,raw.b-raw.r);
+                    float luminance=dot(raw,vec3(.24,.64,.12));
+                    vec3 paper=mix(uLand,uWater,water);
+                    float detail=clamp((luminance-.84)*.56,-.28,.12);
+                    if(uFilm.y>.5) detail=clamp((luminance-.72)*.78,-.06,.30);
+                    vec3 tint=paper+detail*mix(1.0,.46,uFilm.y);
+                    tint=mix(tint,raw,mix(.17,.035,uFilm.y));
+                    float haze=smoothstep(.52,1.0,gl_FragCoord.y*uFilm.z);
+                    vec3 horizon=mix(uLand,uWater,.47);
+                    c.rgb=mix(tint*clamp(vColor.rgb,vec3(.57),vec3(1.21)),horizon,.60*haze);
+                } else if(uFilm.x>0.5 && uUseTexture<-.5){
+                    // Mesh carries distance fraction and provenance, not a second animation clock.
+                    float ahead=step(uTrail.x+.00001,vColor.r);
+                    float dash=fract(vColor.b);
+                    if((ahead>.5 && dash>.22) || (vColor.g>.5 && dash>.68)) discard;
+                    vec3 edge=mix(vec3(1.0,.96,.87),vec3(.08,.11,.18),uFilm.y);
+                    c.rgb=(uFilm.w>.5) ? edge : mix(uTrail.yzw,mix(vec3(.25,.21,.29),vec3(.85,.86,.90),uFilm.y),ahead);
+                    c.a*=mix(1.0,.58,ahead);
+                }
                 gl_FragColor=vec4(c.rgb,c.a*uAlpha);
             }
         """.trimIndent())
@@ -90,6 +130,10 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         routeScaleUniform=GL.glGetUniformLocation(program,"uRouteScale")
         mapBoundsUniform=GL.glGetUniformLocation(program,"uMapBounds")
         mapTextureUniform=GL.glGetUniformLocation(program,"uMapTexture")
+        filmUniform=GL.glGetUniformLocation(program,"uFilm")
+        landUniform=GL.glGetUniformLocation(program,"uLand")
+        waterUniform=GL.glGetUniformLocation(program,"uWater")
+        routeUniform=GL.glGetUniformLocation(program,"uTrail")
         val ids=IntArray(1); GL.glGenTextures(1,ids,0); texture=ids[0]
         GL.glBindTexture(GL.GL_TEXTURE_2D,texture)
         GL.glTexParameteri(GL.GL_TEXTURE_2D,GL.GL_TEXTURE_MIN_FILTER,GL.GL_LINEAR)
@@ -101,7 +145,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
             GLUtils.texImage2D(GL.GL_TEXTURE_2D,0,bmp,0); bmp.recycle()
         }
         mapDrape=OfflineMapDrape(context)
-        atlasPainter=MapAtlasPainter(context,streets)
+        atlasPainter=MapAtlasPainter(context,streets,filmExport)
         if(asyncMaps) atlasWorker=MapAtlasWorker(atlasPainter::prepare,
             { atlasPainter.recycle(it.bitmap) },atlasPainter::close,onMapReady)
         GL.glGenTextures(1,ids,0);mapTexture=ids[0]
@@ -114,12 +158,17 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         routes=scene.routes.map { route ->
             val values=ArrayList<Float>()
             val color=if(route.mode==TransportMode.AIRPLANE) floatArrayOf(.74f,.64f,1f,1f) else floatArrayOf(.02f,.48f,.52f,1f)
-            for(i in 0 until route.xyz.lastIndex) if(!route.estimated || i % 4 < 2) {
+            val length = max(1.0,route.distances.lastOrNull() ?: 0.0)
+            for(i in 0 until route.xyz.lastIndex) if(filmExport || !route.estimated || i % 4 < 2) {
                 val a=route.xyz[i]; val b=route.xyz[i+1]
                 val side=(b-a).cross((a+b).unit()).unit()
                 fun edge(p:Vec3,sign:Double) {
                     val offset=side*sign
-                    vertex(values,p,floatArrayOf(color[0],color[1],color[2],offset.z.toFloat()),offset.x.toFloat(),offset.y.toFloat())
+                    val fraction = (route.distances[if (p === a) i else i+1] / length).toFloat()
+                    val attrs = if (filmExport) floatArrayOf(fraction, if (route.estimated) 1f else 0f,
+                        fraction*54f,offset.z.toFloat())
+                    else floatArrayOf(color[0],color[1],color[2],offset.z.toFloat())
+                    vertex(values,p,attrs,offset.x.toFloat(),offset.y.toFloat())
                 }
                 edge(a,-1.0);edge(a,1.0);edge(b,-1.0)
                 edge(b,-1.0);edge(a,1.0);edge(b,1.0)
@@ -142,21 +191,46 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         val centerPoint=GeoPoint(Math.toDegrees(asin(up.y)),Math.toDegrees(atan2(-up.z,up.x)))
         // North-up changes only the camera, never the vehicle's route heading.
         val forward=if(calm || motion==null) EarthGeometry.north(centerPoint) else motion.forward
+        val shot = filmShot
         val distance=camera.distance
         val cameraRight=forward.cross(up).unit()
         var eye=if(calm) focus+up*(distance*.94)-forward*(distance*.34)
             else focus+up*(distance*.65)-forward*(distance*.75)+cameraRight*(if(state==null)0.0 else distance*.5)
+        if (shot != null) {
+            // Gentle orbit over a leg, returning to the same bearing at either end.
+            val arc = sin(PI * shot.phase)
+            val pitch = Math.toRadians(35.0 + 9.0*arc*(1-shot.media))
+            val azimuth = .115*arc*(1-shot.media)
+            eye = focus + up*(distance*cos(pitch)) -
+                (forward*cos(azimuth) + cameraRight*sin(azimuth))*(distance*sin(pitch))
+        }
         if(distance<.1) {
             val radial=eye.unit()
             val eyePoint=GeoPoint(Math.toDegrees(asin(radial.y)),Math.toDegrees(atan2(-radial.z,radial.x)))
             val floor=scene.ground(eyePoint)
             if(floor!=null && (eye.length()-1)*EarthGeometry.R<floor+200) eye=radial*(1+(floor+200)/EarthGeometry.R)
         }
-        val target=focus+forward*(distance*.10)
+        filmEye = eye
+        val lead = if (shot != null && motion != null && state?.currentSegment != null && !state.isRecordingGap)
+            motion.forward * (.075 * sin(PI*shot.phase) * distance) else Vec3(0.0,0.0,0.0)
+        val target=focus+forward*(distance*if(shot == null) .10 else .045)+lead
         Matrix.setLookAtM(view,0,eye.x.toFloat(),eye.y.toFloat(),eye.z.toFloat(),target.x.toFloat(),target.y.toFloat(),target.z.toFloat(),up.x.toFloat(),up.y.toFloat(),up.z.toFloat())
         Matrix.perspectiveM(projection,0,42f,width.toFloat()/max(1,height),max(.000001,distance/8).toFloat(),(if(distance<.1) max(.03,distance*8) else distance+3).toFloat())
+        if (shot != null) {
+            if (width > height) projection[8] += shot.media * .59f
+            else projection[9] += shot.media * .47f
+        }
         Matrix.multiplyMM(matrix,0,projection,0,view,0)
         GL.glUseProgram(program); GL.glUniformMatrix4fv(matrixUniform,1,false,matrix,0)
+        val light = shot?.light
+        val dark = if (light?.dark == true) 1f else 0f
+        GL.glUniform4f(filmUniform, if (filmExport) 1f else 0f, dark, 1f/height, 0f)
+        if (light != null) {
+            fun rgb(id: Int, color: Int) = GL.glUniform3f(id, ((color shr 16) and 255)/255f,
+                ((color shr 8) and 255)/255f, (color and 255)/255f)
+            rgb(landUniform,light.land)
+            rgb(waterUniform,light.water)
+        }
         GL.glActiveTexture(GL.GL_TEXTURE0); GL.glBindTexture(GL.GL_TEXTURE_2D,texture); GL.glUniform1i(textureUniform,0)
         world?.let { draw(it,GL.GL_TRIANGLES,1f,1) }
         val center=GeoPoint(Math.toDegrees(asin(up.y)),Math.toDegrees(atan2(-up.z,up.x)))
@@ -179,17 +253,34 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         }
         mapAvailable=distance>=.1 || mapWindow!=null
         GL.glUniform1f(routeScaleUniform,max(8.0/EarthGeometry.R,distance*2*tan(Math.toRadians(21.0))*2.2/max(1,height)).toFloat())
+        // Offset the ribbons by a fraction of the depth buffer, never through the far side of Earth.
+        if (filmExport) {
+            GL.glEnable(GL.GL_POLYGON_OFFSET_FILL)
+            GL.glPolygonOffset(-1.2f, -3f)
+        }
         // Do not show future / return paths over the current journey during playback.
         routes.forEachIndexed { i,mesh ->
             val r=scene.routes[i]
             // Camera paths never become route ribbons, including in overview and MP4.
             if (r.id.startsWith("bridge_")) return@forEachIndexed
             val alpha=if(state==null || state.isTitleCardActive || state.isEndCardActive) .85f else if(i==routeIndex) 1f else if(r.endMs<=state.storyTimeMs) .22f else 0f
-            if(alpha>0) { GL.glLineWidth(if(i==routeIndex) 4f else 2f); draw(mesh,GL.GL_TRIANGLES,alpha,-1) }
+            if(alpha>0 && light != null) {
+                val fraction = if(i == routeIndex) state?.routeFraction?.toFloat() ?: 0f else 1f
+                val gold = light.gold
+                GL.glUniform4f(routeUniform,fraction,((gold shr 16) and 255)/255f,((gold shr 8) and 255)/255f,(gold and 255)/255f)
+                val unit = (distance*2*tan(Math.toRadians(21.0))*min(width,height)/(360.0*height)).toFloat()
+                GL.glUniform4f(filmUniform,1f,dark,1f/height,1f)
+                GL.glUniform1f(routeScaleUniform,unit*2.45f)
+                draw(mesh,GL.GL_TRIANGLES,alpha*.85f,-1)
+                GL.glUniform4f(filmUniform,1f,dark,1f/height,0f)
+                GL.glUniform1f(routeScaleUniform,unit*1.45f)
+                draw(mesh,GL.GL_TRIANGLES,alpha,-1)
+            } else if(alpha>0) { draw(mesh,GL.GL_TRIANGLES,alpha,-1) }
         }
+        if (filmExport) GL.glDisable(GL.GL_POLYGON_OFFSET_FILL)
         if(state!=null && motion!=null && !state.isRecordingGap && !state.isTitleCardActive && !state.isEndCardActive) {
             val mode=state.currentTransportMode
-            val modelSize=VehicleAnimation.scale(distance,width,height,mode)
+            val modelSize=VehicleAnimation.scale(distance,width,height,mode) * (if (filmExport) .59 else 1.0)
             val pose=VehicleAnimation.pose(mode,state.animationTimeSeconds ?: (state.progress.toDouble()*scene.timeline.totalStoryDurationSeconds),
                 motion.slope,motion.turn,state.currentSegment!=null)
             val front=motion.forward.unit();val right=front.cross(up).unit()
@@ -198,7 +289,23 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
             val rolledRight=right*cos(pose.roll)+pitchedUp*sin(pose.roll)
             val rolledUp=pitchedUp*cos(pose.roll)-right*sin(pose.roll)
             val origin=motion.position+motion.position.unit()*(modelSize*(.15+pose.bounce))
-            val toy=ToyVehicle.mesh(mode,pose.phase)
+            if (filmExport) {
+                // A radial contact shadow follows the same world-space point as the mesh.
+                vehicleBuffer.clear()
+                fun shadow(p: Vec3, alpha: Float) {
+                    vehicleBuffer.put(p.x.toFloat()).put(p.y.toFloat()).put(p.z.toFloat())
+                    vehicleBuffer.put(.05f).put(.07f).put(.12f).put(alpha).put(0f).put(0f)
+                }
+                shadow(motion.position,.55f)
+                for (k in 0..32) {
+                    val a = k*PI/16
+                    shadow(motion.position + right*(cos(a)*modelSize*2) + front*(sin(a)*modelSize*2.6),0f)
+                }
+                GL.glDisable(GL.GL_DEPTH_TEST)
+                draw(Mesh(vehicleBuffer,34),GL.GL_TRIANGLE_FAN)
+                GL.glEnable(GL.GL_DEPTH_TEST)
+            }
+            val toy=ToyVehicle.mesh(mode,pose.phase,filmExport,state.currentVisit != null)
             check(toy.size/7<=16384)
             vehicleBuffer.clear()
             for(i in toy.indices step 7) {
@@ -299,7 +406,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
     private fun updateMap(center:GeoPoint,distance:Double,width:Int,height:Int,northUp:Boolean) {
         // North-up's steep camera needs half the old orbit-camera padding. Keep the
         // visible map sharp within the same 2048px atlas, without more texture memory.
-        val coverageDistance=distance * if(northUp) .5 else 1.0
+        val coverageDistance=distance * if(northUp && !filmExport) .5 else 1.0
         val wanted=mapDrape.window(center.latitude,center.longitude,coverageDistance,width.toDouble()/max(1,height))
         val p=WebMercator.project(center)
         GL.glActiveTexture(GL.GL_TEXTURE1);GL.glBindTexture(GL.GL_TEXTURE_2D,mapTexture)

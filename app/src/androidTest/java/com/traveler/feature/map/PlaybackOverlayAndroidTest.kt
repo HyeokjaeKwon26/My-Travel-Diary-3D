@@ -148,7 +148,7 @@ class PlaybackOverlayAndroidTest {
                     // Every border of the source photo survives; centre cropping would remove at least two.
                     for (color in listOf(Color.RED,Color.BLUE,Color.YELLOW,Color.MAGENTA)) {
                         var count=0
-                        for(y in 0 until h step 2) for(x in w/2 until w step 2) if(bitmap.getPixel(x,y)==color) count++
+                        for(y in 0 until h step 2) for(x in 0 until w step 2) if(bitmap.getPixel(x,y)==color) count++
                         assertTrue("Missing photo border $color in ${w}x$h for ${pw}x$ph",count>20)
                     }
                     File(context.getExternalFilesDir(null),"rc7-video-overlay-${w}x$h-${pw}x$ph.png").outputStream().use {

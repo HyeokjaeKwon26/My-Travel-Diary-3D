@@ -374,6 +374,7 @@ class TravelStoryTimeline private constructor(
                     storyTimeMs = currentTs,
                     // Keep the last fix. Only the camera crosses an unrecorded interval.
                     currentPosition = if (isSyntheticBridge) seg.startPoint else currentPos,
+                    routeFraction = if (isSyntheticBridge) null else easedProgress.toDouble(),
                     currentTransportMode = seg.effectiveMode,
                     currentHeadingDegrees = heading,
                     currentSegment = seg,

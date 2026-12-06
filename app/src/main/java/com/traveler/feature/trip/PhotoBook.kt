@@ -5,6 +5,7 @@ import com.traveler.core.media.RepresentativeMediaSelector
 import com.traveler.core.model.MediaItem
 import com.traveler.core.model.ChapterEdit
 import com.traveler.core.model.Trip
+import com.traveler.core.model.resolvedSubtitle
 import com.traveler.core.model.TripDayItem
 import com.traveler.core.model.Visit
 import java.util.Locale
@@ -38,6 +39,7 @@ internal data class BookChapter(
 
 internal class PhotoBook(val trip: Trip, val chapters: List<BookChapter>) {
     val title = trip.bookEdits.title.ifBlank { trip.title }
+    val subtitle = trip.resolvedSubtitle()
     val cover = coverFor(chapters)
 
     fun coverFor(selection: List<BookChapter>): MediaItem? {

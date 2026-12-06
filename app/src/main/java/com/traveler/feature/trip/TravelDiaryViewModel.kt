@@ -83,6 +83,13 @@ class TravelDiaryViewModel(application: Application) : AndroidViewModel(applicat
 
     fun refreshMemories() { currentTripId?.let { loadTrip(it, refreshPhotos = true) } }
 
+    suspend fun renameTrip(id: String, title: String, subtitle: String?, english: Boolean) {
+        val edits = repository.renameTrip(id, title, subtitle, english)
+        val state = _uiState.value as? TripDetailUiState.Success ?: return
+        if (state.trip.id == id) _uiState.value = TripDetailUiState.Success(
+            state.trip.copy(title = title.trim(), bookEdits = edits))
+    }
+
     suspend fun editBook(id: String, change: (BookEdits) -> BookEdits) {
         val edits = repository.editBook(id, change)
         val state = _uiState.value as? TripDetailUiState.Success ?: return

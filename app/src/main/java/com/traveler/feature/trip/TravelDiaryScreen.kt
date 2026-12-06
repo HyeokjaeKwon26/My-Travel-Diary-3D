@@ -71,6 +71,7 @@ fun TravelDiaryScreen(
     androidx.activity.compose.BackHandler(fullscreen) { fullscreen = false }
     com.traveler.feature.map.PlaybackFullscreenEffect(fullscreen)
     var showMapOptions by remember { mutableStateOf(false) }
+    var naming by androidx.compose.runtime.saveable.rememberSaveable(tripId) { mutableStateOf(false) }
     var bookOpen by androidx.compose.runtime.saveable.rememberSaveable(tripId) { mutableStateOf(initialChapter != null) }
     var fromShelf by androidx.compose.runtime.saveable.rememberSaveable(tripId) { mutableStateOf(initialChapter != null) }
     var targetRow by androidx.compose.runtime.saveable.rememberSaveable(tripId) { mutableStateOf<Int?>(null) }
@@ -86,7 +87,8 @@ fun TravelDiaryScreen(
             if (!fullscreen && !bookOpen) TopAppBar(
                 title = {
                     val title = (uiState as? TripDetailUiState.Success)?.trip?.title ?: "Travel Diary"
-                    Text(title, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(title, Modifier.clickable { naming = true }, fontWeight = FontWeight.Bold, maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
@@ -132,6 +134,9 @@ fun TravelDiaryScreen(
                 }
                 is TripDetailUiState.Success -> {
                     val trip = state.trip
+                    if (naming) TripNamingDialog(trip, onClose = { naming = false }) { title, subtitle, english ->
+                        viewModel.renameTrip(trip.id, title, subtitle, english)
+                    }
                     val book by produceState<PhotoBook?>(null, trip) {
                         value = withContext(Dispatchers.Default) { PhotoBook.from(trip) }
                     }
@@ -206,6 +211,12 @@ fun TravelDiaryScreen(
                                 if (currentBook != null && currentBook.chapters.isNotEmpty()) {
                                     PhotoBookButton(currentBook) { bookOpen = true }
                                     Spacer(Modifier.height(8.dp))
+                                }
+                                OutlinedButton(onClick = { naming = true }, modifier = Modifier.fillMaxWidth()) {
+                                    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                        Text("여행 제목 추천 · 부제 편집", fontWeight = FontWeight.Bold)
+                                        currentBook?.subtitle?.takeIf { it.isNotBlank() }?.let { Text(it, fontSize = 12.sp) }
+                                    }
                                 }
                                 TripSummaryHeader(trip)
                                 OutlinedButton(onClick = { showMediaStorage = true }, modifier = Modifier.fillMaxWidth()) { Text("사진 보관·백업") }

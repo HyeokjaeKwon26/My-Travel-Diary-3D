@@ -24,7 +24,7 @@ import java.time.LocalDate
 sealed interface ImportUiState {
     object Idle : ImportUiState
     data class Loading(val status: String, val progress: com.traveler.domain.usecase.ImportProgress? = null, val startedMs: Long = android.os.SystemClock.elapsedRealtime()) : ImportUiState
-    data class Success(val tripId: String) : ImportUiState
+    data class Success(val tripId: String, val naming: com.traveler.core.model.Trip? = null) : ImportUiState
     data class Error(val message: String) : ImportUiState
 }
 
@@ -54,11 +54,16 @@ class ImportTripViewModel(application: Application) : AndroidViewModel(applicati
         _uiState.value = ImportUiState.Idle
     }
 
+    suspend fun renameTrip(id: String, title: String, subtitle: String?, english: Boolean) {
+        tripRepository.renameTrip(id, title, subtitle, english)
+    }
+
     fun createTripFromUri(
         uri: Uri,
         startDate: LocalDate,
         endDate: LocalDate,
-        customTitle: String?
+        customTitle: String?,
+        suggestTitle: Boolean = false
     ) {
         if (importJob?.isCompleted == false) return
         startedMs = android.os.SystemClock.elapsedRealtime()
@@ -79,7 +84,15 @@ class ImportTripViewModel(application: Application) : AndroidViewModel(applicati
                     )
                 }
 
-                _uiState.value = ImportUiState.Success(trip.id)
+                val draft = when {
+                    !suggestTitle -> null
+                    !customTitle.isNullOrBlank() -> trip
+                    else -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        val first = com.traveler.core.model.TripNaming.from(trip).suggestions(false, 0).first()
+                        trip.copy(title = first.title)
+                    }
+                }
+                _uiState.value = ImportUiState.Success(trip.id, draft)
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: Exception) {
                 _uiState.value = ImportUiState.Error(e.message ?: "Failed to generate travel story")

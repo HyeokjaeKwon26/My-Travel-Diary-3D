@@ -107,7 +107,7 @@ class SceneGeometry(val model: TravelMapRenderModel, val timeline: TravelStoryTi
         val route = routes.firstOrNull { it.episodeIndex == state.episodeIndex && it.id == state.currentSegment?.id } ?: return null
         if (route.xyz.size < 2) return null
         val f = ((state.storyTimeMs-route.startMs).toDouble()/max(1,route.endMs-route.startMs)).coerceIn(0.0,1.0)
-        val target = f*f*(3-2*f)*route.distances.last()
+        val target = (state.routeFraction ?: (f*f*(3-2*f))) * route.distances.last()
         var index = route.distances.binarySearch(target)
         if (index < 0) index = -index-2
         index = index.coerceIn(0,route.xyz.size-2)

@@ -32,7 +32,7 @@ class OfflineMapDrape(context: Context) {
         return Window(p.x - span / 2, p.y - span / 2, span)
     }
 
-    fun rasterize(w: Window, size: Int = 2048): Bitmap {
+    fun rasterize(w: Window, size: Int = 2048, film: Boolean = false): Bitmap {
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         canvas.drawColor(WATER)
@@ -74,8 +74,8 @@ class OfflineMapDrape(context: Context) {
                 path.reset(); line(b.worldCoords,shift,false)
                 when(b.boundaryType) {
                     "ROAD" -> {
-                        paint.color = ROAD_EDGE; paint.strokeWidth = 6f; canvas.drawPath(path,paint)
-                        paint.color = ROAD; paint.strokeWidth = 3.5f
+                        paint.color = if (film) Color.rgb(203,199,179) else ROAD_EDGE; paint.strokeWidth = if (film) 4.5f else 6f; canvas.drawPath(path,paint)
+                        paint.color = ROAD; paint.strokeWidth = if (film) 2.7f else 3.5f
                     }
                     "RIVER" -> { paint.color = WATER_LINE; paint.strokeWidth = 3f }
                     else -> { paint.color = BORDER; paint.strokeWidth = 1.7f }
@@ -89,6 +89,8 @@ class OfflineMapDrape(context: Context) {
             }
         }
         lines(base.boundaries); lines(detail.boundaries)
+        // The encoder places its own upright names in screen space after projection.
+        if (film) return bitmap
         val occupied = mutableListOf<RectF>()
         paint.typeface = Typeface.create(Typeface.DEFAULT,Typeface.BOLD)
         paint.textSize = 20f

@@ -1,56 +1,47 @@
 # My Travel Diary 3D
 
-> **New 2.5.1** Travel videos open at dawn with your trip title and dates. A lantern lights up the closing scene as your trip duration, distance and memory count appear.
+[한국어](README.md) · **English** · Android 8.0+ · **3D New 2.6.1**
 
-> **New 2.5.0**: Adds **Travel Shelf** cross-trip search (filtering by year, notes, favorite photos, and videos, plus up to 12-chapter HTML photo collections), **camera-only gap transitions** (preserving accumulated distance without synthetic paths), and **destination time-zone calendar accuracy** during playback and video export.
+Turn your Google Maps Timeline and phone photos into a travel diary. Follow a little car around a canyon in 3D, then save the trip as a film or a photo book.
 
-> **New 2.4.0**: Adds **editable Photo Books with PDF export** and standalone **offline HTML Photo Exhibitions** (up to 12 chapters).
+**[Download APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v2.6.1/My-Travel-Diary-3D-New-2.6.1.apk)** · [2.6.1 release notes](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v2.6.1) · [Installation guide](docs/INSTALLATION_3D.en.md) · [Report an issue](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
 
-> New 2.1.0 adds batch media backups, restore previews, persistent foreground jobs, media placement, video clips with audio mixing, 3D camera/quality settings, and optional Wi-Fi update downloads. [Feature guide (Korean)](docs/ENHANCEMENTS_2_1.md) · [Migration](docs/SIDE_BY_SIDE_MIGRATION.md) · [Release workflow](docs/IN_APP_UPDATES.md) · [Portable media limits](docs/PORTABLE_MEMORIES.md)
+<img src="docs/screenshots/2.6.1/canyon.png" width="960" alt="Landscape playback of the Grand Canyon demo with a car on the 3D terrain" />
 
-**[한국어](README.md)** · **English**
+*Fullscreen playback of the illustrative Grand Canyon route in the 2.6.1 app.*
 
-### Watch your travels come to life again.
+## Choose a trip title in 2.6.1
 
-The roads you followed. The photos you took along the way. **My Travel Diary 3D** brings your Google Maps Timeline history and phone photos together in an **animated 3D travel diary and a video you can share**.
+Name the same trip **Boston to Niagara Falls** to highlight the route, or **Summer in Niagara Falls** to remember the season. The subtitle draws on the places you visited, how long you traveled and how you got around.
 
-A little car climbing a mountain road, a plane crossing the sky, a pause to enjoy a favorite photo. Rediscover your trip, one moment at a time.
-
-**[📥 Download for Android](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/latest)** · **[First-time user guide](docs/INSTALLATION_3D.en.md)** · **[Feedback & issues](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)**
-
-Android 8.0+ · Phones & tablets · Current public version: **2.5.1 New**
-
-<img src="docs/verification-3d/rc12-controls-landscape.png" width="960" alt="Grand Canyon demo playing in landscape fullscreen, with a toy car and route over 3D terrain, a date display, and compact playback controls." />
-
-*The Grand Canyon demo running in the app. It uses real terrain with an illustrative route created for the demo.*
-
-## Your trip, with a little more life
-
-- **Make the journey part of the memory.** Cars, trains, planes, boats, and other travel modes become playful 3D characters. Hills and bouncy movement add personality to the ride.
-- **Remember the place behind each photo.** Browse visits and photos by day. Photos keep their original proportions, and the journey briefly pauses to show photos taken on the move.
-- **Let the app choose—or pick your own favorites.** Automatic photo analysis selects moments for your story. You can choose representative photos yourself, and saved selections are reused when you reopen the trip.
-- **Enjoy the view, then jump to any moment.** Watch in fullscreen or landscape, check elapsed and total time, seek, or change speed. Controls fade away while playing and return with a tap.
-- **Turn your trip into a video.** Create an MP4 with colorful opening and closing cards, your route, photos, and optional music. Save a portrait or landscape video and share it with family and friends.
-- **Photo books, PDFs & offline exhibitions.** Edit chapter titles, captions, and cover photos to export a printable **Photo Book PDF**, or select up to 12 chapters to generate a self-contained **offline HTML Photo Exhibition**.
-- **Search across your entire archive.** Sort trips by name, creation order, or date, and use **Travel Shelf** to search places, dates, notes, and filenames across all trips with year and media filters.
-
-## See it in action
-
-| Your travel collection | Fullscreen journey playback | An exported video's opening card |
+| Diary | English title suggestions | Photo book |
 | :---: | :---: | :---: |
-| <img src="docs/verification-3d/rc10-signed-home.png" width="260" alt="Trip list sorted by name, with distance, photo count, and visit records on each card." /> | <img src="docs/verification-3d/rc12-controls-portrait.png" width="260" alt="Portrait fullscreen showing the Canyon route, a toy car, the date, and compact playback controls." /> | <img src="docs/verification-3d/rc10-encoded-cover.png" width="260" alt="A frame from an exported MP4: a trip title on a purple opening card with gold trim and confetti." /> |
+| <img src="docs/screenshots/2.6.1/diary.png" width="280" alt="The sample diary with the title editor below the map" /> | <img src="docs/screenshots/2.6.1/title-en.png" width="280" alt="Summer in Niagara Falls selected with its automatic subtitle" /> | <img src="docs/screenshots/2.6.1/book-page.png" width="280" alt="The Boston Back Bay chapter with the trip subtitle above it" /> |
 
-*Actual app screens and an exported video frame using example trips. Some labels in these screenshots are Korean. Layout and fonts may vary with device settings.*
+These screenshots use the built-in **Boston & Niagara** sample in 2.6.1. Suggestions run offline on the device. The language switch changes the suggestions and automatic subtitle. The editor controls remain in Korean.
 
-### Leave the controls behind. Enjoy the journey.
+1. Leave the title suggestion checkbox on when importing a trip. For a saved trip, tap its title or **여행 제목 추천 · 부제 편집** below the map.
+2. Choose **한국어** or **English**. Tap **다른 추천 보기** to cycle through three sets of six suggestions per language. When a region is unknown, the app can use the dates and duration.
+3. Type your own subtitle, hide it with **부제 숨기기**, or return to **자동 생성** for an automatic subtitle.
+4. Tap **저장** to update the trip list, photo book and the opening and closing scenes of future exports. A custom photo book cover title stays in place.
 
-After about three seconds without interaction, playback controls fade away. Tap the map once to bring them back. They stay visible while paused or while you move the seek bar. On wide landscape screens, they fit into one compact row.
+## From map to film
 
-<img src="docs/verification-3d/rc12-controls-hidden.png" width="280" alt="Fullscreen playback with the controls automatically hidden, leaving more room for the map, car, and date." />
+| Opening | Route | Closing |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/2.6.1/opening.png" width="280" alt="Trip title, subtitle and date at dawn" /> | <img src="docs/screenshots/2.6.1/route.png" width="280" alt="The car following the route on the 3D map" /> | <img src="docs/screenshots/2.6.1/closing.png" width="280" alt="Night scene with the trip duration, distance and memory count" /> |
+
+Three frames from an **MP4 exported by the app** using a sample route from New York City to Erie. The map changes color with local time. This release fixes car drift on long routes. Across gaps in the recording, only the camera moves.
+
+Search across trips by place or note in **여행 서재** (Travel Shelf). Edit chapter titles and notes for a PDF photo book, or select up to 12 chapters across trips for an offline HTML exhibition.
+
+## Installation and updates
+
+If you already use **3D New**, keep it installed. With startup checks enabled, the app looks for a new version when you open it online. Android asks you to confirm installation. If you use the original app, read the [migration guide](docs/SIDE_BY_SIDE_MIGRATION.md) first. Keep a ZIP backup with media outside the app.
 
 ## Try a trip before importing anything
 
-You do not need personal location history or photos to try the demo.
+Try **Generate Sample Demo Trip (Boston & Niagara)** for the photo book shown above, or follow these steps to explore the Grand Canyon. Both demos work without personal location history or photos.
 
 1. Install the app and tap **+ New Travel Story**.
 2. Choose **Try Grand Canyon 3D • illustrative route**.
@@ -74,7 +65,7 @@ Menu names can vary by device. For missing menus or empty history, see [preparat
 
 **No need to zip or upload your photos.** Keep the original trip photos on your phone, then tap **Enable** on the new-trip screen to allow photo access. If you allow only selected photos, only those can be included. Download any photos stored only in Google Photos or another cloud service to your device first.
 
-Choose **+ New Travel Story → Choose Timeline JSON File**, give the trip a name, and select the first and last days on the calendar. Allow access to the photos you want to use, then tap **Reconstruct Travel Story**. Progress and estimated time remaining appear during preparation.
+Choose **+ New Travel Story → Choose Timeline JSON File**, optionally name the trip, and select the first and last days on the calendar. Allow access to the photos you want to use, then tap **Reconstruct Travel Story**. Progress and estimated time remaining appear during preparation.
 
 ### 2. Follow your memories along the route
 
@@ -82,11 +73,13 @@ Open a trip card and press play on the map. North stays at the top while the vie
 
 Tap a photo to view it, then choose **Use as Representative Photo** to feature a favorite. Use **사진 다시 고르기** (“Choose photos again”) to refresh automatic selections.
 
-### 3. Make a video your way
+### 3. Export your video
 
 Tap **▶ to the right of the trip title** to open video export. This is separate from the play button inside the map.
 
 Choose the story length, portrait or landscape, resolution, and music, then tap **Create Travel Video**. When it is ready, use **Play Preview**, **Save Video** to save to your gallery, or **Share**.
+
+<img src="docs/screenshots/2.6.1/export.png" width="300" alt="Export settings for resolution, orientation and story length" />
 
 | What you want | Suggested setting |
 | --- | --- |
@@ -101,7 +94,7 @@ Choose the story length, portrait or landscape, resolution, and music, then tap 
 
 **Can I delete the original photos and still see them in my trip?**
 
-In the New app, use **사진 보관·백업 → 사진·동영상 모두 앱에 보관** to keep local copies. Successfully copied media remain available without gallery originals. Uncopied media still need the originals and permission. Permanently deleting the trip from Trash or uninstalling the app deletes its copies; export a photo-inclusive backup before changing phones. Saved MP4s remain independent. Older releases of the original app do not include this storage feature.
+In the New app, use **사진 보관·백업 → 사진·동영상 모두 앱에 보관** to keep local copies. Successfully copied media remain available without gallery originals. Uncopied media still need the originals and permission. Permanently deleting the trip from Trash or uninstalling the app deletes its copies. Export a photo-inclusive backup before changing phones. Saved MP4s remain independent. Older releases of the original app do not include this storage feature.
 
 **Do I need an internet connection?**
 

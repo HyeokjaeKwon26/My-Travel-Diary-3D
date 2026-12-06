@@ -42,7 +42,8 @@ fun ImportTripScreen(
 
     var selectedFileUri by remember { mutableStateOf<Uri?>(null) }
     var selectedFileName by remember { mutableStateOf<String?>(null) }
-    var tripTitle by remember { mutableStateOf("") }
+    var tripTitle by rememberSaveable { mutableStateOf("") }
+    var suggestTitle by rememberSaveable { mutableStateOf(true) }
     var startDateText by rememberSaveable { mutableStateOf(LocalDate.now().minusDays(7).toString()) }
     var endDateText by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
@@ -85,11 +86,16 @@ fun ImportTripScreen(
         permissionLauncher.launch(permissions.toTypedArray())
     }
 
-    LaunchedEffect(uiState) {
-        if (uiState is ImportUiState.Success) {
-            val tripId = (uiState as ImportUiState.Success).tripId
+    val completed = uiState as? ImportUiState.Success
+    if (completed != null) {
+        val finish = {
             viewModel.resetState()
-            onNavigateToTripDetail(tripId)
+            onNavigateToTripDetail(completed.tripId)
+        }
+        val created = completed.naming
+        if (created == null) LaunchedEffect(completed.tripId) { finish() }
+        else com.traveler.feature.trip.TripNamingDialog(created, creating = true, onClose = finish) { title, subtitle, english ->
+            viewModel.renameTrip(created.id, title, subtitle, english)
         }
     }
 
@@ -334,11 +340,16 @@ fun ImportTripScreen(
                         OutlinedTextField(
                             value = tripTitle,
                             onValueChange = { tripTitle = it },
-                            label = { Text("Trip Title (Optional)") },
+                            label = { Text("여행 제목 (선택)") },
                             placeholder = { Text("e.g. 2026 East Coast Road Trip") },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true
                         )
+
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = suggestTitle, onCheckedChange = { suggestTitle = it })
+                            Text("가져온 뒤 지역별 제목과 자동 부제 확인하기", fontSize = 14.sp)
+                        }
 
                         OutlinedButton(onClick = { showDatePicker = true }, modifier = Modifier.fillMaxWidth()) {
                             Icon(Icons.Default.DateRange, contentDescription = null)
@@ -383,7 +394,7 @@ fun ImportTripScreen(
                         dateError = null
                         val uri = selectedFileUri
                         if (uri != null) {
-                            viewModel.createTripFromUri(uri, start, end, tripTitle)
+                            viewModel.createTripFromUri(uri, start, end, tripTitle, suggestTitle)
                         }
                     },
                     enabled = selectedFileUri != null && uiState !is ImportUiState.Loading,

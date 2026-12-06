@@ -10,16 +10,25 @@ import kotlin.math.abs
 /** One horizontal path for map strokes, story motion, terrain and export.
  * Does not manufacture connectors or delete genuine return journeys. */
 object SharedRouteGeometry {
-    /** Display-only samples follow the same spherical interpolation as the moving marker. */
+    /** Keep the original ground control points available to existing consumers. */
     fun displayPath(segment: MovementSegment): List<GeoPoint> {
-        val points=path(segment)
-        if(segment.effectiveMode!=TransportMode.AIRPLANE || points.size<2) return points
+        val points = path(segment)
+        return if (segment.effectiveMode == TransportMode.AIRPLANE) sampledPath(segment, points) else points
+    }
+
+    /** Only the drawing pass samples between fixes. These points are never recorded GPS. */
+    internal fun sampledPath(segment: MovementSegment, points: List<GeoPoint> = path(segment)): List<GeoPoint> {
+        if (points.size < 2 || segment.isRecordingGap) return points
+        // A long straight Mercator chord can miss the spherical vehicle by kilometres.
+        // Densify only sparse edges. Never change the recorded points or trip distance.
+        val spacing = if (segment.effectiveMode == TransportMode.AIRPLANE) 20_000.0 else 5_000.0
         return buildList {
             add(points.first())
             for(i in 1 until points.size) {
                 val a=points[i-1];val b=points[i]
-                val steps=kotlin.math.ceil(GeodesicUtils.distanceMeters(a,b)/20_000).toInt().coerceIn(1,1024)
-                for(step in 1..steps) add(GeodesicUtils.interpolate(a,b,step.toDouble()/steps))
+                val steps=kotlin.math.ceil(GeodesicUtils.distanceMeters(a,b)/spacing).toInt().coerceIn(1,1024)
+                for (step in 1 until steps) add(GeodesicUtils.interpolate(a, b, step.toDouble() / steps))
+                add(b)
             }
         }
     }

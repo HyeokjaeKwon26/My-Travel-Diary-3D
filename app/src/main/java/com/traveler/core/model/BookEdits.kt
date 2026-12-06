@@ -20,9 +20,13 @@ data class ChapterEdit(
 data class BookEdits(
     val title: String = "",
     val coverId: String? = null,
-    val chapters: Map<String, ChapterEdit> = emptyMap()
+    val chapters: Map<String, ChapterEdit> = emptyMap(),
+    // null derives the subtitle from this trip, "" hides it, other values are manual.
+    val tripSubtitle: String? = null,
+    val subtitleEnglish: Boolean = false
 ) {
     init {
+        require((tripSubtitle?.length ?: 0) <= 100)
         require(title.length <= 80 && chapters.size <= 4002)
         require(chapters.keys.all { it == "undated" || runCatching { LocalDate.parse(it).toString() == it }.getOrDefault(false) })
     }

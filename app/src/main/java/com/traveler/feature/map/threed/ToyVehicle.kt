@@ -14,21 +14,38 @@ object ToyVehicle {
     private val green=floatArrayOf(.18f,.82f,.49f,1f)
     private val skin=floatArrayOf(1f,.75f,.46f,1f)
 
-    fun mesh(mode:TransportMode,phase:Double):FloatArray {
+    fun mesh(mode:TransportMode,phase:Double, film:Boolean = false, visit:Boolean = false):FloatArray {
+        val gold = if (film) floatArrayOf(.93f,.56f,.19f,1f) else this.gold
+        val glass = if (film) floatArrayOf(.16f,.27f,.36f,1f) else this.glass
+        val blue = if (film) floatArrayOf(.21f,.35f,.45f,1f) else this.blue
+        val red = if (film) floatArrayOf(.74f,.30f,.18f,1f) else this.red
         val b=Builder()
         fun p(x:Double,y:Double,z:Double)=Vec3(x,y,z)
         fun box(x:Double,y:Double,z:Double,w:Double,h:Double,l:Double,c:FloatArray)=b.box(p(x,y,z),p(w,h,l),c)
         fun wheel(x:Double,z:Double,r:Double=.43)=b.wheel(p(x,r,z),r,phase)
         fun face(z:Double,y:Double,width:Double=.46) {
+            if (film) return
             for(x in listOf(-width,width)) {
                 b.ball(p(x,y,z),p(.20,.22,.11),white)
                 b.ball(p(x,y,z+.08),p(.095,.12,.07),ink)
             }
         }
-        when(mode) {
+        if (film && visit) {
+            b.ball(p(0.0,.18,0.0),p(.83,.17,.83),ink)
+            b.ball(p(0.0,.31,0.0),p(.70,.16,.70),white)
+            b.ball(p(0.0,.47,0.0),p(.53,.45,.53),gold)
+        } else when(mode) {
             TransportMode.CAR -> {
                 box(0.0,.67,0.0,1.8,.65,2.8,gold)
-                box(0.0,1.25,-.15,1.45,.65,1.6,red)
+                box(0.0,1.25,-.15,1.45,.65,1.6,if (film) white else red)
+                if (film) {
+                    for (x in listOf(-.58,.58)) {
+                        box(x,.80,1.40,.40,.22,.08,white)
+                        box(x,.80,-1.4,.34,.18,.08,red)
+                    }
+                    box(0.0,.62,-1.42,1.65,.17,.10,ink)
+                    box(0.0,1.59,-.18,.90,.05,.72,glass)
+                }
                 box(0.0,1.28,.68,1.22,.43,.05,glass)
                 box(0.0,1.28,-.98,1.22,.38,.05,glass)
                 for(x in listOf(-.74,.74)) box(x,1.28,-.15,.04,.40,1.24,glass)

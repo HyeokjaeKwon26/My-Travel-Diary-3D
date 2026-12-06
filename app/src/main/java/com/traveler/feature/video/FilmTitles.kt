@@ -48,7 +48,7 @@ internal class FilmTitles {
 
     private inner class Composition(
         val width: Int, val height: Int, val title: String, val subtitle: String,
-        val stats: List<String>, val night: Boolean
+        val stats: List<String>, val night: Boolean, val tagline: String
     ) {
         val detail = if (night) stats.joinToString("  ·  ").uppercase(Locale.US) else dates(subtitle)
         val scale = min(width, height) / 360f
@@ -61,7 +61,7 @@ internal class FilmTitles {
         val hutY = horizon + if (wide) 21f else 32f
         val left = w * if (wide) .1f else .075f
         val textWidth = (w * if (wide) .66f else .85f).toInt()
-        val titleY = h * if (wide) .30f else .265f
+        val titleY = h * (if (wide) .30f else .265f) - if (tagline.isBlank()) 0f else 12f
         val textColor = if (night) 0xfff3ece1.toInt() else 0xfffaf2e6.toInt()
         val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
             typeface = serif
@@ -78,6 +78,13 @@ internal class FilmTitles {
             color = if (night) 0xffbacde1.toInt() else 0xffffefdc.toInt()
             fontFeatureSettings = "tnum"
         }
+        val subPaint = TextPaint(caption).apply {
+            color = textColor
+            letterSpacing = .025f
+            textSize = if (wide) 15f else 14f
+            setShadowLayer(3f, 0f, 1f, 0x60202938)
+        }
+        val subLine = TextUtils.ellipsize(tagline, subPaint, textWidth.toFloat(), TextUtils.TruncateAt.END).toString()
         val ridges = (0..3).map { ridge(it) }
         val sky = LinearGradient(0f, 0f, 0f, horizon, if (night)
             intArrayOf(0xff070d1a.toInt(), 0xff122038.toInt(), 0xff284261.toInt())
@@ -348,8 +355,13 @@ internal class FilmTitles {
         c.restoreToCount(save)
         val sub = if (night) ease((time-.95f)/.5f) else ease((time-.6f)/.55f)
         if (sub <= 0f) return@with
-        val y = titleY + titleLayout.height*.5f + 8f
+        var y = titleY + titleLayout.height*.5f + 8f
         val x = if (wide) left else w*.5f
+        if (subLine.isNotBlank()) {
+            subPaint.alpha = (255f*sub).roundToInt()
+            c.drawText(subLine, x, y+10f, subPaint)
+            y += 23f
+        }
         val span = sub * if (wide) 64f else 48f
         val start = if (wide) x else x-span*.5f
         line(c,start,y,start+span,y,.9f,textColor,.53f*sub)
@@ -359,13 +371,13 @@ internal class FilmTitles {
 
     fun draw(
         canvas: Canvas, width: Int, height: Int, title: String, subtitle: String,
-        stats: List<String>, ending: Boolean, seconds: Float, alpha: Float
+        stats: List<String>, ending: Boolean, seconds: Float, alpha: Float, tagline: String = ""
     ) {
         if (alpha <= 0f || width <= 0 || height <= 0) return
         val s = cached?.takeIf {
             it.width == width && it.height == height && it.title == title &&
-                it.subtitle == subtitle && it.stats == stats && it.night == ending
-        } ?: Composition(width,height,title,subtitle,stats.toList(),ending).also { cached = it }
+                it.subtitle == subtitle && it.stats == stats && it.night == ending && it.tagline == tagline
+        } ?: Composition(width,height,title,subtitle,stats.toList(),ending,tagline).also { cached = it }
         val layer = if (alpha >= 1f) canvas.save() else canvas.saveLayerAlpha(
             0f,0f,width.toFloat(),height.toFloat(),(255f*alpha).roundToInt())
         try {
