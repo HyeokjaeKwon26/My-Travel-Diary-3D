@@ -52,11 +52,12 @@ object TravelVideoExporter {
     ): TravelStoryTimeline {
         val totalDays = runCatching { java.time.temporal.ChronoUnit.DAYS.between(LocalDate.parse(trip.startDateIso), LocalDate.parse(trip.endDateIso)).toInt() + 1 }.getOrDefault(trip.days.size).coerceAtLeast(1)
         val totalDistanceKm = String.format(java.util.Locale.US, "%.1f km", trip.totalDistanceMeters / 1000.0)
-        val memoriesCount = "${trip.totalMediaCount} Memories"
+        val memoriesCount = if (trip.totalMediaCount == 1) "1 Memory" else "${trip.totalMediaCount} Memories"
 
         val titleCard = StoryTitleCard(
             title = trip.title,
-            dateRangeStr = "${trip.startDateIso} — ${trip.endDateIso}",
+            dateRangeStr = if (trip.startDateIso == trip.endDateIso) trip.startDateIso
+                else "${trip.startDateIso} — ${trip.endDateIso}",
             subtitle = "My Travel Diary 3D",
             durationSeconds = 2.0f
         )

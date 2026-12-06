@@ -1,5 +1,7 @@
 # My Travel Diary 3D
 
+> **2.5.1 New** 여행 영상이 새벽 풍경과 여행 날짜로 시작해, 밤바다 위 등불과 함께 여행 기간·이동 거리·추억 수를 보여주며 끝납니다.
+
 > **2.5.0 New**: 여러 여행을 한 번에 찾는 **여행 서재**(연도·쓴 글·대표 사진·동영상 필터 및 최대 12장 모음 HTML 사진전), 이동 기록 누락 구간의 **카메라만 이동** 처리, **여행지 시간대 기준 날짜·일차 표시**를 추가했습니다.
 
 > **2.4.0 New**: 장(Chapter) 제목·글·표지를 직접 다듬는 **여행 사진책 및 PDF 내보내기**, 인터넷 없이 열리는 **오프라인 HTML 사진전(최대 12장)**을 추가했습니다.
@@ -14,9 +16,9 @@
 
 산길을 오르는 작은 자동차, 하늘을 가로지르는 비행기, 잠시 멈춰 감상하는 여행 사진. 여행의 순간들을 지도 위에서 다시 만나 보세요.
 
-**[📥 Android 앱 다운로드](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v2.5.0)** · **[처음 사용하는 분을 위한 안내](docs/INSTALLATION_3D.md)** · **[문제·의견 보내기](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)**
+**[📥 Android 앱 다운로드](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/latest)** · **[처음 사용하는 분을 위한 안내](docs/INSTALLATION_3D.md)** · **[문제·의견 보내기](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)**
 
-Android 8.0 이상 · 휴대폰·태블릿 · 현재 공개 버전 **2.5.0 New**
+Android 8.0 이상 · 휴대폰·태블릿 · 현재 공개 버전 **2.5.1 New**
 
 <img src="docs/verification-3d/rc12-controls-landscape.png" width="960" alt="그랜드 캐니언 예시 여행을 가로 전체화면으로 재생하는 모습. 3D 지형 위로 자동차와 경로가 보이고 날짜와 재생 시간을 확인할 수 있습니다." />
 

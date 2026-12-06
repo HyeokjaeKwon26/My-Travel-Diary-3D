@@ -94,6 +94,35 @@ class TravelVideoExportAndroidTest {
         return trip to renderModel
     }
 
+    @Test fun landscapeFilmWithKoreanTitle() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val (source, model) = createSyntheticTrip()
+        val trip = source.copy(title = "여름의 끝, 뉴욕에서 이리호까지")
+        val file = requireNotNull(TravelVideoExporter.exportVideo(context, trip, model,
+            StoryDurationProfile.SHORT, includeMusic = true, resolution = VideoResolution.LANDSCAPE_HD))
+        val decoder = MediaMetadataRetriever()
+        try {
+            decoder.setDataSource(file.absolutePath)
+            val length = requireNotNull(decoder.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)).toLong()
+            assertTrue(length > 4500)
+            val open = requireNotNull(decoder.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST))
+            val end = requireNotNull(decoder.getFrameAtTime((length - 1000) * 1000, MediaMetadataRetriever.OPTION_CLOSEST))
+            try {
+                assertEquals(1280, open.width)
+                assertEquals(720, open.height)
+                assertFalse("Opening and closing scenes must differ", open.sameAs(end))
+            } finally {
+                open.recycle()
+                end.recycle()
+            }
+            file.copyTo(File(context.getExternalFilesDir(null), "modern-landscape.mp4"), overwrite = true)
+        } finally {
+            decoder.release()
+            file.delete()
+        }
+        Unit
+    }
+
     // A. Synthetic Story Export with Music = ON (Playable MP4 + Audio Track)
     @Test
     fun testExportPlayableMp4WithAudio() {
@@ -192,6 +221,7 @@ class TravelVideoExportAndroidTest {
                 extractor.release()
             }
 
+            exportedFile.copyTo(File(context.getExternalFilesDir(null), "modern-portrait.mp4"), overwrite=true)
             exportedFile.delete()
         }
     }

@@ -21,7 +21,7 @@ import com.traveler.MainActivity
 import com.traveler.core.model.*
 import com.traveler.feature.map.renderer.TravelMapRenderModel
 import com.traveler.feature.map.threed.CanyonDemo
-import com.traveler.feature.video.CelebrationCards
+import com.traveler.feature.video.FilmTitles
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -79,16 +79,40 @@ class DiaryPresentationAndroidTest {
 
     @Test fun celebrationCardsRenderEveryAspectAndLongTitlesDeterministically() {
         for ((w,h) in listOf(720 to 1280,1280 to 720,1080 to 1920,1920 to 1080)) for(end in listOf(false,true)) {
-            val bitmap=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
-            val title=if(w==1080) "아주 긴 여행 이름 · Newport mansion adventure 2026" else "Newport 2"
-            CelebrationCards.draw(Canvas(bitmap),w,h,title,if(end) "A JOURNEY TO REMEMBER" else "2026-09-14 — 2026-09-14",
-                if(end) listOf("1 Day","242.5 km","57 Memories") else listOf("MY TRAVEL DIARY 3D","LET’S GO!"),end,1f,1f)
-            var bright=0
-            for(y in 0 until h step 4) for(x in 0 until w step 4) {
-                val c=bitmap.getPixel(x,y)
-                if(Color.red(c)>170 || Color.green(c)>170 || Color.blue(c)>170) bright++
+            val title = when (w) {
+                1080 -> "아주 긴 여행 이름 · Newport mansion adventure 2026"
+                1920 -> "산을 넘어 바다로, 여름의 끝에서 다시 만난 우리의 제주 여행"
+                720 -> "바람이 머문 제주"
+                else -> "Newport 2"
             }
-            assertTrue("Missing decorative/text layers",bright>w*h/16*.06)
+            val stats = if (end) listOf("128 Days", "123,456.7 km", "12500 Memories") else emptyList()
+            val cards = FilmTitles()
+            fun render(time: Float, opacity: Float): Bitmap {
+                val image = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(image)
+                val count = canvas.saveCount
+                cards.draw(canvas, w, h, title, if (end) "" else "2026-09-14 — 2027-01-19",
+                    stats, end, time, opacity)
+                assertEquals(count, canvas.saveCount)
+                return image
+            }
+            val bitmap = render(1.6f, 1f)
+            val later = render(1.7f, 1f)
+            assertFalse("The landscape must be animated", bitmap.sameAs(later))
+            later.recycle()
+            val again = render(1.6f, 1f)
+            assertTrue("Seeking must reproduce the same frame", bitmap.sameAs(again))
+            again.recycle()
+            val hidden = render(1f, 0f)
+            assertEquals(Color.TRANSPARENT, hidden.getPixel(w / 2, h / 2))
+            hidden.recycle()
+            val colors = mutableSetOf<Int>()
+            for (y in 0 until h step 13) for (x in 0 until w step 13) {
+                val pixel = bitmap.getPixel(x, y)
+                assertEquals("Full-opacity titles must hide the map", 255, Color.alpha(pixel))
+                colors.add(pixel)
+            }
+            assertTrue("Missing illustration", colors.size > 50)
             File(context.getExternalFilesDir(null),"rc10-card-${w}x$h-$end.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG,100,it) }
             bitmap.recycle()
         }

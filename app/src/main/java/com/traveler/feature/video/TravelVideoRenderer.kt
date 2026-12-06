@@ -9,8 +9,6 @@ import com.traveler.feature.map.renderer.RegionalBasemapCache
 import com.traveler.feature.map.renderer.SafeContentInsets
 import com.traveler.feature.map.renderer.TravelMapRenderModel
 import com.traveler.feature.map.renderer.TravelMapRenderer
-import com.traveler.feature.map.story.StoryEndCard
-import com.traveler.feature.map.story.StoryTitleCard
 import com.traveler.feature.map.story.TravelStoryTimeline
 import java.io.InputStream
 
@@ -67,26 +65,15 @@ class TravelVideoRenderer(
         mapRenderer.loadRegionalBasemap(stream)
     }
 
-    private val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        textAlign = Paint.Align.CENTER
-    }
-
     private val subtitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xFFE2E8F0.toInt()
         typeface = Typeface.DEFAULT
         textAlign = Paint.Align.CENTER
     }
 
+    private val filmTitles = FilmTitles()
     private val cardBackgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.argb(220, 15, 23, 42) // Slate 900 with alpha
-    }
-
-    private val cardBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(120, 255, 255, 255)
-        style = Paint.Style.STROKE
-        strokeWidth = 3f
     }
 
     /**
@@ -134,23 +121,21 @@ class TravelVideoRenderer(
             renderPhotoOverlay(canvas, width, height, photo)
         }
 
-        // 3. Title Card (First 2.0s)
-        val titleCard = timeline.titleCard
-        if (titleCard != null && storyTimeSeconds <= titleCard.durationSeconds) {
-            val alpha = if (storyTimeSeconds > titleCard.durationSeconds - 0.5f) {
-                ((titleCard.durationSeconds - storyTimeSeconds) / 0.5f).coerceIn(0f, 1f)
-            } else 1.0f
-            CelebrationCards.draw(canvas, width, height, titleCard.title, titleCard.dateRangeStr,
-                listOf("MY TRAVEL DIARY 3D", "LET’S GO!"), false, storyTimeSeconds, alpha)
-        }
-
-        // 4. End Card (Last 2.5s)
-        val endCard = timeline.endCard
-        if (endCard != null && storyTimeSeconds >= totalSec - endCard.durationSeconds) {
-            val elapsedEnd = storyTimeSeconds - (totalSec - endCard.durationSeconds)
-            val alpha = (elapsedEnd / 0.5f).coerceIn(0f, 1f)
-            CelebrationCards.draw(canvas, width, height, endCard.title, "A JOURNEY TO REMEMBER",
-                listOf(endCard.totalDaysStr, endCard.totalDistanceStr, endCard.memoriesCountStr), true, elapsedEnd, alpha)
+        // Keep the attribution on every map frame, including the dissolves.
+        val opening = timeline.titleCard
+        val closing = timeline.endCard
+        if (opening != null && storyTimeSeconds < opening.durationSeconds) {
+            val opacity = dissolve(opening.durationSeconds - storyTimeSeconds, .25f)
+            filmTitles.draw(canvas, width, height, opening.title, opening.dateRangeStr,
+                emptyList(), false, storyTimeSeconds, opacity)
+            if (opacity == 1f) return
+        } else if (closing != null && storyTimeSeconds >= totalSec - closing.durationSeconds) {
+            val elapsed = storyTimeSeconds - (totalSec - closing.durationSeconds)
+            val opacity = dissolve(elapsed, .5f)
+            filmTitles.draw(canvas, width, height, closing.title, "",
+                listOf(closing.totalDaysStr, closing.totalDistanceStr, closing.memoriesCountStr),
+                true, elapsed, opacity)
+            if (opacity == 1f) return
         }
         val credit=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=Color.WHITE;textSize=width*.020f;typeface=Typeface.DEFAULT }
         val label="© OpenStreetMap contributors · Natural Earth"
@@ -158,6 +143,11 @@ class TravelVideoRenderer(
         canvas.drawRect(width*.025f,height-width*.063f,width*.045f+textWidth,height-width*.017f,cardBackgroundPaint)
         canvas.drawText(label,width*.035f,height-width*.031f,credit)
 
+    }
+
+    private fun dissolve(seconds: Float, duration: Float): Float {
+        val t = (seconds / duration).coerceIn(0f, 1f)
+        return t * t * (3f - 2f * t)
     }
 
     private fun fitText(paint: Paint, text: String, width: Float) {

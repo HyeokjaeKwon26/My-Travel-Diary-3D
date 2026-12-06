@@ -1,5 +1,7 @@
 # My Travel Diary 3D
 
+> **New 2.5.1** Travel videos open at dawn with your trip title and dates. A lantern lights up the closing scene as your trip duration, distance and memory count appear.
+
 > **New 2.5.0**: Adds **Travel Shelf** cross-trip search (filtering by year, notes, favorite photos, and videos, plus up to 12-chapter HTML photo collections), **camera-only gap transitions** (preserving accumulated distance without synthetic paths), and **destination time-zone calendar accuracy** during playback and video export.
 
 > **New 2.4.0**: Adds **editable Photo Books with PDF export** and standalone **offline HTML Photo Exhibitions** (up to 12 chapters).
@@ -14,9 +16,9 @@ The roads you followed. The photos you took along the way. **My Travel Diary 3D*
 
 A little car climbing a mountain road, a plane crossing the sky, a pause to enjoy a favorite photo. Rediscover your trip, one moment at a time.
 
-**[📥 Download for Android](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v2.5.0)** · **[First-time user guide](docs/INSTALLATION_3D.en.md)** · **[Feedback & issues](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)**
+**[📥 Download for Android](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/latest)** · **[First-time user guide](docs/INSTALLATION_3D.en.md)** · **[Feedback & issues](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)**
 
-Android 8.0+ · Phones & tablets · Current public version: **2.5.0 New**
+Android 8.0+ · Phones & tablets · Current public version: **2.5.1 New**
 
 <img src="docs/verification-3d/rc12-controls-landscape.png" width="960" alt="Grand Canyon demo playing in landscape fullscreen, with a toy car and route over 3D terrain, a date display, and compact playback controls." />
 
