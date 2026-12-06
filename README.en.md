@@ -1,10 +1,10 @@
 # My Travel Diary 3D
 
-> New 2.1.0 adds batch media backups, restore previews, persistent foreground jobs, media placement, video clips with audio mixing, and optional Wi-Fi update downloads. The 3D edition also adds camera and quality controls. [Feature guide (Korean)](docs/ENHANCEMENTS_2_1.md)
+> **New 2.5.0**: Adds **Travel Shelf** cross-trip search (filtering by year, notes, favorite photos, and videos, plus up to 12-chapter HTML photo collections), **camera-only gap transitions** (preserving accumulated distance without synthetic paths), and **destination time-zone calendar accuracy** during playback and video export.
 
-> 2.0.0 New uses a separate app ID and permanent signing key, supports migration checks, and checks for updates on every app start. [Migration](docs/SIDE_BY_SIDE_MIGRATION.md) · [Release workflow](docs/IN_APP_UPDATES.md)
+> **New 2.4.0**: Adds **editable Photo Books with PDF export** and standalone **offline HTML Photo Exhibitions** (up to 12 chapters).
 
-> The New apps support video thumbnails, optional local media copies and photo-inclusive backups. [Usage and limits](docs/PORTABLE_MEMORIES.md)
+> New 2.1.0 adds batch media backups, restore previews, persistent foreground jobs, media placement, video clips with audio mixing, 3D camera/quality settings, and optional Wi-Fi update downloads. [Feature guide (Korean)](docs/ENHANCEMENTS_2_1.md) · [Migration](docs/SIDE_BY_SIDE_MIGRATION.md) · [Release workflow](docs/IN_APP_UPDATES.md) · [Portable media limits](docs/PORTABLE_MEMORIES.md)
 
 **[한국어](README.md)** · **English**
 
@@ -14,9 +14,9 @@ The roads you followed. The photos you took along the way. **My Travel Diary 3D*
 
 A little car climbing a mountain road, a plane crossing the sky, a pause to enjoy a favorite photo. Rediscover your trip, one moment at a time.
 
-**[📥 Download for Android](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v2.1.0)** · **[First-time user guide](docs/INSTALLATION_3D.en.md)** · **[Feedback & issues](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)**
+**[📥 Download for Android](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v2.5.0)** · **[First-time user guide](docs/INSTALLATION_3D.en.md)** · **[Feedback & issues](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)**
 
-Android 8.0+ · Phones & tablets · Current public version: **2.1.0 New**
+Android 8.0+ · Phones & tablets · Current public version: **2.5.0 New**
 
 <img src="docs/verification-3d/rc12-controls-landscape.png" width="960" alt="Grand Canyon demo playing in landscape fullscreen, with a toy car and route over 3D terrain, a date display, and compact playback controls." />
 
@@ -29,7 +29,8 @@ Android 8.0+ · Phones & tablets · Current public version: **2.1.0 New**
 - **Let the app choose—or pick your own favorites.** Automatic photo analysis selects moments for your story. You can choose representative photos yourself, and saved selections are reused when you reopen the trip.
 - **Enjoy the view, then jump to any moment.** Watch in fullscreen or landscape, check elapsed and total time, seek, or change speed. Controls fade away while playing and return with a tap.
 - **Turn your trip into a video.** Create an MP4 with colorful opening and closing cards, your route, photos, and optional music. Save a portrait or landscape video and share it with family and friends.
-- **Find old adventures easily.** Sort by name, creation order, or travel date. Each trip card shows distance, photo count, and visit records.
+- **Photo books, PDFs & offline exhibitions.** Edit chapter titles, captions, and cover photos to export a printable **Photo Book PDF**, or select up to 12 chapters to generate a self-contained **offline HTML Photo Exhibition**.
+- **Search across your entire archive.** Sort trips by name, creation order, or date, and use **Travel Shelf** to search places, dates, notes, and filenames across all trips with year and media filters.
 
 ## See it in action
 
