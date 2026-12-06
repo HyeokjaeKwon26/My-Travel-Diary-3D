@@ -7,7 +7,6 @@ import com.traveler.core.common.geo.GeoPoint
 import com.traveler.core.database.TravelerDatabase
 import com.traveler.core.model.*
 import com.traveler.data.repository.TripRepositoryImpl
-import com.traveler.domain.repository.TripRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,7 +21,7 @@ sealed interface TripDetailUiState {
 
 class TravelDiaryViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val repository: TripRepository = TripRepositoryImpl(
+    private val repository = TripRepositoryImpl(
         TravelerDatabase.getDatabase(application)
     )
 
@@ -83,6 +82,12 @@ class TravelDiaryViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun refreshMemories() { currentTripId?.let { loadTrip(it, refreshPhotos = true) } }
+
+    suspend fun editBook(id: String, change: (BookEdits) -> BookEdits) {
+        val edits = repository.editBook(id, change)
+        val state = _uiState.value as? TripDetailUiState.Success ?: return
+        if (state.trip.id == id) _uiState.value = TripDetailUiState.Success(state.trip.copy(bookEdits = edits))
+    }
 
     fun focusLocation(point: GeoPoint) {
         _focusedLocation.value = point

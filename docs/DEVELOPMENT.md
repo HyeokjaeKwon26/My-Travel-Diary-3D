@@ -7,7 +7,7 @@ For installation and everyday use, see the [user guide](INSTALLATION_3D.md). Thi
 My Travel Diary 3D is an independent edition of [My Travel Diary](https://github.com/HyeokjaeKwon26/My-Travel-Diary), based on original commit `9bcfb4f`. Original attribution and history are retained under AGPL-3.0.
 
 - New application ID: `com.traveler.threed.next`; the original `com.traveler.threed` and 2D apps remain separate.
-- Current New edition: version `2.1.0`, version code `2`; updates New 2.0.0 using the same dedicated key.
+- Local New build version `2.4.0` uses version code `5` and updates earlier New releases with the same dedicated key.
 - Minimum Android version: 8.0 (API 26).
 - No automatic import of the original app's private storage.
 

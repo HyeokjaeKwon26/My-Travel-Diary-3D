@@ -38,10 +38,21 @@ import java.io.File
                             val video = output.startsWith("/") || output.startsWith(context.filesDir.absolutePath)
                             val uri = if (video) { val file = File(output); check(file.exists()) { "파일이 없습니다." }; Uri.parse(TripMediaFiles.uri(context, file)) } else Uri.parse(output)
                             if (video) context.startActivity(Intent(context, com.traveler.feature.video.VideoPlayerActivity::class.java).putExtra("videoPath", output))
-                            else context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/zip").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                            else context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,
+                                when (task.kind) {
+                                    "PHOTO_BOOK" -> "application/pdf"
+                                    "EXHIBITION" -> "text/html"
+                                    else -> "application/zip"
+                                }).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
                         }
                     }.onFailure { error = it.message ?: "열 수 있는 앱이 없습니다." }
-                }) { Text(if (output.startsWith("trip:")) "여행 열기" else if (task.kind == "VIDEO") "완성 영상 보기" else "백업 파일 열기") } }
+                }) { Text(when {
+                    output.startsWith("trip:") -> "여행 열기"
+                    task.kind == "VIDEO" -> "완성 영상 보기"
+                    task.kind == "PHOTO_BOOK" -> "사진책 열기"
+                    task.kind == "EXHIBITION" -> "사진전 열기"
+                    else -> "백업 파일 열기"
+                }) } }
                 HorizontalDivider()
             }
             if (error.isNotBlank()) Text(error)

@@ -6,6 +6,15 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface TripDao {
+    @Query("SELECT content FROM photo_book_edits WHERE tripId = :tripId")
+    suspend fun bookContent(tripId: String): String?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putBookContent(row: BookEditEntity)
+
+    @Query("DELETE FROM photo_book_edits WHERE tripId = :tripId")
+    suspend fun deleteBookContent(tripId: String)
+
     @Query("""
         SELECT t.*, v.sourceId AS summaryVisitId,
                COALESCE(o.overrideValue, v.placeName) AS summaryPlaceName,

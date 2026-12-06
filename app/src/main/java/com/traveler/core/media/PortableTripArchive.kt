@@ -166,7 +166,7 @@ object PortableTripArchive {
         val media = trip.mapMedia { it.copy(id = "$id:${it.id}",
             matchedVisitId = it.matchedVisitId?.let { key -> "$id:$key" },
             matchedSegmentId = it.matchedSegmentId?.let { key -> "$id:$key" }) }
-        return media.copy(id = id, days = media.days.map { day -> day.copy(items = day.items.map { item ->
+        return media.copy(id = id, bookEdits = trip.bookEdits.remapIds { "$id:$it" }, days = media.days.map { day -> day.copy(items = day.items.map { item ->
             when (item) {
                 is TripDayItem.VisitItem -> item.copy(visit = visit(item.visit))
                 is TripDayItem.MovementItem -> item.copy(segment = segment(item.segment))

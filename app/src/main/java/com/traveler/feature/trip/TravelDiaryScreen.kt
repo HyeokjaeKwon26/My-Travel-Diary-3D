@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,6 +42,8 @@ import com.traveler.feature.map.renderer.TravelMapRenderModel
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,6 +70,10 @@ fun TravelDiaryScreen(
     androidx.activity.compose.BackHandler(fullscreen) { fullscreen = false }
     com.traveler.feature.map.PlaybackFullscreenEffect(fullscreen)
     var showMapOptions by remember { mutableStateOf(false) }
+    var bookOpen by androidx.compose.runtime.saveable.rememberSaveable(tripId) { mutableStateOf(false) }
+    var targetRow by androidx.compose.runtime.saveable.rememberSaveable(tripId) { mutableStateOf<Int?>(null) }
+    val diaryScroll = rememberLazyListState()
+    val bookState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
 
     LaunchedEffect(tripId) {
         viewModel.loadTrip(tripId)
@@ -74,7 +81,7 @@ fun TravelDiaryScreen(
 
     Scaffold(
         topBar = {
-            if (!fullscreen) TopAppBar(
+            if (!fullscreen && !bookOpen) TopAppBar(
                 title = {
                     val title = (uiState as? TripDetailUiState.Success)?.trip?.title ?: "Travel Diary"
                     Text(title, fontWeight = FontWeight.Bold, maxLines = 1)
@@ -122,6 +129,9 @@ fun TravelDiaryScreen(
                 }
                 is TripDetailUiState.Success -> {
                     val trip = state.trip
+                    val book by produceState<PhotoBook?>(null, trip) {
+                        value = withContext(Dispatchers.Default) { PhotoBook.from(trip) }
+                    }
                     val allVisits = remember(trip) {
                         trip.days.flatMap { it.items }.mapNotNull {
                             when (it) {
@@ -152,7 +162,15 @@ fun TravelDiaryScreen(
                         }
                     }
 
-                    AdaptiveDiaryLayout(fullscreen = fullscreen, map = {
+                    val currentBook = book
+                    if (bookOpen && currentBook != null && currentBook.chapters.isNotEmpty()) {
+                        bookState.SaveableStateProvider(trip.id) {
+                            PhotoBookScreen(currentBook, onBack = { bookOpen = false }, onDiary = {
+                                targetRow = it.diaryRow
+                                bookOpen = false
+                            }, onMedia = viewModel::openPhotoDetail, onSave = { viewModel.editBook(trip.id, it) })
+                        }
+                    } else AdaptiveDiaryLayout(fullscreen = fullscreen, map = {
                         // 1. Offline Vector Map & Cinematic Playback Header
                         TravelMapView(
                             visits = allVisits,
@@ -168,14 +186,22 @@ fun TravelDiaryScreen(
                             modifier = Modifier.fillMaxSize()
                         )
                     }, diary = {
+                        LaunchedEffect(targetRow) {
+                            targetRow?.let { diaryScroll.scrollToItem(it); targetRow = null }
+                        }
                         // 2. Chronological Diary Timeline List
                         LazyColumn(
+                            state = diaryScroll,
                             modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
                             contentPadding = PaddingValues(16.dp),
                             verticalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
                             // Trip Summary Header Card
                             item {
+                                if (currentBook != null && currentBook.chapters.isNotEmpty()) {
+                                    PhotoBookButton(currentBook) { bookOpen = true }
+                                    Spacer(Modifier.height(8.dp))
+                                }
                                 TripSummaryHeader(trip)
                                 OutlinedButton(onClick = { showMediaStorage = true }, modifier = Modifier.fillMaxWidth()) { Text("사진 보관·백업") }
                             }
@@ -233,7 +259,7 @@ fun TravelDiaryScreen(
                             }
 
                             // P0-01: Other photos — date uncertain
-                            if (trip.uncertainDateMedia.isNotEmpty()) {
+                            if (trip.uncertainDateMedia.isNotEmpty() || trip.bookEdits.chapters.containsKey("undated")) {
                                 item {
                                     Card(
                                         modifier = Modifier.fillMaxWidth(),

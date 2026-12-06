@@ -23,6 +23,9 @@ data class TripEntity(
     val createdAtEpochMs: Long
 )
 
+@Entity(tableName = "photo_book_edits")
+data class BookEditEntity(@PrimaryKey val tripId: String, val content: String)
+
 @Entity(
     tableName = "visits",
     primaryKeys = ["tripId", "sourceId"],

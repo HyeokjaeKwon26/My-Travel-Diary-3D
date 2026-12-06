@@ -176,6 +176,7 @@ class TripRepositoryImpl(
             countries = parseJsonStringList(tripEntity.countriesJson),
             days = days,
             uncertainDateMedia = uncertainDateMediaList,
+            bookEdits = database.tripDao().bookContent(tripId)?.let { json.decodeFromString<BookEdits>(it) } ?: BookEdits(),
             totalMediaCount = tripEntity.totalMediaCount,
             createdAtEpochMs = tripEntity.createdAtEpochMs,
             visitSummary = TripVisitSummary.from(visits.sortedWith(
@@ -298,6 +299,10 @@ class TripRepositoryImpl(
         }
 
         database.withTransaction {
+            // Only a new (including restored) trip imports a book. A media-only save can hold an older snapshot.
+            if (trip.bookEdits != BookEdits() && database.tripDao().getTripById(trip.id) == null) {
+                database.tripDao().putBookContent(BookEditEntity(trip.id, json.encodeToString(trip.bookEdits)))
+            }
             database.visitDao().deleteVisitsForTrip(trip.id)
             database.movementSegmentDao().deleteSegmentsForTrip(trip.id)
             database.tripMediaDao().deleteMediaForTrip(trip.id)
@@ -315,8 +320,19 @@ class TripRepositoryImpl(
         }
     }
 
+    suspend fun editBook(tripId: String, transform: (BookEdits) -> BookEdits): BookEdits = database.withTransaction {
+        val dao = database.tripDao()
+        check(dao.getTripById(tripId) != null) { "여행을 찾을 수 없습니다." }
+        val before = dao.bookContent(tripId)?.let { json.decodeFromString<BookEdits>(it) } ?: BookEdits()
+        val next = transform(before)
+        if (next == BookEdits()) dao.deleteBookContent(tripId)
+        else dao.putBookContent(BookEditEntity(tripId, json.encodeToString(next)))
+        next
+    }
+
     override suspend fun deleteTrip(tripId: String) = withContext(Dispatchers.IO) {
         database.withTransaction {
+            database.tripDao().deleteBookContent(tripId)
             database.tripMediaDao().deleteMediaForTrip(tripId)
             database.movementSegmentDao().deleteSegmentsForTrip(tripId)
             database.visitDao().deleteVisitsForTrip(tripId)

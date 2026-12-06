@@ -15,9 +15,10 @@ import com.traveler.core.database.entity.*
         VisitEntity::class,
         MovementSegmentEntity::class,
         TripMediaEntity::class,
-        UserOverrideEntity::class
+        UserOverrideEntity::class,
+        BookEditEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = true
 )
 abstract class TravelerDatabase : RoomDatabase() {
@@ -234,6 +235,12 @@ abstract class TravelerDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS photo_book_edits (tripId TEXT NOT NULL PRIMARY KEY, content TEXT NOT NULL)")
+            }
+        }
+
         fun getDatabase(context: Context): TravelerDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -241,7 +248,7 @@ abstract class TravelerDatabase : RoomDatabase() {
                     TravelerDatabase::class.java,
                     "traveler_database.db"
                 )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                 .build()
                 INSTANCE = instance
                 instance

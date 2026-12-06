@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title><!--TITLE--></title>
+<style>
+:root{color-scheme:dark;--night:#14211d;--paper:#f5f1e5;--muted:#c3c9bc;--gold:#e5bc85;--line:#47564a;--serif:Georgia,"Noto Serif KR",serif;font-family:system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:var(--night);color:var(--paper)}button,select{font:inherit;color:inherit}button{cursor:pointer}
+header,footer,main{max-width:1540px;width:100%;margin:auto}header{display:flex;align-items:center;justify-content:space-between;padding:1.25rem clamp(1rem,4vw,4rem);gap:1rem;border-bottom:1px solid var(--line)}
+.brand{font:600 .75rem/1.4 system-ui;letter-spacing:.16em;color:var(--gold)}header select{max-width:60vw;background:var(--night);border:1px solid var(--line);border-radius:5px;padding:.5rem}
+main{padding:clamp(.9rem,3vw,3rem) clamp(1rem,4vw,4rem)}article{display:grid;grid-template-columns:minmax(12rem, .67fr) minmax(0,1.55fr);align-items:center;gap:clamp(1rem,4.5vw,5rem);padding-bottom:2rem}
+.image{grid-column:2;grid-row:1;width:100%;height:min(66vh,49rem);min-height:13rem;display:grid;place-items:center;background:#0c1612;border:1px solid #35463b;overflow:hidden}
+.image img{width:100%;height:100%;min-height:0;object-fit:contain;display:block}.empty{color:var(--muted);font-family:var(--serif)}.copy{grid-column:1;grid-row:1;min-width:0;padding:.5rem 0}
+.label{color:var(--gold);font-size:.78rem;font-weight:650;letter-spacing:.12em}.copy h2{font:500 clamp(1.9rem,4.9vw,5rem)/1.08 var(--serif);letter-spacing:-.035em;margin:1rem 0;overflow-wrap:anywhere;text-wrap:balance}
+.note{font:normal clamp(1rem,1.5vw,1.25rem)/1.65 var(--serif);white-space:pre-wrap;overflow-wrap:anywhere}.caption{font-size:.84rem;line-height:1.5;color:var(--muted);overflow-wrap:anywhere}
+footer{padding:0 clamp(1rem,4vw,4rem) 1rem}nav{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:.85rem}nav button{min-height:44px;border:1px solid var(--line);background:transparent;padding:0 .9rem;border-radius:24px}nav button:hover,select:hover{border-color:var(--gold)}button:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+button:disabled{opacity:.35;cursor:default}#play{background:var(--paper);color:var(--night);border-color:var(--paper)}#count{font:500 .85rem system-ui;color:var(--muted);margin-right:auto;font-variant-numeric:tabular-nums}
+meter{display:block;width:100%;height:3px;appearance:none;border:0;background:var(--line);margin-bottom:.65rem}meter::-webkit-meter-bar{background:var(--line);border:0}meter::-webkit-meter-optimum-value{background:var(--gold)}meter::-moz-meter-bar{background:var(--gold)}
+[hidden]{display:none!important}html.js footer{position:sticky;bottom:0;background:var(--night)}html.js main{padding-bottom:.5rem}html.js article{padding-bottom:.8rem}.js article.enter{animation:appear .32s ease-out}@keyframes appear{from{opacity:.45}to{opacity:1}}
+@media(max-width:680px){header{padding:.64rem 1rem}.image{grid-column:1;grid-row:1;height:clamp(14rem,78vw,29rem)}article{display:grid;grid-template-columns:minmax(0,1fr);gap:.75rem}.copy{grid-column:1;grid-row:2;padding:.2rem 0}.copy h2{font-size:clamp(2rem,8vw,3rem);margin:.4rem 0}.note{margin:.5rem 0}.caption{margin:.5rem 0}.brand{font-size:.68rem}nav{gap:.35rem}nav button{padding:0 .75rem}}
+@media(min-width:681px) and (max-height:520px) and (orientation:landscape){header{padding:.35rem 1.25rem}main{padding:.5rem 1.25rem}.image{height:54vh;min-height:5rem}.copy h2{font-size:1.9rem}.note{font-size:.94rem}.copy h2,.caption,.note{margin:.4rem 0}footer{padding:.25rem 1.25rem}.js article{padding-bottom:0}}
+.tools{display:flex;align-items:center;gap:.5rem}.tools button{background:transparent;border:1px solid var(--line);border-radius:5px;padding:.5rem .7rem;white-space:nowrap}.tools select{max-width:38vw}
+#overview{max-width:1540px;margin:auto;padding:1.25rem clamp(1rem,4vw,4rem) 2rem}#overview h2{font:500 2rem var(--serif);margin:.3rem 0 1rem}
+#tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(13rem,42%),1fr));gap:1rem}.tile{background:transparent;border:0;padding:0;text-align:left;display:flex;flex-direction:column;gap:.45rem;min-width:0}.tile[aria-current=true] .thumb{outline:2px solid var(--gold);outline-offset:2px}.thumb{display:grid;place-items:center;width:100%;aspect-ratio:1.6;background:#0c1612;border:1px solid var(--line);color:var(--muted)}.thumb img{width:100%;height:100%;min-height:0;object-fit:cover}.tile b{font:500 1.06rem var(--serif);overflow-wrap:anywhere}.tile small{color:var(--gold)}
+.thumb{position:relative;overflow:hidden}.thumb img{position:absolute;inset:0}
+@media(prefers-reduced-motion:reduce){.js article.enter{animation:none}}
+</style></head>
+<body><header><span class="brand">MY TRAVEL DIARY</span><div class="tools"><select hidden id="chapters" aria-label="장 선택"></select><button hidden id="browse" aria-controls="overview" aria-expanded="false">모아보기</button></div></header>
+<main id="stage"><!--EXHIBITION--></main>
+<section id="overview" hidden aria-label="장면 모아보기"><h2>장면 모아보기</h2><div id="tiles"></div></section>
+<footer hidden><meter id="progress" aria-label="상영 진행"></meter><nav aria-label="사진전 조작"><span id="count" aria-live="polite"></span><button id="prev" aria-label="이전 장면">←</button><button id="play">자동 상영</button><button id="next" aria-label="다음 장면">→</button></nav></footer>
+<script>
+(() => {
+  const get = id => document.getElementById(id);
+  const frames = Array.from(document.querySelectorAll('article'));
+  if (!frames.length) return;
+  const selector = get('chapters'), meter = get('progress'), play = get('play');
+  const chapterStarts = new Map();
+  frames.forEach((frame,i) => {
+    if (chapterStarts.has(frame.dataset.chapter)) return;
+    chapterStarts.set(frame.dataset.chapter,i);
+    const option = document.createElement('option');
+    option.value = String(i);
+    option.textContent = i === 0 ? '표지' : frame.querySelector('.label').textContent + ' · ' + frame.querySelector('h2').textContent;
+    selector.appendChild(option);
+  });
+  document.documentElement.classList.add('js');
+  const browse = get('browse'), overview = get('overview'), footer = document.querySelector('footer');
+  selector.hidden = false; browse.hidden = false; footer.hidden = false;
+  let index = 0, timer = null, playing = false;
+  function stop() { clearTimeout(timer); playing = false; play.textContent = index === frames.length-1 ? '다시 상영' : '자동 상영'; play.setAttribute('aria-pressed','false'); }
+  function render(i) {
+    frames[index].hidden = true; frames[index].classList.remove('enter');
+    index = Math.max(0,Math.min(frames.length-1,i));
+    const frame = frames[index]; frame.hidden = false; frame.classList.add('enter');
+    selector.value = String(chapterStarts.get(frame.dataset.chapter));
+    get('prev').disabled = index === 0; get('next').disabled = index === frames.length-1;
+    get('count').textContent = (index+1) + ' / ' + frames.length; meter.max = frames.length; meter.value = index+1;
+    document.scrollingElement.scrollTop = 0;
+    if (playing && index < frames.length-1) {
+      const note = frame.querySelector('.note');
+      timer = setTimeout(() => render(index+1), Math.max(5500,Math.min(30000,(note?.textContent.length || 0)*150)));
+    } else stop();
+  }
+  function go(i) { stop(); render(i); }
+  function showOverview(open) {
+    stop(); overview.hidden = !open; get('stage').hidden = open; footer.hidden = open;
+    selector.hidden = open; browse.textContent = open ? '상영으로' : '모아보기';
+    browse.setAttribute('aria-expanded',String(open));
+    if (open && !get('tiles').childElementCount) {
+      frames.forEach((frame,i) => {
+        const tile = document.createElement('button'), thumb = document.createElement('span');
+        tile.className = 'tile'; thumb.className = 'thumb';
+        const photo = frame.querySelector('img');
+        if (photo) { const image = new Image(); image.alt = ''; image.loading = 'lazy'; image.src = photo.src; thumb.append(image); }
+        else thumb.textContent = frame.querySelector('.empty').textContent;
+        const label = document.createElement('small'), title = document.createElement('b');
+        label.textContent = (i+1) + ' / ' + frames.length + ' · ' + frame.querySelector('.label').textContent;
+        title.textContent = frame.querySelector('h2').textContent;
+        tile.append(thumb,label,title); tile.onclick = () => { showOverview(false); go(i); browse.focus(); };
+        get('tiles').append(tile);
+      });
+    }
+    if (open) Array.from(get('tiles').children).forEach((tile,i) => tile.setAttribute('aria-current',String(index === i)));
+    document.scrollingElement.scrollTop = 0;
+  }
+  browse.onclick = () => showOverview(overview.hidden);
+  function toggle() {
+    if (playing) { stop(); return; }
+    playing = true; play.textContent = '일시정지'; play.setAttribute('aria-pressed','true');
+    render(index === frames.length-1 ? 0 : index);
+  }
+  selector.onchange = () => go(Number(selector.value));
+  get('prev').onclick = () => go(index-1); get('next').onclick = () => go(index+1); play.onclick = toggle;
+  document.addEventListener('keydown',e => {
+    if (!overview.hidden) { if (e.key === 'Escape') { showOverview(false); browse.focus(); } return; }
+    if (e.altKey || e.metaKey || e.ctrlKey || e.target.closest('select,input,textarea')) return;
+    if (e.key === 'ArrowRight') go(index+1); else if (e.key === 'ArrowLeft') go(index-1);
+    else if (e.key === 'Home') go(0); else if (e.key === 'End') go(frames.length-1);
+    else if (e.key === ' ' && !e.target.closest('button')) toggle(); else return;
+    e.preventDefault();
+  });
+  let touch;
+  get('stage').addEventListener('touchstart',e => { touch = e.touches.length === 1 ? [e.touches[0].clientX,e.touches[0].clientY] : null; },{passive:true});
+  get('stage').addEventListener('touchend',e => { if (!touch) return; const dx=e.changedTouches[0].clientX-touch[0], dy=e.changedTouches[0].clientY-touch[1]; touch=null; if (Math.abs(dx)>60 && Math.abs(dx)>Math.abs(dy)*1.5) go(index+(dx<0?1:-1)); },{passive:true});
+  document.addEventListener('visibilitychange',() => { if (document.hidden) stop(); });
+  window.addEventListener('pagehide',stop);
+  frames.forEach(f => f.hidden=true); render(0);
+})();
+</script></body></html>

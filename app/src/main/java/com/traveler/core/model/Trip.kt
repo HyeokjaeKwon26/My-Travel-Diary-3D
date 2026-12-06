@@ -21,7 +21,10 @@ data class Trip(
     val createdAtEpochMs: Long = System.currentTimeMillis(),
     // Derived from saved visits, never from the legacy five-name cache or an archived summary.
     @kotlinx.serialization.Transient val visitSummary: TripVisitSummary = TripVisitSummary(),
-    @kotlinx.serialization.Transient val memorySnapshot: com.traveler.core.media.TripMemorySnapshot? = null
+    @kotlinx.serialization.Transient val memorySnapshot: com.traveler.core.media.TripMemorySnapshot? = null,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val bookEdits: BookEdits = BookEdits()
 )
 
 @Serializable
