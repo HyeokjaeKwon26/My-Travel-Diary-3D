@@ -38,6 +38,8 @@ import com.traveler.core.common.time.TimeUtils
 import com.traveler.core.media.RepresentativeMediaSelector
 import com.traveler.core.model.*
 import com.traveler.feature.map.TravelMapView
+import com.traveler.feature.map.Atlas
+import androidx.compose.material.icons.filled.*
 import com.traveler.feature.map.renderer.TravelMapRenderModel
 import java.time.Instant
 import java.time.ZoneId
@@ -82,13 +84,28 @@ fun TravelDiaryScreen(
         viewModel.loadTrip(tripId)
     }
 
+    val windowHost = androidx.compose.ui.platform.LocalView.current
+    DisposableEffect(windowHost) {
+        val window = (windowHost.context as? android.app.Activity)?.window
+        val controller = window?.let { androidx.core.view.WindowCompat.getInsetsController(it, windowHost) }
+        val wasLight = controller?.isAppearanceLightStatusBars
+        controller?.isAppearanceLightStatusBars = true
+        onDispose { if (wasLight != null) controller.isAppearanceLightStatusBars = wasLight }
+    }
+    MaterialTheme(colorScheme = Atlas.palette) {
     Scaffold(
+        containerColor = Atlas.paper,
         topBar = {
             if (!fullscreen && !bookOpen) TopAppBar(
                 title = {
-                    val title = (uiState as? TripDetailUiState.Success)?.trip?.title ?: "Travel Diary"
-                    Text(title, Modifier.clickable { naming = true }, fontWeight = FontWeight.Bold, maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    val current = (uiState as? TripDetailUiState.Success)?.trip
+                    Column(Modifier.clickable(enabled = current != null) { naming = true }) {
+                        Text(current?.title ?: "여행 일기", fontWeight = FontWeight.Bold, fontSize = 18.sp,
+                            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        if (current != null) Text(if (current.startDateIso == current.endDateIso) current.startDateIso
+                            else "${current.startDateIso}  –  ${current.endDateIso}", color = Atlas.secondary,
+                            fontSize = 11.sp, lineHeight = 15.sp, maxLines = 1)
+                    }
                 },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
@@ -97,17 +114,19 @@ fun TravelDiaryScreen(
                 },
                 actions = {
                     if (uiState is TripDetailUiState.Success) {
-                        TextButton(onClick = { showRefreshConfirmation = true }) { Text("사진 다시 고르기", fontSize = 11.sp) }
                         IconButton(onClick = { showMapOptions = true }) {
-                            Icon(Icons.Default.Settings, contentDescription = "Map settings")
+                            Icon(Icons.Default.Tune, contentDescription = "Map settings", tint = Atlas.pine)
                         }
                         IconButton(onClick = { isExportVideoOpen = true }) {
-                            Icon(Icons.Default.PlayArrow, contentDescription = "Export Video", tint = MaterialTheme.colorScheme.primary)
+                            Box(Modifier.size(38.dp).background(Atlas.pine, RoundedCornerShape(13.dp)),
+                                contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.Movie, contentDescription = "Export Video", tint = Atlas.card, modifier = Modifier.size(21.dp))
+                            }
                         }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
+                    containerColor = Atlas.paper
                 )
             )
         }
@@ -193,7 +212,7 @@ fun TravelDiaryScreen(
                             onToggleFullscreen = { fullscreen = !fullscreen },
                             showMapOptions = showMapOptions,
                             onDismissMapOptions = { showMapOptions = false },
-                            modifier = Modifier.fillMaxSize()
+                            modifier = (if (fullscreen) Modifier else Modifier.diaryPlate()).fillMaxSize()
                         )
                     }, diary = {
                         LaunchedEffect(targetRow) {
@@ -208,18 +227,33 @@ fun TravelDiaryScreen(
                         ) {
                             // Trip Summary Header Card
                             item {
-                                if (currentBook != null && currentBook.chapters.isNotEmpty()) {
-                                    PhotoBookButton(currentBook) { bookOpen = true }
-                                    Spacer(Modifier.height(8.dp))
-                                }
-                                OutlinedButton(onClick = { naming = true }, modifier = Modifier.fillMaxWidth()) {
-                                    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                                        Text("여행 제목 추천 · 부제 편집", fontWeight = FontWeight.Bold)
-                                        currentBook?.subtitle?.takeIf { it.isNotBlank() }?.let { Text(it, fontSize = 12.sp) }
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    DiaryIndex(trip) { targetRow = it }
+                                    TripSummaryHeader(trip)
+                                    if (currentBook != null && currentBook.chapters.isNotEmpty()) {
+                                        PhotoBookButton(currentBook) { bookOpen = true }
+                                    }
+                                    Surface(onClick = { naming = true }, color = Atlas.card, shape = RoundedCornerShape(14.dp)) {
+                                        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(Icons.Default.Edit, null, tint = Atlas.copper, modifier = Modifier.size(19.dp))
+                                            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                                                Text("여행 제목 추천 · 부제 편집", color = Atlas.pine, fontWeight = FontWeight.SemiBold)
+                                                currentBook?.subtitle?.takeIf { it.isNotBlank() }?.let {
+                                                    Text(it, fontSize = 12.sp, color = Atlas.secondary)
+                                                }
+                                            }
+                                            Icon(Icons.Default.ChevronRight, null, tint = Atlas.pine)
+                                        }
+                                    }
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        TextButton(onClick = { showRefreshConfirmation = true }, modifier = Modifier.weight(1f)) {
+                                            Text("사진 다시 고르기", fontSize = 13.sp)
+                                        }
+                                        TextButton(onClick = { showMediaStorage = true }, modifier = Modifier.weight(1f)) {
+                                            Text("사진 보관·백업", fontSize = 13.sp)
+                                        }
                                     }
                                 }
-                                TripSummaryHeader(trip)
-                                OutlinedButton(onClick = { showMediaStorage = true }, modifier = Modifier.fillMaxWidth()) { Text("사진 보관·백업") }
                             }
 
                             // Day by Day Items
@@ -422,40 +456,6 @@ fun TravelDiaryScreen(
             }
         }
     }
-}
-
-@Composable
-private fun TripSummaryHeader(trip: Trip) {
-    val distKm = String.format(java.util.Locale.US, "%.1f", trip.totalDistanceMeters / 1000.0)
-    val metrics = listOf(Triple("🛣️", "$distKm km", "Total Distance"),
-        Triple("📷", "${trip.totalMediaCount}", "Captured Media"),
-        Triple("🗓️", "${trip.days.size} Days", "Duration"))
-    val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(16.dp)) {
-            if (maxWidth.value / fontScale < 290) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    metrics.forEach { (icon, value, label) ->
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text(icon, fontSize = 20.sp)
-                            Column {
-                                Text(value, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                                Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                            }
-                        }
-                    }
-                }
-            } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                metrics.forEach { (icon, value, label) ->
-                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(icon, fontSize = 20.sp)
-                        Text(value, fontWeight = FontWeight.Bold, fontSize = 16.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                        Text(label, fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f))
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -463,9 +463,9 @@ private fun TripSummaryHeader(trip: Trip) {
 private fun DayHeader(day: TripDay) {
     val distKm = String.format(java.util.Locale.US, "%.1f", day.totalDistanceMeters / 1000.0)
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("Day ${day.dayIndex} · ${day.dateIso}", fontWeight = FontWeight.ExtraBold,
+        Text("${day.dayIndex}일차   ·   ${day.dateIso}", fontWeight = FontWeight.ExtraBold,
             fontSize = 18.sp, color = MaterialTheme.colorScheme.primary)
-        Text("$distKm km · ${day.photoCount} photos", fontSize = 12.sp,
+        Text("$distKm km · 사진·영상 ${day.photoCount}개", fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

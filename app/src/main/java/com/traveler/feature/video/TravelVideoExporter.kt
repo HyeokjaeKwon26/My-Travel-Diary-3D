@@ -37,6 +37,13 @@ object TravelVideoExporter {
 
     private const val EXPORT_DIR_NAME = "exports"
 
+    internal fun titleForExport(trip: Trip, generalizeHomeAddress: Boolean): Trip = if (generalizeHomeAddress) trip.copy(
+            title = ExportPrivacy.title(trip.title),
+            bookEdits = trip.bookEdits.copy(tripSubtitle = trip.bookEdits.tripSubtitle?.let {
+                it.takeIf { text -> ExportPrivacy.title(text) == text }.orEmpty()
+            })
+        ) else trip
+
     fun getExportTempDir(context: Context): File {
         val dir = File(context.cacheDir, EXPORT_DIR_NAME)
         if (!dir.exists()) dir.mkdirs()
@@ -94,12 +101,7 @@ object TravelVideoExporter {
         onProgress: ((Float) -> Unit)? = null
     ): File? = withContext(Dispatchers.IO) {
         val safeModel = if (generalizeHomeAddress) com.traveler.feature.video.ExportPrivacy.generalize(renderModel) else renderModel
-        val safeTrip = if (generalizeHomeAddress) trip.copy(
-            title = ExportPrivacy.title(trip.title),
-            bookEdits = trip.bookEdits.copy(tripSubtitle = trip.bookEdits.tripSubtitle?.let {
-                it.takeIf { text -> ExportPrivacy.title(text) == text }.orEmpty()
-            })
-        ) else trip
+        val safeTrip = titleForExport(trip, generalizeHomeAddress)
         val timeline = buildExportTimeline(safeTrip, safeModel, profile)
         val terrain = com.traveler.core.terrain.JourneyTerrain.load(context,renderModel)
         val frozenMaps=ExportMapSnapshot.create(context) { onProgress?.invoke(it*.03f) }

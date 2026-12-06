@@ -273,47 +273,23 @@ fun TravelMapView(
         if (currentActiveState != null) {
             PlaybackOverlays(currentActiveState, storyTimeline, tripStartDateIso)
         } else {
-            Text(
-                text = "Total journey: " + String.format(java.util.Locale.US, "%,.1f km", storyTimeline.totalTripDistanceMeters / 1000),
-                color = Color.White, fontSize = 11.sp,
-                modifier = Modifier.align(Alignment.TopStart).padding(8.dp)
-                    .background(Color(0xDD0F172A), RoundedCornerShape(8.dp)).padding(8.dp)
-            )
-        }
-
-        // Static Mode Clean Floating Replay Button
-        if (!isPlaybackActive) {
-            FloatingActionButton(
-                onClick = {
-                    playbackProgress = 0.0f
-                    timeTracker.seekTo(0.0f)
-                    playbackSession = true
-                    isPlaying = true
-                },
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(12.dp)
-                    .size(44.dp),
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = Color.White,
-                shape = CircleShape
-            ) {
-                Icon(
-                    imageVector = Icons.Default.PlayArrow,
-                    contentDescription = "Start Playback",
-                    modifier = Modifier.size(24.dp)
-                )
+            AtlasOverview(storyTimeline, "3D") {
+                playbackProgress = 0f
+                timeTracker.seekTo(0f)
+                playbackSession = true
+                isPlaying = true
+                revealControls()
             }
         }
 
         // Live UI only: hiding controls must never change timeline, camera or export frames.
         AnimatedVisibility(
             visible = isPlaybackActive && controlsVisible,
-            enter = fadeIn(), exit = fadeOut(),
+            enter = fadeIn(androidx.compose.animation.core.tween(160)), exit = fadeOut(androidx.compose.animation.core.tween(220)),
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
             PlaybackControls(
-                progress = playbackProgress,
+                progress = playbackProgress, marks = storyTimeline.marks,
                 timeLabel = PlaybackClockLabel.label(playbackProgress, storyTimeline.totalStoryDurationSeconds),
                 isPlaying = isPlaying, speed = playbackSpeed, musicEnabled = isMusicEnabled,
                 fullscreen = fullscreen, canToggleFullscreen = onToggleFullscreen != null,

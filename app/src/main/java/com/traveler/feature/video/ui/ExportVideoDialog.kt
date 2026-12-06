@@ -7,12 +7,29 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.selection.toggleable
+import com.traveler.feature.map.Atlas
+import com.traveler.feature.map.JourneyMarks
+import com.traveler.feature.map.JourneyRule
+import com.traveler.core.tasks.TravelTasks
+import com.traveler.core.tasks.TravelTask
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.foundation.border
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material.icons.filled.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontFamily
+import com.traveler.feature.video.VideoResolution
+import com.traveler.feature.video.FilmTitles
+import com.traveler.core.model.resolvedSubtitle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -46,19 +63,29 @@ fun ExportVideoDialog(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
-    var selectedProfile by remember { mutableStateOf(StoryDurationProfile.STANDARD) }
-    var resolution by remember { mutableStateOf(com.traveler.feature.video.VideoResolution.FULL_HD) }
-    var includeMusic by remember { mutableStateOf(true) }
-    var generalizeHomeAddress by remember { mutableStateOf(true) }
+    var selectedProfile by rememberSaveable(trip.id) { mutableStateOf(StoryDurationProfile.STANDARD) }
+    var resolution by rememberSaveable(trip.id) { mutableStateOf(VideoResolution.FULL_HD) }
+    var includeMusic by rememberSaveable(trip.id) { mutableStateOf(true) }
+    var generalizeHomeAddress by rememberSaveable(trip.id) { mutableStateOf(true) }
     var exportState by remember { mutableStateOf<VideoExportState>(VideoExportState.Idle) }
     remember { com.traveler.core.tasks.TravelTasks.initialize(context); true }
     val tasks by com.traveler.core.tasks.TravelTasks.state.collectAsState()
     var activeTaskId by androidx.compose.runtime.saveable.rememberSaveable(trip.id) { mutableStateOf<String?>(null) }
-    val activeTask = tasks.firstOrNull { it.id == activeTaskId } ?: tasks.firstOrNull { it.kind == "VIDEO" && trip.id in it.trips }
+    val activeTask = if (activeTaskId != null) tasks.firstOrNull { it.id == activeTaskId }
+        else tasks.firstOrNull { it.kind == "VIDEO" && trip.id in it.trips && it.active }
+    LaunchedEffect(activeTask?.id) {
+        val task = activeTask ?: return@LaunchedEffect
+        activeTaskId = task.id
+        VideoResolution.values().find { it.name == task.options["resolution"] }?.let { resolution = it }
+        StoryDurationProfile.values().find { it.name == task.options["profile"] }?.let { selectedProfile = it }
+        task.options["music"]?.toBooleanStrictOrNull()?.let { includeMusic = it }
+        task.options["privacy"]?.toBooleanStrictOrNull()?.let { generalizeHomeAddress = it }
+    }
     LaunchedEffect(activeTask) {
         activeTask ?: return@LaunchedEffect
         exportState = when (activeTask.status) {
-            "QUEUED", "RUNNING" -> VideoExportState.Encoding(activeTask.progress)
+            "QUEUED", "RUNNING" -> VideoExportState.Encoding(activeTask.progress,
+                (exportState as? VideoExportState.Encoding)?.startedMs ?: android.os.SystemClock.elapsedRealtime())
             "DONE" -> activeTask.outputs.lastOrNull()?.let { path ->
                 val file = File(path)
                 if (file.isFile) {
@@ -78,321 +105,200 @@ fun ExportVideoDialog(
             val uri = TravelVideoExporter.saveVideoToMediaStore(context, state.videoFile, trip.title, trip.startDateIso, trip.endDateIso)
             if (uri != null) {
                 exportState = state.copy(isSavedToGallery = true)
-                Toast.makeText(context, "Saved to Movies/My Travel Diary 3D", Toast.LENGTH_LONG).show()
-            } else Toast.makeText(context, "Failed to save video", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "동영상 폴더에 저장했습니다", Toast.LENGTH_LONG).show()
+            } else Toast.makeText(context, "영상을 저장하지 못했습니다", Toast.LENGTH_SHORT).show()
         }
     }
     val legacyWritePermission = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) (exportState as? VideoExportState.Ready)?.let { saveToGallery(it) }
-        else Toast.makeText(context, "Storage permission is needed to save to the gallery on this Android version", Toast.LENGTH_LONG).show()
+        else Toast.makeText(context, "이 기기에서 영상을 저장하려면 저장 공간 접근 권한이 필요합니다", Toast.LENGTH_LONG).show()
     }
 
 
     val backup = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")
     ) { uri -> if(uri!=null) coroutineScope.launch {
-        try { com.traveler.core.terrain.TripArchive.export(context,trip,uri);Toast.makeText(context,"Journey backup saved. Original photos are not included.",Toast.LENGTH_LONG).show() }
+        try { com.traveler.core.terrain.TripArchive.export(context,trip,uri);Toast.makeText(context,"여행 기록을 백업했습니다. 원본 사진은 포함되지 않습니다.",Toast.LENGTH_LONG).show() }
         catch(e:kotlinx.coroutines.CancellationException) { throw e }
-        catch(e:Exception) { Toast.makeText(context,e.message ?: "Backup failed",Toast.LENGTH_LONG).show() }
+        catch(e:Exception) { Toast.makeText(context,e.message ?: "백업 실패",Toast.LENGTH_LONG).show() }
     } }
 
-    // Dynamically calculate estimated durations for the 3 profiles (P1)
-    val shortTimeline = remember(trip, renderModel) {
-        TravelVideoExporter.buildExportTimeline(trip, renderModel, StoryDurationProfile.SHORT)
+    val supported by produceState<List<VideoResolution>?>(null) {
+        value = withContext(Dispatchers.Default) {
+            VideoResolution.values().filter { runCatching { it.supportedOrFallback() == it }.getOrDefault(false) }
+        }
     }
-    val standardTimeline = remember(trip, renderModel) {
-        TravelVideoExporter.buildExportTimeline(trip, renderModel, StoryDurationProfile.STANDARD)
+    val options = supported.orEmpty()
+    LaunchedEffect(options, exportState == VideoExportState.Idle) {
+        if (exportState == VideoExportState.Idle && options.isNotEmpty() && resolution !in options)
+            resolution = options.firstOrNull { it.landscape == resolution.landscape } ?: options.first()
     }
-    val fullTimeline = remember(trip, renderModel) {
-        TravelVideoExporter.buildExportTimeline(trip, renderModel, StoryDurationProfile.FULL_STORY)
+    val timings by produceState<Map<StoryDurationProfile, Cut>?>(null, trip, renderModel) {
+        value = withContext(Dispatchers.Default) {
+            StoryDurationProfile.values().associateWith {
+                val story = TravelVideoExporter.buildExportTimeline(trip, renderModel, it)
+                Cut(story.totalStoryDurationSeconds, story.marks)
+            }
+        }
     }
-
-    fun formatDuration(seconds: Float): String {
-        val totalSec = seconds.toInt()
-        val min = totalSec / 60
-        val sec = totalSec % 60
-        return "%d:%02d".format(min, sec)
+    val cut = timings?.get(selectedProfile)
+    val cover = remember(trip, generalizeHomeAddress) { TravelVideoExporter.titleForExport(trip, generalizeHomeAddress) }
+    fun create() {
+        exportState = VideoExportState.Encoding(0f)
+        runCatching {
+            activeTaskId = TravelTasks.enqueue(context, TravelTask(
+                kind = "VIDEO", label = "${trip.title} 영상 제작", trips = listOf(trip.id), options = mapOf(
+                    "profile" to selectedProfile.name, "resolution" to resolution.name,
+                    "music" to includeMusic.toString(), "privacy" to generalizeHomeAddress.toString())))
+        }.onFailure { exportState = VideoExportState.Error(it.message ?: "작업을 시작하지 못했습니다.") }
     }
-
-    Dialog(
-        onDismissRequest = {
-            if (exportState !is VideoExportState.Encoding) onDismiss()
-        },
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Card(
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            modifier = Modifier
-                .widthIn(max = 640.dp)
-                .fillMaxWidth(0.96f)
-                .wrapContentHeight()
-                .padding(16.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(20.dp)
-                    .heightIn(max=600.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                // Header
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Export Travel Video",
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    if (exportState !is VideoExportState.Encoding) {
-                        IconButton(onClick = onDismiss) {
-                            Icon(Icons.Default.Close, contentDescription = "Close")
-                        }
-                    }
+    fun reset() { activeTaskId = null; exportState = VideoExportState.Idle }
+    val state = exportState
+    val scroll = rememberScrollState()
+    LaunchedEffect(state::class) { scroll.scrollTo(0) }
+    val host = androidx.compose.ui.platform.LocalView.current
+    val bars = remember(host, androidx.compose.ui.platform.LocalConfiguration.current) {
+        androidx.core.view.ViewCompat.getRootWindowInsets(host)?.getInsets(
+            androidx.core.view.WindowInsetsCompat.Type.systemBars() or
+                androidx.core.view.WindowInsetsCompat.Type.displayCutout())
+    }
+    // The floating window can be anchored below the status bar while Compose still
+    // offers the full display height. Cap content to the host's unobstructed area.
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val usableHeight = with(density) {
+        (host.rootView.height - (bars?.top ?: 0) - (bars?.bottom ?: 0)).coerceAtLeast(1).toDp()
+    }
+    MaterialTheme(colorScheme = Atlas.palette) {
+        Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            BoxWithConstraints(Modifier.heightIn(max = usableHeight).fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+                contentAlignment = Alignment.BottomCenter) {
+                val wide = maxWidth >= 580.dp && maxHeight < 540.dp
+                val compact = maxHeight < 650.dp || androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
+                val preview: @Composable () -> Unit = {
+                    StudioPreview(cover, resolution, (state as? VideoExportState.Ready)?.durationSeconds ?: cut?.seconds,
+                        cut?.marks, if (wide) 188 else if (compact) 110 else 158)
                 }
-
-                when (val state = exportState) {
-                    is VideoExportState.Idle -> {
-                        Text(
-                            text = "Select a video length profile to create a travel video with map routes, photos, and music.",
-                            fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-
-                        FlowRow {
-                            com.traveler.feature.video.VideoResolution.values().filter { it.landscape == resolution.landscape }.forEach { option ->
-                                FilterChip(selected=resolution==option,onClick={resolution=option},label={Text(option.label)},modifier=Modifier.padding(end=8.dp))
-                            }
+                Surface(Modifier.widthIn(max = if (wide) 860.dp else 560.dp).fillMaxWidth()
+                    .fillMaxHeight(if (compact) 1f else .97f), shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
+                    color = Atlas.paper) {
+                    Column {
+                        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Movie, null, tint = Atlas.pine, modifier = Modifier.size(21.dp))
+                            Text("여행 영상 만들기", Modifier.weight(1f).padding(start = 9.dp), fontSize = 19.sp,
+                                fontWeight = FontWeight.Bold, color = Atlas.deep)
+                            IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, "닫기") }
                         }
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(selected = !resolution.landscape, onClick = { resolution = resolution.oriented(false) }, label = { Text("Portrait 9:16") })
-                            FilterChip(selected = resolution.landscape, onClick = { resolution = resolution.oriented(true) }, label = { Text("Landscape 16:9") })
-                        }
-                        Text("1080p uses 720p if the device encoder requires it. Terrain uses regions already saved on this phone.",fontSize=11.sp)
-                        Text("Map detail is frozen from this phone’s cache before export. Areas not viewed online use the simpler reference map; the video does not download a full journey map.", fontSize=12.sp)
-                        // Length Profiles
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ProfileOptionCard(
-                                title = "Short Story",
-                                durationStr = formatDuration(shortTimeline.totalStoryDurationSeconds),
-                                description = "Fast-paced overview highlighting key places.",
-                                isSelected = selectedProfile == StoryDurationProfile.SHORT,
-                                onClick = { selectedProfile = StoryDurationProfile.SHORT }
-                            )
-
-                            ProfileOptionCard(
-                                title = "Standard Story",
-                                durationStr = formatDuration(standardTimeline.totalStoryDurationSeconds),
-                                description = "Balanced pacing with representative photo moments.",
-                                isSelected = selectedProfile == StoryDurationProfile.STANDARD,
-                                isRecommended = true,
-                                onClick = { selectedProfile = StoryDurationProfile.STANDARD }
-                            )
-
-                            ProfileOptionCard(
-                                title = "Full Story",
-                                durationStr = formatDuration(fullTimeline.totalStoryDurationSeconds),
-                                description = "Detailed playback visiting all segments and memories.",
-                                isSelected = selectedProfile == StoryDurationProfile.FULL_STORY,
-                                onClick = { selectedProfile = StoryDurationProfile.FULL_STORY }
-                            )
-                        }
-
-                        TextButton(onClick={backup.launch("journey-${trip.startDateIso}.travel3d.json")}) { Text("Back up this journey") }
-                        // Export Options Toggles
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("Include Music Soundtrack", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                    Text("Bundled offline travel melody", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            if (wide) Box(Modifier.weight(.9f).align(Alignment.CenterVertically)) { preview() }
+                            Column(Modifier.weight(1f)) {
+                                if (!wide && !compact) preview()
+                                Column(Modifier.fillMaxWidth().verticalScroll(scroll).padding(vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    if (!wide && compact) preview()
+                                    when (state) {
+                                        VideoExportState.Idle -> {
+                                            Panel {
+                                                Text("화면과 화질", fontWeight = FontWeight.Bold, color = Atlas.deep)
+                                                if (supported == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+                                                else if (options.isEmpty()) Text("이 기기에서 지원하는 영상 해상도가 없습니다.")
+                                                else {
+                                                    Choices(options.map { it.landscape }.distinct().sorted(), resolution.landscape,
+                                                        { if (it) "가로 16:9" else "세로 9:16" }) { landscape ->
+                                                        val next = resolution.oriented(landscape)
+                                                        resolution = if (next in options) next else options.first { it.landscape == landscape }
+                                                    }
+                                                    Choices(options.filter { it.landscape == resolution.landscape }, resolution,
+                                                        { it.label }) { resolution = it }
+                                                }
+                                            }
+                                            Panel {
+                                                Text("영상 길이", fontWeight = FontWeight.Bold, color = Atlas.deep)
+                                                StoryDurationProfile.values().forEach { profile ->
+                                                    val chosen = profile == selectedProfile
+                                                    val (name, detail) = when (profile) {
+                                                        StoryDurationProfile.SHORT -> "하이라이트" to "주요 장소를 빠르게"
+                                                        StoryDurationProfile.STANDARD -> "기본" to "이동 경로와 대표 사진을 고르게"
+                                                        StoryDurationProfile.FULL_STORY -> "긴 이야기" to "사진을 더 많이, 천천히"
+                                                    }
+                                                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                                        .background(if (chosen) Atlas.tint else Color.Transparent)
+                                                        .selectable(chosen, role = Role.RadioButton, onClick = { selectedProfile = profile })
+                                                        .padding(horizontal = 10.dp, vertical = 9.dp),
+                                                        verticalAlignment = Alignment.CenterVertically) {
+                                                        RadioButton(chosen, null, Modifier.size(22.dp))
+                                                        Column(Modifier.weight(1f).padding(horizontal = 9.dp)) {
+                                                            Text(name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                                                            Text(detail, fontSize = 12.sp, lineHeight = 17.sp, color = Atlas.secondary)
+                                                        }
+                                                        Text(clockText(timings?.get(profile)?.seconds), color = Atlas.pine,
+                                                            fontFamily = FontFamily.Monospace, fontSize = 14.sp)
+                                                    }
+                                                }
+                                            }
+                                            Panel {
+                                                StudioSwitch("배경 음악", "여정에 맞춰 음악을 넣습니다.", includeMusic) { includeMusic = it }
+                                                HorizontalDivider(color = Atlas.rule)
+                                                StudioSwitch("집 주소 간략히 표시", "장소 이름만 줄입니다. 경로와 사진은 그대로 보입니다.", generalizeHomeAddress) { generalizeHomeAddress = it }
+                                            }
+                                            Text("이 기기에 저장된 지형과 지도만 사용합니다. 상세 지도가 없는 구간은 기본 지도로 표시합니다.", color = Atlas.secondary, fontSize = 12.sp, lineHeight = 18.sp)
+                                            TextButton(onClick = { backup.launch("journey-${trip.startDateIso}.travel.json") }) { Text("여행 기록 백업 · 사진 제외") }
+                                        }
+                                        is VideoExportState.Encoding -> Panel {
+                                            Text("영상을 만들고 있습니다  ${(state.progress * 100).toInt()}%", fontWeight = FontWeight.Bold)
+                                            LinearProgressIndicator(progress = { state.progress }, modifier = Modifier.fillMaxWidth())
+                                            val estimator = remember(state.startedMs) { com.traveler.domain.usecase.ImportProgressEstimator(state.startedMs) }
+                                            var now by remember { mutableStateOf(android.os.SystemClock.elapsedRealtime()) }
+                                            LaunchedEffect(state.startedMs) { while (true) { kotlinx.coroutines.delay(1000); now = android.os.SystemClock.elapsedRealtime() } }
+                                            Text(if (state.progress < .03f) "지도 준비 중" else estimator.remaining(
+                                                com.traveler.domain.usecase.ImportProgress("Encoding", state.progress), now, korean = true), fontSize = 13.sp)
+                                            TextButton(onClick = { activeTask?.let { TravelTasks.cancel(context, it) }; reset() }) { Text("제작 취소", color = MaterialTheme.colorScheme.error) }
+                                        }
+                                        is VideoExportState.Ready -> Panel {
+                                            Text("여행 영상이 완성됐습니다", fontWeight = FontWeight.Bold)
+                                            OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
+                                                context.startActivity(android.content.Intent(context, com.traveler.feature.video.VideoPlayerActivity::class.java)
+                                                    .putExtra("videoPath", state.videoFile.absolutePath))
+                                            }) { Icon(Icons.Default.PlayArrow, null); Text("영상 재생") }
+                                            OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
+                                                context.startActivity(TravelVideoExporter.createShareIntent(context, state.videoFile))
+                                            }) { Icon(Icons.Default.Share, null); Text("  공유하기") }
+                                            TextButton(onClick = ::reset) { Text("설정 바꿔 다시 만들기") }
+                                        }
+                                        is VideoExportState.Error -> Panel {
+                                            Text("영상을 만들지 못했습니다", fontWeight = FontWeight.Bold)
+                                            Text(state.message, color = MaterialTheme.colorScheme.error)
+                                        }
+                                    }
                                 }
-                                Switch(
-                                    checked = includeMusic,
-                                    onCheckedChange = { includeMusic = it }
-                                )
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("Generalize Home Location", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                    Text("Generalizes place labels; route and photo contents stay visible", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                Switch(
-                                    checked = generalizeHomeAddress,
-                                    onCheckedChange = { generalizeHomeAddress = it }
-                                )
                             }
                         }
-
-                        Button(
+                        HorizontalDivider(color = Atlas.rule)
+                        Button(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)
+                            .fillMaxWidth().heightIn(min = 50.dp)
+                            .testTag("studio.action"), shape = RoundedCornerShape(16.dp),
+                            enabled = state != VideoExportState.Idle || (cut != null && resolution in options),
                             onClick = {
-                                exportState = VideoExportState.Encoding(0f)
-                                runCatching {
-                                    activeTaskId = com.traveler.core.tasks.TravelTasks.enqueue(context, com.traveler.core.tasks.TravelTask(
-                                        kind = "VIDEO", label = "${trip.title} 영상 제작", trips = listOf(trip.id), options = mapOf(
-                                            "profile" to selectedProfile.name, "resolution" to resolution.name,
-                                            "music" to includeMusic.toString(), "privacy" to generalizeHomeAddress.toString())))
-                                }.onFailure { exportState = VideoExportState.Error(it.message ?: "작업을 시작하지 못했습니다.") }
-
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Create Travel Video", fontWeight = FontWeight.Bold)
-                        }
-                    }
-
-                    is VideoExportState.Encoding -> {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp)
-                        ) {
-                            TextButton(onClick = onDismiss) { Text("다른 화면에서도 계속 제작") }
-                            Text(
-                                text = "Creating your travel video…",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp
-                            )
-                            LinearProgressIndicator(
-                                progress = { state.progress },
-                                modifier = Modifier.fillMaxWidth().height(8.dp)
-                            )
-                            Text(
-                                text = "${(state.progress * 100).toInt()}%",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-
-                            val estimator = remember(state.startedMs) { com.traveler.domain.usecase.ImportProgressEstimator(state.startedMs) }
-                            var now by remember { mutableStateOf(android.os.SystemClock.elapsedRealtime()) }
-                            LaunchedEffect(state.startedMs) { while(true) { kotlinx.coroutines.delay(1000);now=android.os.SystemClock.elapsedRealtime() } }
-                            Text(if(state.progress < .03f) "Preparing saved map detail…" else estimator.remaining(
-                                com.traveler.domain.usecase.ImportProgress("Encoding",state.progress),now),fontSize=12.sp)
-                            Spacer(modifier = Modifier.height(8.dp))
-                            OutlinedButton(
-                                onClick = {
-                                    activeTask?.let { com.traveler.core.tasks.TravelTasks.cancel(context, it) }
-                                    exportState = VideoExportState.Idle
-                                },
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                            ) {
-                                Text("Cancel")
-                            }
-                        }
-                    }
-
-                    is VideoExportState.Ready -> {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(16.dp),
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
-                        ) {
-                            Text(
-                                text = "Video Ready ✓",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 18.sp,
-                                color = Color(0xFF10B981)
-                            )
-
-                            val sizeMbStr = String.format(java.util.Locale.US, "%.1f MB", state.videoFile.length().toFloat() / (1024f * 1024f))
-                            val durationStr = formatDuration(state.durationSeconds)
-
-                            Card(
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-                                shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(12.dp),
-                                    horizontalArrangement = Arrangement.SpaceAround
-                                ) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text("Duration", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Text(durationStr, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text("File Size", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Text(sizeMbStr, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                            }
-
-                            OutlinedButton(
-                                onClick = {
-                                    context.startActivity(android.content.Intent(context, com.traveler.feature.video.VideoPlayerActivity::class.java)
-                                        .putExtra("videoPath", state.videoFile.absolutePath))
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Play Preview")
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                OutlinedButton(
-                                    onClick = {
-                                        if (android.os.Build.VERSION.SDK_INT <= 28 &&
-                                            androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                                when (state) {
+                                    VideoExportState.Idle -> create()
+                                    is VideoExportState.Encoding -> onDismiss()
+                                    is VideoExportState.Error -> reset()
+                                    is VideoExportState.Ready -> if (state.isSavedToGallery) onDismiss()
+                                        else if (android.os.Build.VERSION.SDK_INT <= 28 &&
+                                            androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED)
                                             legacyWritePermission.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
-                                        } else saveToGallery(state)
-
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(if (state.isSavedToGallery) "Saved ✓" else "Save Video")
+                                        else saveToGallery(state)
                                 }
-
-                                Button(
-                                    onClick = {
-                                        val intent = TravelVideoExporter.createShareIntent(context, state.videoFile)
-                                        context.startActivity(intent)
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Share")
-                                }
-                            }
-                        }
-                    }
-
-                    is VideoExportState.Error -> {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
-                        ) {
-                            Text("Export Failed", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
-                            Text(state.message, fontSize = 13.sp)
-                            Button(onClick = { exportState = VideoExportState.Idle }) {
-                                Text("Try Again")
-                            }
+                            }) {
+                            Text(when (state) {
+                                VideoExportState.Idle -> "영상 만들기   ·   ${clockText(cut?.seconds)}"
+                                is VideoExportState.Encoding -> "다른 화면에서도 계속 제작"
+                                is VideoExportState.Error -> "설정으로 돌아가기"
+                                is VideoExportState.Ready -> if (state.isSavedToGallery) "저장 완료  ·  닫기" else "사진첩에 저장"
+                            }, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                         }
                     }
                 }
@@ -401,43 +307,66 @@ fun ExportVideoDialog(
     }
 }
 
+private data class Cut(val seconds: Float, val marks: JourneyMarks)
+private fun clockText(seconds: Float?): String = seconds?.toInt()?.let {
+    "%d:%02d".format(java.util.Locale.ROOT, it / 60, it % 60)
+} ?: "–:––"
+
 @Composable
-private fun ProfileOptionCard(
-    title: String,
-    durationStr: String,
-    description: String,
-    isSelected: Boolean,
-    isRecommended: Boolean = false,
-    onClick: () -> Unit
-) {
-    Card(
-        onClick = onClick,
-        colors = CardDefaults.cardColors(
-            containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-        ),
-        shape = RoundedCornerShape(10.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Column {
-                    Text(title, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                    if (isRecommended) {
-                        Text(
-                            "Recommended",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
-                Text(description, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun Panel(body: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().background(Atlas.card, RoundedCornerShape(18.dp))
+        .border(1.dp, Atlas.rule, RoundedCornerShape(18.dp)).padding(13.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp), content = body)
+}
+
+@Composable
+private fun <T> Choices(options: List<T>, current: T, label: (T) -> String, select: (T) -> Unit) {
+    Row(Modifier.fillMaxWidth().background(Atlas.well, RoundedCornerShape(13.dp)).padding(3.dp)) {
+        options.forEach { item ->
+            val chosen = item == current
+            Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(11.dp))
+                .background(if (chosen) Atlas.pine else Color.Transparent)
+                .selectable(chosen, role = Role.RadioButton, onClick = { select(item) }).padding(5.dp), contentAlignment = Alignment.Center) {
+                Text(label(item), fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = if (chosen) Atlas.card else Atlas.ink)
             }
-            Text(durationStr, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+
+@Composable
+private fun StudioSwitch(name: String, hint: String, checked: Boolean, change: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = change),
+        verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(name, fontWeight = FontWeight.SemiBold)
+            Text(hint, color = Atlas.secondary, fontSize = 12.sp, lineHeight = 17.sp)
+        }
+        Switch(checked, null)
+    }
+}
+
+@Composable
+private fun StudioPreview(trip: Trip, resolution: VideoResolution, seconds: Float?, marks: JourneyMarks?, height: Int) {
+    val film = remember { FilmTitles() }
+    val dates = if (trip.startDateIso == trip.endDateIso) trip.startDateIso else "${trip.startDateIso} — ${trip.endDateIso}"
+    val tagline = remember(trip) { trip.resolvedSubtitle() }
+    Row(Modifier.fillMaxWidth().background(Atlas.midnight, RoundedCornerShape(18.dp)).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Box(Modifier.weight(if (resolution.landscape) 1.7f else .62f).heightIn(max = height.dp),
+            contentAlignment = Alignment.Center) {
+            Canvas(Modifier.aspectRatio(resolution.width.toFloat() / resolution.height).clip(RoundedCornerShape(5.dp))
+                .testTag("studio.opening")) {
+                film.draw(drawContext.canvas.nativeCanvas, size.width.toInt(), size.height.toInt(), trip.title,
+                    dates, emptyList(), false, 1.6f, 1f, tagline)
+            }
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("오프닝", color = Atlas.brass, fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 16.sp)
+            Text(clockText(seconds), color = Atlas.card, fontWeight = FontWeight.Medium,
+                fontSize = if (resolution.landscape) 21.sp else 26.sp,
+                lineHeight = 30.sp, fontFamily = FontFamily.Monospace, maxLines = 1)
+            Text("${resolution.width} × ${resolution.height}", color = Atlas.paper, fontSize = 12.sp, lineHeight = 16.sp)
+            if (marks != null) JourneyRule(1f, marks, Modifier.fillMaxWidth())
         }
     }
 }

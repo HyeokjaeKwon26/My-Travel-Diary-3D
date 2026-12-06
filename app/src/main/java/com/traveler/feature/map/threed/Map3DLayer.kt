@@ -86,17 +86,24 @@ fun Map3DLayer(model:TravelMapRenderModel,timeline:TravelStoryTimeline,state:Tra
         } else fallback()
         if(use3D && !sceneReady) Column(Modifier.align(Alignment.Center),horizontalAlignment=Alignment.CenterHorizontally) {
             CircularProgressIndicator()
-            Text("Preparing map…",Modifier.padding(8.dp))
+            Text("지도를 준비하고 있습니다",Modifier.padding(8.dp))
         }
-        if (state?.isRecordingGap == false && state.currentSegment?.geometryProvenance == com.traveler.core.model.GeometryProvenance.CONTINUITY_ESTIMATE) Text("Estimated route",
-            color=Color.White, fontSize=12.sp, modifier=Modifier.align(Alignment.CenterStart).padding(8.dp))
-        if (scene?.uncertain(state) == true) Text("Height estimated",
-            color=Color.White, fontSize=12.sp, modifier=Modifier.align(Alignment.Center)
-                .background(Color(0xDD102638),RoundedCornerShape(8.dp)).padding(8.dp))
-        if(use3D) Column(Modifier.align(Alignment.BottomStart).padding(start=6.dp,bottom=if (state != null) controlsBottomInset else 8.dp)
-            .background(Color(0xDD102638),RoundedCornerShape(6.dp)).padding(horizontal=6.dp,vertical=3.dp)) {
-            if(!mapStatus.startsWith("Street map")) Text(mapStatus,color=Color.White,fontSize=9.sp,lineHeight=11.sp)
-            Text("N ↑ · © OpenStreetMap contributors · Natural Earth",color=Color.White,fontSize=9.sp,lineHeight=11.sp,
+        if (use3D) Column(Modifier.align(Alignment.BottomStart)
+            .padding(start = 10.dp, end = if (state == null) 130.dp else 10.dp,
+                bottom = if (state != null) controlsBottomInset else 10.dp)
+            .background(Color(0xDE101A22), RoundedCornerShape(9.dp)).padding(horizontal = 8.dp, vertical = 4.dp)) {
+            val info = buildList {
+                if (state?.isRecordingGap == false && state.currentSegment?.geometryProvenance ==
+                    com.traveler.core.model.GeometryProvenance.CONTINUITY_ESTIMATE) add("추정 경로")
+                if (scene?.uncertain(state) == true) add("추정 고도")
+                when {
+                    mapStatus.startsWith("Street detail") -> add("상세 지도 " + mapStatus.substringAfter("detail ").substringBefore(" ·"))
+                    mapStatus.contains("oading") -> add("상세 지도 불러오는 중")
+                    mapStatus.startsWith("Reference map") -> add("기본 지도")
+                }
+            }
+            if (info.isNotEmpty()) Text(info.joinToString(" · "),color=Color(0xFFF4B860),fontSize=11.sp,lineHeight=14.sp)
+            Text("N ↑ · © OpenStreetMap contributors · Natural Earth",color=Color.White,fontSize=10.sp,lineHeight=13.sp,
                 modifier=Modifier.clickable { uriHandler.openUri("https://www.openstreetmap.org/copyright") }.padding(vertical=2.dp))
         }
     }

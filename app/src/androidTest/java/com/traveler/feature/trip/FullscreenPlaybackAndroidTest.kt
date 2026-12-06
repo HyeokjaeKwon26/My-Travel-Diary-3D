@@ -60,6 +60,15 @@ class FullscreenPlaybackAndroidTest {
             val expanded=compose.onNodeWithTag("playback-seek").fetchSemanticsNode().boundsInWindow
             assertTrue("Map did not expand",expanded.bottom>compactBounds.bottom+100)
             Thread.sleep(1000);compose.mainClock.advanceTimeBy(200)
+            // Wait for the async map texture as well as the controls before recording the frame.
+            compose.waitUntil(15_000) {
+                compose.mainClock.advanceTimeBy(32)
+                compose.onAllNodesWithText("지도를 준비하고 있습니다").fetchSemanticsNodes().isEmpty()
+            }
+            // The renderer and the Compose window present on separate frame boundaries.
+            compose.mainClock.advanceTimeBy(100)
+            compose.waitForIdle()
+            device.waitForIdle(800)
             device.takeScreenshot(File(context.getExternalFilesDir(null),"rc11-fullscreen-portrait.png"))
             // FULL_SENSOR intentionally ignores UiDevice user-rotation locks. Request a real configuration change.
             compose.activityRule.scenario.onActivity { it.requestedOrientation=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }

@@ -1,6 +1,9 @@
 package com.traveler.feature.map
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
@@ -31,15 +34,18 @@ internal fun PlaybackControls(
     onPressChanged: (Boolean) -> Unit, onSeek: (Float) -> Unit, onSeekFinished: () -> Unit,
     onPlayPause: () -> Unit, onRestart: () -> Unit, onSpeed: () -> Unit,
     onMusic: () -> Unit, onFullscreen: () -> Unit, onClose: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier, marks: JourneyMarks = JourneyMarks()
 ) {
     val pressChanged by rememberUpdatedState(onPressChanged)
     BoxWithConstraints(modifier.fillMaxWidth().testTag("playback-controls")
-        .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xC9101726))))
+         .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x99101A22))))
         // The inline map is already inside the diary's safe content area; adding
         // navigation insets there would create an empty strip above the diary.
         .then(if (fullscreen) Modifier.windowInsetsPadding(
             WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)) else Modifier)
+        .padding(horizontal = 6.dp)
+        .background(Atlas.hud, RoundedCornerShape(20.dp))
+        .border(1.dp, Atlas.edge, RoundedCornerShape(20.dp))
         .padding(horizontal = 8.dp)
         .pointerInput(Unit) {
             // Observe without consuming: sliders/buttons still own their gestures.
@@ -54,16 +60,16 @@ internal fun PlaybackControls(
         }) {
         val oneRow = maxWidth >= 600.dp && LocalDensity.current.fontScale <= 1.3f
         val clock: @Composable () -> Unit = {
-            Text(timeLabel, color = Color.White, fontSize = 11.sp, maxLines = 1,
+            Text(timeLabel, color = Atlas.brass, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1,
                 modifier = Modifier.testTag("playback-time"))
         }
         val seek: @Composable (Modifier) -> Unit = { seekModifier ->
             Slider(value = progress, onValueChange = onSeek, onValueChangeFinished = onSeekFinished,
                 modifier = seekModifier.testTag("playback-seek")
                     .semantics { contentDescription = "Playback position" },
-                thumb = { Box(Modifier.size(12.dp).background(Color(0xFFC4B5FD), androidx.compose.foundation.shape.CircleShape)) },
-                track = { state -> SliderDefaults.Track(state, Modifier.height(3.dp), colors = SliderDefaults.colors(
-                    activeTrackColor = Color(0xFFC4B5FD), inactiveTrackColor = Color.White.copy(alpha = .35f))) })
+                thumb = { Box(Modifier.size(15.dp).background(Atlas.card, CircleShape)
+                    .border(3.dp, Atlas.amber, CircleShape)) },
+                track = { JourneyRule(progress, marks, Modifier.fillMaxWidth()) })
         }
         val actions: @Composable RowScope.() -> Unit = {
             ControlIcon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
@@ -97,6 +103,13 @@ internal fun PlaybackControls(
 @Composable
 private fun ControlIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
     IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
-        Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(22.dp))
+        val primary = label == "Play" || label == "Pause"
+        val accent = label == "Mute music"
+        Box(Modifier.size(if (primary) 40.dp else 36.dp)
+            .background(if (primary) Atlas.brass else Color.Transparent, CircleShape),
+            contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = label, tint = if (primary) Atlas.deep else if (accent) Atlas.brass else Atlas.paper,
+                modifier = Modifier.size(if (primary) 25.dp else 21.dp))
+        }
     }
 }

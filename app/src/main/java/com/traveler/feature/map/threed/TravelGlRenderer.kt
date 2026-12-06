@@ -72,7 +72,15 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
                 vColor=aColor; vUv=aUv; vGlobeUv=aUv;
                 if(uUseTexture < -0.5) { p+=vec3(aUv,aColor.a)*uRouteScale;vColor.a=1.0; }
                 gl_Position=uMatrix*vec4(p,1.0);
-                if(uUseTexture>1.5){
+                if(uUseTexture>2.5){
+                    // A continent uses the globe mesh itself. Reproject the local atlas
+                    // here instead of stacking two surfaces at nearly identical depth.
+                    float dx = aUv.x-uMapBounds.x;
+                    dx -= floor(dx+0.5);
+                    float lat = clamp((0.5-aUv.y)*3.14159265,-1.484422,1.484422);
+                    float y = 0.5-log(tan(0.78539816+lat*0.5))/6.28318531;
+                    vUv = vec2(dx,y-uMapBounds.y)*uMapBounds.z;
+                } else if(uUseTexture>1.5){
                     float dx=aUv.x-uMapBounds.x;
                     dx-=floor(dx+0.5);
                     vUv=vec2(dx,aUv.y-uMapBounds.y)*uMapBounds.z;
@@ -157,17 +165,15 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         world=buildWorld()
         routes=scene.routes.map { route ->
             val values=ArrayList<Float>()
-            val color=if(route.mode==TransportMode.AIRPLANE) floatArrayOf(.74f,.64f,1f,1f) else floatArrayOf(.02f,.48f,.52f,1f)
             val length = max(1.0,route.distances.lastOrNull() ?: 0.0)
-            for(i in 0 until route.xyz.lastIndex) if(filmExport || !route.estimated || i % 4 < 2) {
+            for(i in 0 until route.xyz.lastIndex) {
                 val a=route.xyz[i]; val b=route.xyz[i+1]
                 val side=(b-a).cross((a+b).unit()).unit()
                 fun edge(p:Vec3,sign:Double) {
                     val offset=side*sign
                     val fraction = (route.distances[if (p === a) i else i+1] / length).toFloat()
-                    val attrs = if (filmExport) floatArrayOf(fraction, if (route.estimated) 1f else 0f,
-                        fraction*54f,offset.z.toFloat())
-                    else floatArrayOf(color[0],color[1],color[2],offset.z.toFloat())
+                    val attrs = floatArrayOf(fraction, if (route.estimated) 1f else 0f,
+                        fraction * (if (filmExport) 54f else 32f),offset.z.toFloat())
                     vertex(values,p,attrs,offset.x.toFloat(),offset.y.toFloat())
                 }
                 edge(a,-1.0);edge(a,1.0);edge(b,-1.0)
@@ -222,18 +228,22 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         }
         Matrix.multiplyMM(matrix,0,projection,0,view,0)
         GL.glUseProgram(program); GL.glUniformMatrix4fv(matrixUniform,1,false,matrix,0)
-        val light = shot?.light
-        val dark = if (light?.dark == true) 1f else 0f
-        GL.glUniform4f(filmUniform, if (filmExport) 1f else 0f, dark, 1f/height, 0f)
-        if (light != null) {
+        val light = shot?.light ?: state?.takeUnless { it.isTitleCardActive || it.isEndCardActive }?.let {
+            com.traveler.feature.video.FilmLight.at(it.storyTimeMs, it.currentPosition.latitude, it.currentPosition.longitude)
+        } ?: com.traveler.feature.video.FilmLight.PAPER
+        val dark = if (light.dark) 1f else 0f
+        GL.glUniform4f(filmUniform, 1f, dark, 1f/height, 0f)
+        run {
             fun rgb(id: Int, color: Int) = GL.glUniform3f(id, ((color shr 16) and 255)/255f,
                 ((color shr 8) and 255)/255f, (color and 255)/255f)
             rgb(landUniform,light.land)
             rgb(waterUniform,light.water)
         }
         GL.glActiveTexture(GL.GL_TEXTURE0); GL.glBindTexture(GL.GL_TEXTURE_2D,texture); GL.glUniform1i(textureUniform,0)
-        world?.let { draw(it,GL.GL_TRIANGLES,1f,1) }
-        val center=GeoPoint(Math.toDegrees(asin(up.y)),Math.toDegrees(atan2(-up.z,up.x)))
+        val center = centerPoint
+        val regional = !filmExport && distance >= .1 && distance < .65 && abs(center.latitude) < 78
+        if (regional) updateMap(center,distance,detailWidth,detailHeight,calm,offlineOnly = true)
+        world?.let { draw(it, GL.GL_TRIANGLES, 1f, if (regional && mapWindow != null) 3 else 1) }
         if(distance<.1) {
             updateMap(center,distance,detailWidth,detailHeight,calm)
             localBase?.let { draw(it,GL.GL_TRIANGLES,1f,2) }
@@ -244,7 +254,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
             }.take(12).toSet()
             terrain.keys.toList().filter { it !in nearby }.forEach { terrain.remove(it) }
             for(i in nearby) draw(terrain.getOrPut(i) { buildTerrain(scene.packs[i]) },GL.GL_TRIANGLES,1f,2)
-        } else {
+        } else if (!regional) {
             // The local mesh and globe are nearly coplanar at continental scale;
             // a 16-bit depth buffer cannot separate them and produces a checkerboard.
             // At this scale the globe texture supplies geographic context directly.
@@ -254,33 +264,31 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         mapAvailable=distance>=.1 || mapWindow!=null
         GL.glUniform1f(routeScaleUniform,max(8.0/EarthGeometry.R,distance*2*tan(Math.toRadians(21.0))*2.2/max(1,height)).toFloat())
         // Offset the ribbons by a fraction of the depth buffer, never through the far side of Earth.
-        if (filmExport) {
-            GL.glEnable(GL.GL_POLYGON_OFFSET_FILL)
-            GL.glPolygonOffset(-1.2f, -3f)
-        }
+        GL.glEnable(GL.GL_POLYGON_OFFSET_FILL)
+        GL.glPolygonOffset(-1.2f, -3f)
         // Do not show future / return paths over the current journey during playback.
         routes.forEachIndexed { i,mesh ->
             val r=scene.routes[i]
             // Camera paths never become route ribbons, including in overview and MP4.
             if (r.id.startsWith("bridge_")) return@forEachIndexed
-            val alpha=if(state==null || state.isTitleCardActive || state.isEndCardActive) .85f else if(i==routeIndex) 1f else if(r.endMs<=state.storyTimeMs) .22f else 0f
-            if(alpha>0 && light != null) {
+            val alpha=if(state==null || state.isTitleCardActive || state.isEndCardActive) (if (filmExport) .85f else 1f) else if(i==routeIndex) 1f else if(r.endMs<=state.storyTimeMs) .22f else 0f
+            if(alpha>0) {
                 val fraction = if(i == routeIndex) state?.routeFraction?.toFloat() ?: 0f else 1f
-                val gold = light.gold
+                val gold = if (!filmExport && (state == null || state.isTitleCardActive || state.isEndCardActive)) 0xff146457.toInt() else light.gold
                 GL.glUniform4f(routeUniform,fraction,((gold shr 16) and 255)/255f,((gold shr 8) and 255)/255f,(gold and 255)/255f)
                 val unit = (distance*2*tan(Math.toRadians(21.0))*min(width,height)/(360.0*height)).toFloat()
                 GL.glUniform4f(filmUniform,1f,dark,1f/height,1f)
-                GL.glUniform1f(routeScaleUniform,unit*2.45f)
+                GL.glUniform1f(routeScaleUniform,unit * (if (filmExport) 2.45f else if (state == null) 3.6f else 2.7f))
                 draw(mesh,GL.GL_TRIANGLES,alpha*.85f,-1)
                 GL.glUniform4f(filmUniform,1f,dark,1f/height,0f)
-                GL.glUniform1f(routeScaleUniform,unit*1.45f)
+                GL.glUniform1f(routeScaleUniform,unit * (if (filmExport) 1.45f else if (state == null) 2.4f else 1.8f))
                 draw(mesh,GL.GL_TRIANGLES,alpha,-1)
-            } else if(alpha>0) { draw(mesh,GL.GL_TRIANGLES,alpha,-1) }
+            }
         }
-        if (filmExport) GL.glDisable(GL.GL_POLYGON_OFFSET_FILL)
+        GL.glDisable(GL.GL_POLYGON_OFFSET_FILL)
         if(state!=null && motion!=null && !state.isRecordingGap && !state.isTitleCardActive && !state.isEndCardActive) {
             val mode=state.currentTransportMode
-            val modelSize=VehicleAnimation.scale(distance,width,height,mode) * (if (filmExport) .59 else 1.0)
+            val modelSize=VehicleAnimation.scale(distance,width,height,mode) * (if (filmExport) .59 else .72)
             val pose=VehicleAnimation.pose(mode,state.animationTimeSeconds ?: (state.progress.toDouble()*scene.timeline.totalStoryDurationSeconds),
                 motion.slope,motion.turn,state.currentSegment!=null)
             val front=motion.forward.unit();val right=front.cross(up).unit()
@@ -289,7 +297,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
             val rolledRight=right*cos(pose.roll)+pitchedUp*sin(pose.roll)
             val rolledUp=pitchedUp*cos(pose.roll)-right*sin(pose.roll)
             val origin=motion.position+motion.position.unit()*(modelSize*(.15+pose.bounce))
-            if (filmExport) {
+            run {
                 // A radial contact shadow follows the same world-space point as the mesh.
                 vehicleBuffer.clear()
                 fun shadow(p: Vec3, alpha: Float) {
@@ -305,7 +313,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
                 draw(Mesh(vehicleBuffer,34),GL.GL_TRIANGLE_FAN)
                 GL.glEnable(GL.GL_DEPTH_TEST)
             }
-            val toy=ToyVehicle.mesh(mode,pose.phase,filmExport,state.currentVisit != null)
+            val toy=ToyVehicle.mesh(mode,pose.phase,true,state.currentVisit != null)
             check(toy.size/7<=16384)
             vehicleBuffer.clear()
             for(i in toy.indices step 7) {
@@ -333,6 +341,21 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
                 EarthGeometry.forward(midpoint,90.0)*.8).unit()
             // Bound mesh size even for a maximum-size imported pack.
             val step=max(1,(max(pack.rows,pack.columns)-1)/128)
+            // Share the local slope at a grid vertex across its neighbouring triangles.
+            // Only sampled vertices are cached, even when the source DEM is much larger.
+            val shading = HashMap<Int, Float>()
+            fun daylight(y: Int, x: Int, h: Double): Float = shading.getOrPut(y*pack.columns+x) {
+                fun point(row: Int, col: Int): Vec3 {
+                    val r = row.coerceIn(0, pack.rows-1)
+                    val c = col.coerceIn(0, pack.columns-1)
+                    return EarthGeometry.position(GeoPoint(pack.north-(pack.north-pack.south)*r/(pack.rows-1),
+                        pack.west+(pack.east-pack.west)*c/(pack.columns-1)), pack.heights[r*pack.columns+c] ?: h)
+                }
+                val east = point(y,x+step)-point(y,x-step)
+                val north = point(y-step,x)-point(y+step,x)
+                val normal = east.cross(north).unit()
+                (.71 + .405 * max(0.0,normal.x*light.x+normal.y*light.y+normal.z*light.z)).toFloat()
+            }
             for(r in 0 until pack.rows-1 step step) for(c in 0 until pack.columns-1 step step) {
                 val r1=min(pack.rows-1,r+step); val c1=min(pack.columns-1,c+step)
                 fun p(y:Int,x:Int): Pair<GeoPoint,Double>? {
@@ -349,7 +372,12 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
                     val shade=(.78+.32*max(0.0,normal.x*light.x+normal.y*light.y+normal.z*light.z)).toFloat()
                     ps.forEachIndexed { i,ph ->
                         val uv=WebMercator.project(ph.first)
-                        vertex(values,xyz[i],floatArrayOf(shade,shade,shade,1f),uv.x.toFloat(),uv.y.toFloat())
+                        val tone = if (filmExport) shade else {
+                            val sy = if (ph === a || ph === d) r else r1
+                            val sx = if (ph === a || ph === b) c else c1
+                            daylight(sy,sx,ph.second)
+                        }
+                        vertex(values,xyz[i],floatArrayOf(tone,tone,tone,1f),uv.x.toFloat(),uv.y.toFloat())
                     }
                 }
                 triangle(listOf(a,b,d)); triangle(listOf(d,b,e))
@@ -403,7 +431,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
             return mesh(values)
     }
 
-    private fun updateMap(center:GeoPoint,distance:Double,width:Int,height:Int,northUp:Boolean) {
+    private fun updateMap(center:GeoPoint,distance:Double,width:Int,height:Int,northUp:Boolean,offlineOnly:Boolean=false) {
         // North-up's steep camera needs half the old orbit-camera padding. Keep the
         // visible map sharp within the same 2048px atlas, without more texture memory.
         val coverageDistance=distance * if(northUp && !filmExport) .5 else 1.0
@@ -413,7 +441,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         val requestWindow=requestedWindow?.takeIf { it.containsCenter(p.x,p.y,wanted.span) }
             ?: wanted.also { requestedWindow=it }
         val footprint=visibleFootprint(requestWindow,1+scene.surface(center)/EarthGeometry.R)
-        val plan=StreetTilePlan.visible(footprint,width,height)
+        val plan=if (offlineOnly) StreetTilePlan(emptyList(),0) else StreetTilePlan.visible(footprint,width,height)
         streets.request(plan)
         val request=AtlasRequest(requestWindow,plan.tiles.toSet(),streets.version)
         val changed=mapWindow!=requestWindow || mapRevision!=request.revision || paintedTiles!=request.tiles

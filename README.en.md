@@ -1,24 +1,32 @@
 # My Travel Diary 3D
 
-[한국어](README.md) · **English** · Android 8.0+ · **3D New 2.6.1**
+[한국어](README.md) · **English** · Android 8.0+ · **3D New 2.7.0**
 
 Turn your Google Maps Timeline and phone photos into a travel diary. Follow a little car around a canyon in 3D, then save the trip as a film or a photo book.
 
-**[Download APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v2.6.1/My-Travel-Diary-3D-New-2.6.1.apk)** · [2.6.1 release notes](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v2.6.1) · [Installation guide](docs/INSTALLATION_3D.en.md) · [Report an issue](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
+**[Download APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v2.7.0/My-Travel-Diary-3D-New-2.7.0.apk)** · [2.7.0 release notes](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v2.7.0) · [Installation guide](docs/INSTALLATION_3D.en.md) · [Report an issue](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
 
-<img src="docs/screenshots/2.6.1/canyon.png" width="960" alt="Landscape playback of the Grand Canyon demo with a car on the 3D terrain" />
+<img src="docs/screenshots/2.7.0/playback.png" width="960" alt="Fullscreen 3D playback of the Grand Canyon demo with the car, distance and timeline" />
 
-*Fullscreen playback of the illustrative Grand Canyon route in the 2.6.1 app.*
+*Live playback in 2.7.0. The orange line shows where the car has already traveled on the illustrative Grand Canyon route.*
 
-## Choose a trip title in 2.6.1
+## Three updated screens in 2.7.0
 
-Name the same trip **Boston to Niagara Falls** to highlight the route, or **Summer in Niagara Falls** to remember the season. The subtitle draws on the places you visited, how long you traveled and how you got around.
+Tap a day below the **diary map** to jump to its entries. Tap **여정 재생** (Play journey) on the map to follow the route and see photos along the way. To make a video, tap the **clapperboard** at the top right of the diary.
 
-| Diary | English title suggestions | Photo book |
+| Travel diary | Live playback | Video settings |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/2.6.1/diary.png" width="280" alt="The sample diary with the title editor below the map" /> | <img src="docs/screenshots/2.6.1/title-en.png" width="280" alt="Summer in Niagara Falls selected with its automatic subtitle" /> | <img src="docs/screenshots/2.6.1/book-page.png" width="280" alt="The Boston Back Bay chapter with the trip subtitle above it" /> |
+| <img src="docs/screenshots/2.7.0/diary.png" width="280" alt="3D map of Boston and Niagara with day shortcuts and trip totals" /> | <img src="docs/screenshots/2.7.0/portrait.png" width="280" alt="Portrait playback of the Grand Canyon route" /> | <img src="docs/screenshots/2.7.0/export-wide.png" width="280" alt="Landscape opening preview, duration choices and video button" /> |
 
-These screenshots use the built-in **Boston & Niagara** sample in 2.6.1. Suggestions run offline on the device. The language switch changes the suggestions and automatic subtitle. The editor controls remain in Korean.
+The diary and video settings show the **Boston & Niagara** sample. The middle screen shows the **Grand Canyon** demo. All three were captured on an Android emulator running 2.7.0.
+
+## Choose a title and subtitle
+
+Name the trip **Boston to Niagara Falls** to highlight the route, or **Summer in Niagara Falls** to remember the season. The app suggests titles and subtitles offline. Choosing English changes the suggestions and subtitle. The controls remain in Korean.
+
+| English title suggestions | Photo book |
+| :---: | :---: |
+| <img src="docs/screenshots/2.7.0/title-en.png" width="300" alt="Summer in Niagara Falls and its suggested subtitle" /> | <img src="docs/screenshots/2.7.0/book-page.png" width="300" alt="The first page of the Boston Back Bay chapter" /> |
 
 1. Leave the title suggestion checkbox on when importing a trip. For a saved trip, tap its title or **여행 제목 추천 · 부제 편집** below the map.
 2. Choose **한국어** or **English**. Tap **다른 추천 보기** to cycle through three sets of six suggestions per language. When a region is unknown, the app can use the dates and duration.
@@ -29,15 +37,15 @@ These screenshots use the built-in **Boston & Niagara** sample in 2.6.1. Suggest
 
 | Opening | Route | Closing |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/2.6.1/opening.png" width="280" alt="Trip title, subtitle and date at dawn" /> | <img src="docs/screenshots/2.6.1/route.png" width="280" alt="The car following the route on the 3D map" /> | <img src="docs/screenshots/2.6.1/closing.png" width="280" alt="Night scene with the trip duration, distance and memory count" /> |
+| <img src="docs/screenshots/2.7.0/opening.png" width="280" alt="Trip title, subtitle and date at dawn" /> | <img src="docs/screenshots/2.7.0/route.png" width="280" alt="The flight from Boston toward Toronto on the 3D map" /> | <img src="docs/screenshots/2.7.0/closing.png" width="280" alt="Night scene with the trip duration, distance and memory count" /> |
 
-Three frames from an **MP4 exported by the app** using a sample route from New York City to Erie. The map changes color with local time. This release fixes car drift on long routes. Across gaps in the recording, only the camera moves.
+These frames come from a **Boston & Niagara** highlights video exported as an MP4 in 2.7.0. The map colors follow local time. Only the camera moves across gaps in the recording.
 
 Search across trips by place or note in **여행 서재** (Travel Shelf). Edit chapter titles and notes for a PDF photo book, or select up to 12 chapters across trips for an offline HTML exhibition.
 
 ## Installation and updates
 
-If you already use **3D New**, keep it installed. With startup checks enabled, the app looks for a new version when you open it online. Android asks you to confirm installation. If you use the original app, read the [migration guide](docs/SIDE_BY_SIDE_MIGRATION.md) first. Keep a ZIP backup with media outside the app.
+If you already use **3D New**, keep it installed. With startup checks enabled, the app checks for a newer release when you open it online. If no prompt appears, tap **업데이트 확인** (Check for updates) at the top of the home screen and check **앱 실행 시 업데이트 확인** (Check on launch). Tap **업데이트 다운로드** (Download update), then **설치** (Install) and confirm in Android. If you use the original app, read the [migration guide](docs/SIDE_BY_SIDE_MIGRATION.md) first. Keep a ZIP backup with media outside the app.
 
 ## Try a trip before importing anything
 
@@ -45,15 +53,15 @@ Try **Generate Sample Demo Trip (Boston & Niagara)** for the photo book shown ab
 
 1. Install the app and tap **+ New Travel Story**.
 2. Choose **Try Grand Canyon 3D • illustrative route**.
-3. Tap **▶ inside the map** to start. Use the fullscreen button on the playback controls for a bigger view.
+3. Tap **여정 재생** (Play journey) on the map. Use the fullscreen button on the playback controls for a bigger view.
 
 ## Create a trip → relive it → keep it as a video
 
 ### 1. Choose your travel history and dates
 
-Have a **JSON file exported from Google Maps Timeline** and your **trip photos on your phone** ready. JSON is simply the file containing your location history; you do not need to open or edit it.
+Have a **JSON file exported from Google Maps Timeline** and your **trip photos on your phone** ready. JSON is simply the file containing your location history. You can import it directly.
 
-**Get the JSON file — on Galaxy and other Android devices**
+**Export the JSON file on Galaxy and other Android devices**
 
 1. On the phone holding your travel history, open **Settings**.
 2. Go to **Location → Location services → Timeline**.
@@ -69,26 +77,22 @@ Choose **+ New Travel Story → Choose Timeline JSON File**, optionally name the
 
 ### 2. Follow your memories along the route
 
-Open a trip card and press play on the map. North stays at the top while the view follows your journey and automatically adjusts its scale. The date and trip day stay on screen.
+Open a trip and tap **여정 재생**. Travel mode and distance appear on the left, with the date and trip day on the right. Vertical ticks mark days and small dots mark photos. Drag the timeline to revisit a moment, change the playback speed or mute the music.
 
 Tap a photo to view it, then choose **Use as Representative Photo** to feature a favorite. Use **사진 다시 고르기** (“Choose photos again”) to refresh automatic selections.
 
 ### 3. Export your video
 
-Tap **▶ to the right of the trip title** to open video export. This is separate from the play button inside the map.
+Tap the **clapperboard** at the top right of the diary to open **여행 영상 만들기** (Create travel video). Switch between portrait and landscape to see how the title and subtitle fit the opening frame.
 
-Choose the story length, portrait or landscape, resolution, and music, then tap **Create Travel Video**. When it is ready, use **Play Preview**, **Save Video** to save to your gallery, or **Share**.
+<img src="docs/screenshots/2.7.0/export.png" width="300" alt="1080p portrait opening with a 52-second standard cut" />
 
-<img src="docs/screenshots/2.6.1/export.png" width="300" alt="Export settings for resolution, orientation and story length" />
+1. Choose an orientation and resolution under **화면과 화질**. The app lists the options your device supports.
+2. Compare **하이라이트** (Highlights), **기본** (Standard) and **긴 이야기** (Extended). For this trip the estimates are 41 seconds, 52 seconds and 1 minute 6 seconds. Other trips will differ.
+3. Check **배경 음악** (Music) and **집 주소 간략히 표시** (Shorten home address). The latter changes place labels. Routes and photo contents remain visible.
+4. Tap **영상 만들기** (Create video). When the video is ready, choose **영상 재생** (Play), **사진첩에 저장** (Save to gallery) or **공유하기** (Share).
 
-| What you want | Suggested setting |
-| --- | --- |
-| Watch or share vertically on a phone | Portrait 9:16 |
-| Watch on a tablet or wider screen | Landscape 16:9 |
-| Make your first video | Standard Story + 720p |
-| Keep a sharper version | 1080p — may fall back to 720p on some devices |
-
-**[Full guide: installation, photos, map settings, and backups →](docs/INSTALLATION_3D.en.md)**
+**[Full guide · installation, photos, map settings, and backups →](docs/INSTALLATION_3D.en.md)**
 
 ## Common questions
 

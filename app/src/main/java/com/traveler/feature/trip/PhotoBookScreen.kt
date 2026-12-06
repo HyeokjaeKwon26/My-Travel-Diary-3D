@@ -50,9 +50,11 @@ private val rust = Color(0xFF9C4D30)
 
 @Composable
 internal fun PhotoBookButton(book: PhotoBook, onClick: () -> Unit) {
-    Surface(onClick = onClick, color = ink, contentColor = paper, shape = RoundedCornerShape(14.dp),
+    Surface(onClick = onClick, color = com.traveler.feature.map.Atlas.pine, contentColor = paper, shape = RoundedCornerShape(14.dp),
         modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 78.dp), verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.width(7.dp).height(78.dp).background(com.traveler.feature.map.Atlas.deep))
+            Spacer(Modifier.width(2.dp).height(78.dp).background(com.traveler.feature.map.Atlas.brass))
             book.cover?.let { BookImage(it, Modifier.size(78.dp), decorative = true) }
                 ?: Icon(Icons.Default.CollectionsBookmark, null, Modifier.padding(18.dp))
             Column(Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 8.dp)) {

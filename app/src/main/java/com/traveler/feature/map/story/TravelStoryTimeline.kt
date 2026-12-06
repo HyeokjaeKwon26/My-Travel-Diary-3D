@@ -108,6 +108,21 @@ class TravelStoryTimeline private constructor(
     private fun localTime(episode: StoryEpisode, time: Long) =
         Instant.ofEpochMilli(time).atZone(zoneAt(episode, time) ?: ZoneOffset.UTC)
 
+    // Day marks use compressed story time, including the opening and media holds.
+    internal val marks by lazy {
+        val span = totalStoryDurationSeconds.coerceAtLeast(.001f)
+        var prior: java.time.LocalDate? = null
+        val days = buildList {
+            episodes.forEachIndexed { i, ep ->
+                val date = localTime(ep, ep.startTimestampEpochMs).toLocalDate()
+                if (date != prior) add((episodeStartTimes[i] / span).coerceIn(0f, 1f))
+                prior = date
+            }
+        }
+        com.traveler.feature.map.JourneyMarks(days,
+            photoMoments.map { (it.displayStartStorySeconds / span).coerceIn(0f,1f) }.sorted())
+    }
+
     internal val firstDate = episodes.firstOrNull()?.let { localTime(it, it.startTimestampEpochMs).toLocalDate() }
 
     private fun dayIndex(date: java.time.LocalDate): Int =

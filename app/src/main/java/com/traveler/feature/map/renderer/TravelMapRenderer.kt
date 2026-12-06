@@ -67,31 +67,31 @@ class TravelMapRenderer(
 ) {
     // Reusable graphics objects for bounded low-allocation rendering
     // P1-13: Geographic Layer Hierarchy (Land warm light neutral, Water cool light blue-gray, Coastline medium-gray)
-    private val bgPaint = Paint().apply { color = Color.parseColor("#DCE7F5"); style = Paint.Style.FILL }
-    private val basemapPaint = Paint().apply { color = Color.parseColor("#FAF9F6"); style = Paint.Style.FILL; isAntiAlias = true }
+    private val bgPaint = Paint().apply { color = Color.parseColor("#AFC9D2"); style = Paint.Style.FILL }
+    private val basemapPaint = Paint().apply { color = Color.parseColor("#F0E9DA"); style = Paint.Style.FILL; isAntiAlias = true }
     private val coastlinePaint = Paint().apply {
-        color = Color.parseColor("#64748B")
+        color = Color.parseColor("#59736F")
         strokeWidth = 1.6f
         style = Paint.Style.STROKE
         isAntiAlias = true
     }
-    private val lakePaint = Paint().apply { color = Color.parseColor("#DCE7F5"); style = Paint.Style.FILL; isAntiAlias = true }
+    private val lakePaint = Paint().apply { color = Color.parseColor("#AFC9D2"); style = Paint.Style.FILL; isAntiAlias = true }
     private val countryBoundaryPaint = Paint().apply {
-        color = Color.parseColor("#94A3B8")
+        color = Color.parseColor("#81978C")
         strokeWidth = 1.2f
         style = Paint.Style.STROKE
         isAntiAlias = true
     }
     private val stateBoundaryPaint = Paint().apply {
-        color = Color.parseColor("#CBD5E1")
+        color = Color.parseColor("#C3BFAF")
         strokeWidth = 0.8f
         style = Paint.Style.STROKE
         isAntiAlias = true
     }
 
-    private val cityDotPaint = Paint().apply { color = Color.parseColor("#475569"); style = Paint.Style.FILL; isAntiAlias = true }
+    private val cityDotPaint = Paint().apply { color = Color.parseColor("#435D52"); style = Paint.Style.FILL; isAntiAlias = true }
     private val cityTextStrokePaint = Paint().apply {
-        color = Color.parseColor("#F8FAFC")
+        color = Color.parseColor("#FFF9ED")
         strokeWidth = 3.5f
         style = Paint.Style.STROKE
         textSize = 15f
@@ -99,7 +99,7 @@ class TravelMapRenderer(
         isAntiAlias = true
     }
     private val cityTextFillPaint = Paint().apply {
-        color = Color.parseColor("#0F172A")
+        color = Color.parseColor("#173B32")
         textSize = 15f
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         isAntiAlias = true
@@ -107,13 +107,13 @@ class TravelMapRenderer(
     private val cityTextPaint get() = cityTextFillPaint
 
     private val landmarkBadgeBgPaint = Paint().apply {
-        color = Color.parseColor("#0F172A")
+        color = Color.parseColor("#173B32")
         alpha = 220
         style = Paint.Style.FILL
         isAntiAlias = true
     }
     private val landmarkBadgeBorderPaint = Paint().apply {
-        color = Color.parseColor("#38BDF8")
+        color = Color.parseColor("#F4B860")
         strokeWidth = 1.5f
         style = Paint.Style.STROKE
         isAntiAlias = true
@@ -169,7 +169,7 @@ class TravelMapRenderer(
 
     private val flightPaint = Paint().apply {
         strokeWidth = 5f
-        color = Color.parseColor("#8B5CF6")
+        color = Color.parseColor("#995018")
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
         pathEffect = flightDashEffect
@@ -184,8 +184,8 @@ class TravelMapRenderer(
         isAntiAlias = true
     }
 
-    private val focusRingPaint = Paint().apply { color = Color.parseColor("#60A5FA"); style = Paint.Style.STROKE; strokeWidth = 5f; isAntiAlias = true }
-    private val focusGlowPaint = Paint().apply { color = Color.parseColor("#3B82F6"); alpha = 45; style = Paint.Style.FILL; isAntiAlias = true }
+    private val focusRingPaint = Paint().apply { color = Color.parseColor("#D9822B"); style = Paint.Style.STROKE; strokeWidth = 5f; isAntiAlias = true }
+    private val focusGlowPaint = Paint().apply { color = Color.parseColor("#D9822B"); alpha = 45; style = Paint.Style.FILL; isAntiAlias = true }
 
     private val labelBgPaint = Paint().apply {
         color = Color.argb(220, 255, 255, 255)
@@ -194,7 +194,7 @@ class TravelMapRenderer(
     }
 
     private val labelTextPaint = Paint().apply {
-        color = Color.parseColor("#1E293B")
+        color = Color.parseColor("#203D33")
         textSize = 22f
         typeface = Typeface.DEFAULT_BOLD
         isAntiAlias = true
@@ -361,9 +361,9 @@ class TravelMapRenderer(
             }
 
             val color = when {
-                isStart -> Color.parseColor("#10B981") // Emerald Start
-                isEnd -> Color.parseColor("#EF4444") // Rose End
-                else -> Color.parseColor("#F97316") // Amber Intermediate
+                isStart -> Color.parseColor("#205443")
+                isEnd -> Color.parseColor("#AD4729")
+                else -> Color.parseColor("#CF7827") // Amber Intermediate
             }
 
             val effectiveLabel = OfflineCityResolver.getEffectivePlaceName(v.placeName, v.isUserOverride, v.location, v.placeAddress)
@@ -750,7 +750,7 @@ class TravelMapRenderer(
             canvas.drawCircle(fx, fy, 28f, focusGlowPaint)
             canvas.drawCircle(fx, fy, 22f, focusRingPaint)
             canvas.drawCircle(fx, fy, 13f, pinBorderPaint)
-            pinFillPaint.color = Color.parseColor("#2563EB")
+            pinFillPaint.color = Color.parseColor("#226375")
             canvas.drawCircle(fx, fy, 11f, pinFillPaint)
         }
 
@@ -860,14 +860,14 @@ class TravelMapRenderer(
 
     private fun getTransportColor(mode: TransportMode): Int {
         return when (mode) {
-            TransportMode.WALK, TransportMode.RUN -> Color.parseColor("#0D9488")
-            TransportMode.BICYCLE -> Color.parseColor("#16A34A")
-            TransportMode.CAR -> Color.parseColor("#4F46E5")
-            TransportMode.BUS -> Color.parseColor("#0891B2")
-            TransportMode.TRAIN, TransportMode.SUBWAY -> Color.parseColor("#D97706")
-            TransportMode.AIRPLANE -> Color.parseColor("#8B5CF6")
-            TransportMode.FERRY -> Color.parseColor("#2563EB")
-            else -> Color.parseColor("#64748B")
+            TransportMode.WALK, TransportMode.RUN -> Color.parseColor("#27716A")
+            TransportMode.BICYCLE -> Color.parseColor("#45672C")
+            TransportMode.CAR -> Color.parseColor("#1E4638")
+            TransportMode.BUS -> Color.parseColor("#26555E")
+            TransportMode.TRAIN, TransportMode.SUBWAY -> Color.parseColor("#B26117")
+            TransportMode.AIRPLANE -> Color.parseColor("#995018")
+            TransportMode.FERRY -> Color.parseColor("#226375")
+            else -> Color.parseColor("#59736F")
         }
     }
 }
