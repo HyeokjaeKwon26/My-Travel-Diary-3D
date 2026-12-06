@@ -31,6 +31,9 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    internal suspend fun shelf(trips: List<Trip>, progress: (Int) -> Unit) =
+        ShelfIndex.load(getApplication(), repository, trips, progress)
+
     fun setSort(value: TripSort, increasing: Boolean = ascending.value) {
         sort.value = value
         ascending.value = increasing

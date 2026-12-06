@@ -35,7 +35,7 @@ internal fun PlaybackOverlays(state: TravelPlaybackState, timeline: TravelStoryT
                 .background(cardColor, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(state.currentTransportMode.emoji, fontSize = 12.sp, lineHeight = 14.sp)
+                    Text(if (state.isRecordingGap) "⋯" else state.currentTransportMode.emoji, fontSize = 12.sp, lineHeight = 14.sp)
                     Text(PlaybackOverlayContent.mode(state), Modifier.weight(1f), color = Color.White,
                         fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }

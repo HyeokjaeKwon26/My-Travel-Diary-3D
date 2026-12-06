@@ -40,6 +40,20 @@ class TripMemoryStore(
     private fun file(id: String) = File(directory, hash(id) + ".json")
     private fun sourceKey(p: MediaItem) = hash("${p.contentUriString}|${p.timestampEpochMs}|${p.mimeType}")
 
+    private fun readSnapshot(target: File) = runCatching {
+        json.decodeFromString<TripMemorySnapshot>(target.readText())
+    }.getOrNull()?.takeIf { it.version == 1 }
+
+    // Browsing the whole library should never start photo analysis or modify the saved selection.
+    internal fun withCachedFeatures(trip: Trip): Trip {
+        val saved = readSnapshot(file(trip.id)) ?: return trip
+        return trip.withMemoryPhotos(trip.memoryPhotos().associate { photo ->
+            val cached = saved.photos[photo.id]
+            photo.id to if (cached?.features != null && cached.sourceKey == sourceKey(photo))
+                photo.copy(visualFeatures = cached.features) else photo
+        })
+    }
+
     suspend fun prepare(trip: Trip, refresh: Boolean = false, progress: (Int, Int) -> Unit = { _, _ -> }): Trip =
         withContext(Dispatchers.IO) { lock.withLock {
             val originals = trip.memoryPhotos().sortedBy { it.id }
@@ -60,8 +74,7 @@ class TripMemoryStore(
             }
             val key = hash(json.encodeToString(input))
             val target = file(trip.id)
-            val saved = runCatching { json.decodeFromString<TripMemorySnapshot>(target.readText()) }.getOrNull()
-                ?.takeIf { it.version == 1 }
+            val saved = readSnapshot(target)
             if (!refresh && saved?.inputKey == key) {
                 return@withLock trip.withMemoryPhotos(originals.associate { p ->
                     p.id to p.copy(visualFeatures = saved.photos[p.id]?.features)

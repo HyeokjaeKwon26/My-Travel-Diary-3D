@@ -51,6 +51,7 @@ fun TravelDiaryScreen(
     tripId: String,
     viewModel: TravelDiaryViewModel = viewModel(),
     showPhotoMetadata: Boolean = false,
+    initialChapter: String? = null,
     onNavigateBack: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -70,7 +71,8 @@ fun TravelDiaryScreen(
     androidx.activity.compose.BackHandler(fullscreen) { fullscreen = false }
     com.traveler.feature.map.PlaybackFullscreenEffect(fullscreen)
     var showMapOptions by remember { mutableStateOf(false) }
-    var bookOpen by androidx.compose.runtime.saveable.rememberSaveable(tripId) { mutableStateOf(false) }
+    var bookOpen by androidx.compose.runtime.saveable.rememberSaveable(tripId) { mutableStateOf(initialChapter != null) }
+    var fromShelf by androidx.compose.runtime.saveable.rememberSaveable(tripId) { mutableStateOf(initialChapter != null) }
     var targetRow by androidx.compose.runtime.saveable.rememberSaveable(tripId) { mutableStateOf<Int?>(null) }
     val diaryScroll = rememberLazyListState()
     val bookState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
@@ -113,7 +115,8 @@ fun TravelDiaryScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            when (val state = uiState) {
+            val active = uiState
+            when (val state = if (active is TripDetailUiState.Success && active.trip.id != tripId) TripDetailUiState.Loading else active) {
                 is TripDetailUiState.Loading -> {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -165,7 +168,9 @@ fun TravelDiaryScreen(
                     val currentBook = book
                     if (bookOpen && currentBook != null && currentBook.chapters.isNotEmpty()) {
                         bookState.SaveableStateProvider(trip.id) {
-                            PhotoBookScreen(currentBook, onBack = { bookOpen = false }, onDiary = {
+                            PhotoBookScreen(currentBook, initialChapter = if (fromShelf) initialChapter else null,
+                                onBack = { if (fromShelf) onNavigateBack() else bookOpen = false }, onDiary = {
+                                fromShelf = false
                                 targetRow = it.diaryRow
                                 bookOpen = false
                             }, onMedia = viewModel::openPhotoDetail, onSave = { viewModel.editBook(trip.id, it) })

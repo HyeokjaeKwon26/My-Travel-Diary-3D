@@ -1,10 +1,8 @@
 package com.traveler.feature.map.renderer
 
-import com.traveler.feature.map.story.StoryEpisode
 import com.traveler.feature.map.story.TravelStoryTimeline
 import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -14,36 +12,29 @@ import java.util.Locale
 object PlaybackOverlayContent {
     private val dateFormat = DateTimeFormatter.ofPattern("yyyy.MM.dd", Locale.US)
 
+    private fun episode(state: TravelPlaybackState, timeline: TravelStoryTimeline) =
+        timeline.episodes.getOrNull(state.episodeIndex)
+            ?: if (state.isEndCardActive) timeline.episodes.lastOrNull() else timeline.episodes.firstOrNull()
+
     fun date(state: TravelPlaybackState, timeline: TravelStoryTimeline): String {
-        val episode = timeline.episodes.getOrNull(state.episodeIndex)
-            ?: (if (state.isEndCardActive) timeline.episodes.lastOrNull() else timeline.episodes.firstOrNull())
-            ?: return "Date unavailable"
-        // A movement keeps its departure timezone until arrival. Do not run a geographic
-        // timezone lookup on every frame, or invent timezone boundaries over the ocean.
-        val zoneName = when (episode) {
-            is StoryEpisode.VisitEpisode -> episode.visit.timezoneId
-            is StoryEpisode.MovementEpisode -> episode.segment.let {
-                if (state.storyTimeMs >= it.endTimestampEpochMs) it.endTimezoneId ?: it.startTimezoneId
-                else it.startTimezoneId ?: it.endTimezoneId
-            }
-        }
-        val zone = zoneName?.let { runCatching { ZoneId.of(it) }.getOrNull() }
+        val active = episode(state, timeline) ?: return "Date unavailable"
+        val zone = timeline.zoneAt(active, state.storyTimeMs)
         val formatted = dateFormat.format(Instant.ofEpochMilli(state.storyTimeMs).atZone(zone ?: ZoneOffset.UTC))
         return if (zone == null) "$formatted UTC" else formatted
     }
 
     fun day(state: TravelPlaybackState, timeline: TravelStoryTimeline, tripStartDateIso: String?): String {
-        val current = runCatching { LocalDate.parse(date(state, timeline).take(10), dateFormat) }.getOrNull()
-            ?: return ""
+        val active = episode(state, timeline) ?: return ""
+        val zone = timeline.zoneAt(active, state.storyTimeMs) ?: ZoneOffset.UTC
+        val current = Instant.ofEpochMilli(state.storyTimeMs).atZone(zone).toLocalDate()
         val start = tripStartDateIso?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-            ?: runCatching { LocalDate.parse(date(timeline.evaluate(0f), timeline).take(10), dateFormat) }.getOrNull()
-            ?: return ""
+            ?: timeline.firstDate ?: return ""
         return "Day ${(ChronoUnit.DAYS.between(start, current) + 1).coerceAtLeast(1)}"
     }
 
     fun mode(state: TravelPlaybackState): String = when {
         state.isTitleCardActive || state.isEndCardActive -> "Journey"
-        state.currentSegment?.id?.startsWith("bridge_") == true -> "Estimated"
+        state.isRecordingGap -> "No route recorded"
         state.currentVisit != null -> "Stop"
         else -> state.currentTransportMode.name.lowercase().replaceFirstChar { it.uppercase() }
     }

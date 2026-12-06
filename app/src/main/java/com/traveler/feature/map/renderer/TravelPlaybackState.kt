@@ -29,4 +29,6 @@ data class TravelPlaybackState(
     val currentTraveledDistanceMeters: Double = 0.0,
     val totalTripDistanceMeters: Double = 0.0,
     val animationTimeSeconds: Double? = null
-)
+) {
+    val isRecordingGap: Boolean get() = currentSegment?.isRecordingGap == true
+}

@@ -11,6 +11,9 @@ import com.traveler.core.timeline.MovementTimelineCanonicalizer
 import com.traveler.core.timeline.VisitCandidateCanonicalizer
 import com.traveler.feature.map.renderer.*
 import kotlin.math.abs
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
 
 /**
  * Pure domain episode in the cinematic travel story (P1).
@@ -20,6 +23,13 @@ sealed interface StoryEpisode {
     val startTimestampEpochMs: Long
     val endTimestampEpochMs: Long
     val stableId: String
+
+    // A crossing changes zone on arrival. During a gap, use the last known local zone.
+    fun zoneName(arrived: Boolean): String? = when (this) {
+        is VisitEpisode -> visit.timezoneId
+        is MovementEpisode -> if (arrived) segment.endTimezoneId ?: segment.startTimezoneId
+            else segment.startTimezoneId ?: segment.endTimezoneId
+    }
 
     data class VisitEpisode(
         val visit: Visit,
@@ -89,6 +99,20 @@ class TravelStoryTimeline private constructor(
     val totalTripDistanceMeters: Double = 0.0,
     private val episodeStartDistances: DoubleArray = DoubleArray(0)
 ) {
+    private val zones = episodes.flatMap { listOfNotNull(it.zoneName(false), it.zoneName(true)) }
+        .distinct().associateWith { runCatching { ZoneId.of(it) }.getOrNull() }
+
+    internal fun zoneAt(episode: StoryEpisode, time: Long): ZoneId? =
+        zones[episode.zoneName(time >= episode.endTimestampEpochMs)]
+
+    private fun localTime(episode: StoryEpisode, time: Long) =
+        Instant.ofEpochMilli(time).atZone(zoneAt(episode, time) ?: ZoneOffset.UTC)
+
+    internal val firstDate = episodes.firstOrNull()?.let { localTime(it, it.startTimestampEpochMs).toLocalDate() }
+
+    private fun dayIndex(date: java.time.LocalDate): Int =
+        (date.toEpochDay() - (firstDate ?: date).toEpochDay() + 1).coerceAtLeast(1).toInt()
+
     private val movementPhotos = photoMoments.groupBy { it.parentEpisodeIndex }
         .filterKeys { episodes.getOrNull(it) is StoryEpisode.MovementEpisode }
     private val allMovementPhotos = movementPhotos.values.flatten()
@@ -173,6 +197,7 @@ class TravelStoryTimeline private constructor(
                 cameraSpanLng = 0.20,
                 isTitleCardActive = false,
                 isEndCardActive = true,
+                currentDayIndex = dayIndex(localTime(episodes.last(), episodes.last().endTimestampEpochMs).toLocalDate()),
                 currentAltitudeMeters = lastPos.altitudeMeters,
                 currentSpeedKmh = 0.0,
                 currentTraveledDistanceMeters = totalTripDistanceMeters,
@@ -214,8 +239,6 @@ class TravelStoryTimeline private constructor(
             storyTimeSeconds < moment.displayEndStorySeconds
         }?.photo
 
-        val tripStartEpochMs = episodes.firstOrNull()?.startTimestampEpochMs ?: 0L
-
         return when (activeEpisode) {
             is StoryEpisode.VisitEpisode -> {
                 val loc = activeEpisode.visit.location
@@ -223,12 +246,9 @@ class TravelStoryTimeline private constructor(
                 val endTs = activeEpisode.endTimestampEpochMs
                 val currentTs = startTs + ((endTs - startTs).toDouble() * epProgress).toLong()
 
-                // P2-08: Day transition calculation
-                val elapsedDays = if (tripStartEpochMs > 0L && currentTs >= tripStartEpochMs) {
-                    ((currentTs - tripStartEpochMs) / 86_400_000L).toInt() + 1
-                } else 1
-                val msIntoDay = if (tripStartEpochMs > 0L) (currentTs - tripStartEpochMs) % 86_400_000L else 0L
-                val isDayTransition = elapsedDays > 1 && msIntoDay < 4_000_000L
+                val local = localTime(activeEpisode, currentTs)
+                val elapsedDays = dayIndex(local.toLocalDate())
+                val isDayTransition = elapsedDays > 1 && local.toLocalTime().toSecondOfDay() < 4000
                 val dayLabel = if (isDayTransition) "Day $elapsedDays" else null
 
                 // P2-01 & P2-04: Arrival settling zoom from 0.080 to 0.060
@@ -278,12 +298,9 @@ class TravelStoryTimeline private constructor(
                 val endTs = activeEpisode.endTimestampEpochMs
                 val currentTs = startTs + ((endTs - startTs).toDouble() * epProgress).toLong()
 
-                // P2-08: Day transition calculation
-                val elapsedDays = if (tripStartEpochMs > 0L && currentTs >= tripStartEpochMs) {
-                    ((currentTs - tripStartEpochMs) / 86_400_000L).toInt() + 1
-                } else 1
-                val msIntoDay = if (tripStartEpochMs > 0L) (currentTs - tripStartEpochMs) % 86_400_000L else 0L
-                val isDayTransition = elapsedDays > 1 && msIntoDay < 4_000_000L
+                val local = localTime(activeEpisode, currentTs)
+                val elapsedDays = dayIndex(local.toLocalDate())
+                val isDayTransition = elapsedDays > 1 && local.toLocalTime().toSecondOfDay() < 4000
                 val dayLabel = if (isDayTransition) "Day $elapsedDays" else null
 
                 // P2-01: Semantic movement-dependent camera framing
@@ -345,7 +362,7 @@ class TravelStoryTimeline private constructor(
                 val currentSpeed = baseSpeedKmh * smoothedEnvelope
 
                 val distBefore = if (episodeIndex in episodeStartDistances.indices) episodeStartDistances[episodeIndex] else 0.0
-                val isSyntheticBridge = seg.id.startsWith("bridge_")
+                val isSyntheticBridge = seg.isRecordingGap
                 val currentTraveledDist = if (isSyntheticBridge) {
                     distBefore
                 } else {
@@ -355,13 +372,14 @@ class TravelStoryTimeline private constructor(
                 TravelPlaybackState(
                     progress = progress,
                     storyTimeMs = currentTs,
-                    currentPosition = currentPos,
+                    // Keep the last fix. Only the camera crosses an unrecorded interval.
+                    currentPosition = if (isSyntheticBridge) seg.startPoint else currentPos,
                     currentTransportMode = seg.effectiveMode,
                     currentHeadingDegrees = heading,
                     currentSegment = seg,
                     currentVisit = null,
                     activePhoto = activePhoto,
-                    cameraCenter = cameraCenter,
+                    cameraCenter = if (isSyntheticBridge) currentPos else cameraCenter,
                     cameraSpanLat = finalCameraSpan,
                     cameraSpanLng = finalCameraSpan,
                     isTitleCardActive = false,
@@ -370,8 +388,8 @@ class TravelStoryTimeline private constructor(
                     currentDayIndex = elapsedDays,
                     dayTransitionLabel = dayLabel,
                     isDayTransitionActive = isDayTransition,
-                    currentAltitudeMeters = alt,
-                    currentSpeedKmh = if (activePhoto != null) 0.0 else currentSpeed,
+                    currentAltitudeMeters = if (isSyntheticBridge) null else alt,
+                    currentSpeedKmh = if (isSyntheticBridge || activePhoto != null) 0.0 else currentSpeed,
                     animationTimeSeconds = routeClock.toDouble() - allMovementPhotos.sumOf {
                         (routeClock.toDouble() - it.displayStartStorySeconds).coerceIn(0.0, it.durationStorySeconds.toDouble())
                     },
@@ -682,6 +700,7 @@ class TravelStoryTimeline private constructor(
                                     startTimestampEpochMs = gapStart, endTimestampEpochMs = gapEnd,
                                     startPoint = currEndPos, endPoint = nextStartPos,
                                     distanceMeters = 0.0, durationMillis = gapEnd-gapStart,
+                                    startTimezoneId = curr.zoneName(true), endTimezoneId = next.zoneName(false),
                                     transport = TransportPrediction(TransportMode.UNKNOWN, 0f, "Display-only estimated connection"),
                                     geometryProvenance = GeometryProvenance.CONTINUITY_ESTIMATE
                                 )
@@ -743,7 +762,7 @@ class TravelStoryTimeline private constructor(
                 acc += monotonicEpisodes[i].durationStorySeconds
                 val ep = monotonicEpisodes[i]
                 if (ep is StoryEpisode.MovementEpisode) {
-                    val isSyntheticBridge = ep.segment.id.startsWith("bridge_")
+                    val isSyntheticBridge = ep.segment.isRecordingGap
                     if (!isSyntheticBridge) {
                         accDist += ep.segment.distanceMeters
                     }

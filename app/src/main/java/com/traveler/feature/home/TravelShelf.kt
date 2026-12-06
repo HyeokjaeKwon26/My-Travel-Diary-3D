@@ -1,0 +1,136 @@
+package com.traveler.feature.home
+
+import android.content.Context
+import com.traveler.core.media.TripMediaFiles
+import com.traveler.core.media.tripMemoryStore
+import com.traveler.core.model.Trip
+import com.traveler.domain.repository.TripRepository
+import com.traveler.feature.trip.BookChapter
+import com.traveler.feature.trip.PhotoBook
+import com.traveler.feature.trip.PhotoExhibition
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import java.text.Normalizer
+import java.util.Locale
+
+internal enum class ShelfFilter(val label: String) {
+    ALL("전체"), WRITING("쓴 글"), STAR("대표 사진"), VIDEO("동영상"), UNDATED("날짜 미확인")
+}
+
+private fun normalized(value: String) =
+    Normalizer.normalize(value, Normalizer.Form.NFKC).lowercase(Locale.ROOT)
+
+internal data class ShelfDay(
+    val tripId: String,
+    val tripTitle: String,
+    val chapter: BookChapter,
+    val stats: String,
+    val mediaCount: Int,
+    val starred: Boolean,
+    val video: Boolean,
+    private val searchText: String
+) {
+    val id = "$tripId|${chapter.key}"
+    val year = chapter.key.takeIf { chapter.dayNumber != null }?.substringBefore('-')
+    val written = chapter.edit.note.isNotBlank() || chapter.edit.title.isNotBlank()
+
+    fun matches(words: List<String>, selectedYear: String?, filter: ShelfFilter): Boolean {
+        if (selectedYear != null && selectedYear != year) return false
+        val include = when (filter) {
+            ShelfFilter.ALL -> true
+            ShelfFilter.WRITING -> written
+            ShelfFilter.STAR -> starred
+            ShelfFilter.VIDEO -> video
+            ShelfFilter.UNDATED -> year == null
+        }
+        return include && words.all { it in searchText }
+    }
+
+    companion object {
+        fun from(book: PhotoBook, resolve: (com.traveler.core.model.MediaItem) -> com.traveler.core.model.MediaItem = { it }): List<ShelfDay> {
+            val trip = book.trip
+            val common = listOf(trip.title, book.title).plus(trip.cities).plus(trip.countries).joinToString("\n")
+            return book.chapters.map { ch ->
+                val index = buildString {
+                    appendLine(common)
+                    appendLine(ch.dateLabel)
+                    appendLine(ch.heading)
+                    appendLine(ch.edit.note)
+                    ch.places.forEach { appendLine(it) }
+                    ch.media.forEach { appendLine(it.fileName) }
+                }
+                // Keep only the frames used by the shelf. Full photo lists and tracks stay in the diary.
+                ShelfDay(trip.id, trip.title, ch.copy(media = emptyList(), spread = ch.spread.map(resolve)),
+                    ch.stats, ch.media.size, ch.media.any { it.isRepresentative }, ch.media.any { it.isVideo }, normalized(index))
+            }
+        }
+    }
+}
+
+internal data class ShelfIndex(val days: List<ShelfDay>, val failed: Int) {
+    val byId = days.associateBy { it.id }
+    val years = days.mapNotNull { it.year }.distinct().sortedDescending()
+    fun search(query: String, year: String?, filter: ShelfFilter): List<ShelfDay> {
+        val words = normalized(query).trim().split(Regex("\\s+")).filter(String::isNotEmpty)
+        return days.filter { it.matches(words, year, filter) }
+    }
+
+    companion object {
+        val recent = compareByDescending<ShelfDay> { it.year != null }.thenByDescending { it.chapter.key }.thenBy { it.id }
+        suspend fun load(context: Context, repository: TripRepository, trips: List<Trip>, progress: (Int) -> Unit) =
+            withContext(Dispatchers.IO) {
+                val days = mutableListOf<ShelfDay>()
+                var failed = 0
+                for ((i, summary) in trips.withIndex()) {
+                    currentCoroutineContext().ensureActive()
+                    try {
+                        val trip = repository.getTripById(summary.id) ?: continue
+                        val cached = tripMemoryStore(context, trip.id).withCachedFeatures(trip)
+                        days += ShelfDay.from(PhotoBook.from(cached)) { TripMediaFiles.resolveMedia(context, trip.id, it) }
+                    } catch (e: CancellationException) { throw e }
+                    catch (_: Exception) { failed++ }
+                    progress(i + 1)
+                }
+                ShelfIndex(days.sortedWith(recent), failed)
+            }
+    }
+}
+
+@Serializable
+internal data class ShelfDraft(val title: String = "", val ids: List<String> = emptyList()) {
+    fun toggle(id: String): ShelfDraft = when {
+        id in ids -> copy(ids = ids - id)
+        ids.size < PhotoExhibition.MAX_CHAPTERS -> copy(ids = ids + id)
+        else -> this
+    }
+
+    fun move(from: Int, to: Int): ShelfDraft {
+        if (from !in ids.indices || to !in ids.indices) return this
+        val updated = ids.toMutableList()
+        updated.add(to, updated.removeAt(from))
+        return copy(ids = updated)
+    }
+
+    // Give each journey a place before filling the remaining slots with different months and days.
+    fun highlights(days: List<ShelfDay>): ShelfDraft {
+        val ranked = days.sortedWith(compareByDescending<ShelfDay> { it.chapter.spread.isNotEmpty() }
+            .thenByDescending { it.written }.thenByDescending { it.starred }
+            .thenByDescending { it.chapter.spread.size }.then(ShelfIndex.recent))
+        val picked = linkedSetOf<ShelfDay>()
+        fun addUntilFull(candidates: List<ShelfDay>) {
+            for (day in candidates) {
+                if (picked.size == PhotoExhibition.MAX_CHAPTERS) break
+                picked.add(day)
+            }
+        }
+        addUntilFull(ranked.distinctBy { it.tripId })
+        addUntilFull(ranked.distinctBy { it.chapter.key.take(7) })
+        addUntilFull(ranked)
+        val ordered = picked.sortedWith(compareBy<ShelfDay> { it.year == null }.thenBy { it.chapter.key }.thenBy { it.id })
+        return copy(ids = ordered.map { it.id })
+    }
+}

@@ -126,7 +126,7 @@ class TravelTaskService : Service() {
                 done(task, task.trips.single(), "trip:${task.trips.single()}")
             }
             "EXHIBITION" -> {
-                val id = task.trips.single()
+                val id = task.trips.first()
                 if (id in task.completed) return
                 val cacheId = java.util.UUID.fromString(task.options.getValue("preview"))
                 val preview = File(cacheDir, "exports/exhibitions/$cacheId/여행-사진전.html")

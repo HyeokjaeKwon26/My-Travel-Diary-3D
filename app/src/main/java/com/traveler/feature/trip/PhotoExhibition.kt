@@ -27,14 +27,26 @@ internal object PhotoExhibition {
         val visible = chapters.flatMap { it.media }.associateBy { it.id }
         val manualCover = book.trip.bookEdits.coverId?.let(visible::get)
         val cover = manualCover ?: chapters.firstNotNullOfOrNull { it.spread.firstOrNull() }
-        return buildList {
-            add(ExhibitionFrame(0, "사진전", if (options.writing) book.title else "여행 사진전",
+        return frames(book.title, chapters, cover, options, collection = false)
+    }
+
+    fun collectionFrames(title: String, chapters: List<BookChapter>, options: ExhibitionOptions): List<ExhibitionFrame> {
+        require(chapters.size in 1..MAX_CHAPTERS)
+        val cover = chapters.firstNotNullOfOrNull { it.spread.firstOrNull() }
+        return frames(title.ifBlank { "나의 여행 모음집" }, chapters, cover, options, collection = true)
+    }
+
+    private fun frames(bookTitle: String, chapters: List<BookChapter>, cover: MediaItem?,
+                       options: ExhibitionOptions, collection: Boolean): List<ExhibitionFrame> =
+        buildList {
+            add(ExhibitionFrame(0, "사진전", if (options.writing) bookTitle else "여행 사진전",
                 "", "${chapters.size}개의 장", cover))
             chapters.forEachIndexed { i, ch ->
-                val label = ch.dayNumber?.let { "DAY " + it.toString().padStart(2, '0') } ?: "기록"
+                val label = if (collection) "CHAPTER " + (i + 1).toString().padStart(2, '0')
+                    else ch.dayNumber?.let { "DAY " + it.toString().padStart(2, '0') } ?: "기록"
                 val title = ch.edit.title.takeIf { options.writing && it.isNotBlank() }
                     ?: ch.places.firstOrNull()?.takeIf { options.places }
-                    ?: ch.dayNumber?.let { "여행 ${it}일째" } ?: "날짜 미확인"
+                    ?: if (collection) "여행의 순간 ${i + 1}" else ch.dayNumber?.let { "여행 ${it}일째" } ?: "날짜 미확인"
                 val details = buildList {
                     if (options.dates && ch.dayNumber != null) add(ch.dateLabel)
                     if (options.places) addAll(ch.places.filter { it != title })
@@ -46,8 +58,6 @@ internal object PhotoExhibition {
                 }
             }
         }
-    }
-
     internal fun htmlText(value: String) = value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
         .replace("\"", "&quot;").replace("'", "&#39;")
 

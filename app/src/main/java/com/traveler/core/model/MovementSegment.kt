@@ -31,6 +31,10 @@ data class MovementSegment(
     val isUserOverride: Boolean = false,
     val geometryProvenance: GeometryProvenance = GeometryProvenance.UNKNOWN
 ) {
+    // Generated only for camera continuity. An illustrative demo may also be an estimate.
+    val isRecordingGap: Boolean
+        get() = geometryProvenance == GeometryProvenance.CONTINUITY_ESTIMATE && id.startsWith("bridge_")
+
     val effectiveMode: TransportMode
         get() = userOverrideMode ?: transport.mode
 

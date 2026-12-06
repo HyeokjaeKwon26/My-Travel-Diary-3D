@@ -66,14 +66,14 @@ internal fun PhotoBookButton(book: PhotoBook, onClick: () -> Unit) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun PhotoBookScreen(book: PhotoBook, onBack: () -> Unit, onDiary: (BookChapter) -> Unit,
+internal fun PhotoBookScreen(book: PhotoBook, initialChapter: String? = null, onBack: () -> Unit, onDiary: (BookChapter) -> Unit,
                             onMedia: (MediaItem) -> Unit, onSave: suspend ((BookEdits) -> BookEdits) -> Unit) {
     BackHandler(onBack = onBack)
     val chapters = book.chapters
     val context = LocalContext.current
     val bookmarks = remember(context) { context.getSharedPreferences("photo_book_reading", 0) }
     val start = remember(book) {
-        val saved = bookmarks.getString(book.trip.id, null)
+        val saved = initialChapter ?: bookmarks.getString(book.trip.id, null)
         chapters.indexOfFirst { it.key == saved }.coerceAtLeast(0)
     }
     val pager = rememberPagerState(initialPage = start) { chapters.size }

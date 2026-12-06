@@ -69,6 +69,9 @@ fun TravelerAppNavigation(
             HomeScreen(
                 viewModel = homeViewModel,
                 updateViewModel = updateViewModel,
+                onOpenChapter = { tripId, day ->
+                    navController.navigate("trip_detail/${android.net.Uri.encode(tripId)}?chapter=${android.net.Uri.encode(day)}")
+                },
                 onNavigateToNewTrip = { navController.navigate("import") },
                 onNavigateToTripDetail = { tripId -> navController.navigate("trip_detail/$tripId") }
             )
@@ -87,12 +90,14 @@ fun TravelerAppNavigation(
         }
 
         composable(
-            route = "trip_detail/{tripId}",
-            arguments = listOf(navArgument("tripId") { type = NavType.StringType })
+            route = "trip_detail/{tripId}?chapter={chapter}",
+            arguments = listOf(navArgument("tripId") { type = NavType.StringType },
+                navArgument("chapter") { type = NavType.StringType; nullable = true; defaultValue = null })
         ) { backStackEntry ->
             val tripId = backStackEntry.arguments?.getString("tripId") ?: ""
             TravelDiaryScreen(
                 tripId = tripId,
+                initialChapter = backStackEntry.arguments?.getString("chapter"),
                 viewModel = travelDiaryViewModel,
                 onNavigateBack = { navController.popBackStack() }
             )

@@ -782,6 +782,7 @@ class TravelMapRenderer(
 
         // 10. Playback Mode Animated Vehicle Indicator with Directional Pointer (P1-09, Pass 21.8)
         if (playbackState != null) {
+            if (playbackState.isRecordingGap) return
             viewport.toScreen(playbackState.currentPosition.latitude, playbackState.currentPosition.longitude, reusableCoords)
             val px = reusableCoords[0]
             val py = reusableCoords[1]
@@ -836,7 +837,7 @@ class TravelMapRenderer(
     }
 
     private fun renderPlaybackContextBanner(canvas: Canvas, width: Int, playbackState: TravelPlaybackState) {
-        val bannerText = if (playbackState.currentVisit != null) {
+        val bannerText = if (playbackState.isRecordingGap) PlaybackOverlayContent.mode(playbackState) else if (playbackState.currentVisit != null) {
             val vName = playbackState.currentVisit.placeName ?: "Stop"
             val nearest = OfflineCityResolver.resolveNearestCity(playbackState.currentVisit.location, 50.0)
             if (nearest != null && !vName.contains(nearest.name)) "$vName · ${nearest.name}" else vName

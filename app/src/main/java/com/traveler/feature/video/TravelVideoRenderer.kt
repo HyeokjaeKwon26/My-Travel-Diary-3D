@@ -181,7 +181,8 @@ class TravelVideoRenderer(
         val dateLeft = width - margin - dateWidth
         val cardWidth = minOf(200 * unit, dateLeft - 2 * margin)
         canvas.drawRoundRect(margin, margin, margin + cardWidth, margin + 48 * unit, 8 * unit, 8 * unit, cardBackgroundPaint)
-        val mode = "${state.currentTransportMode.emoji} ${PlaybackOverlayContent.mode(state)}"
+        val mode = if (state.isRecordingGap) PlaybackOverlayContent.mode(state)
+            else "${state.currentTransportMode.emoji} ${PlaybackOverlayContent.mode(state)}"
         fitText(text, mode, cardWidth - 16 * unit)
         canvas.drawText(mode, margin + 8 * unit, margin + 16 * unit, text)
         text.textSize = 10 * unit; text.color = 0xFF72D6F6.toInt()

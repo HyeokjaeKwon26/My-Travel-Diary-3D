@@ -88,7 +88,7 @@ fun Map3DLayer(model:TravelMapRenderModel,timeline:TravelStoryTimeline,state:Tra
             CircularProgressIndicator()
             Text("Preparing map…",Modifier.padding(8.dp))
         }
-        if (state?.currentSegment?.geometryProvenance == com.traveler.core.model.GeometryProvenance.CONTINUITY_ESTIMATE) Text("Estimated route",
+        if (state?.isRecordingGap == false && state.currentSegment?.geometryProvenance == com.traveler.core.model.GeometryProvenance.CONTINUITY_ESTIMATE) Text("Estimated route",
             color=Color.White, fontSize=12.sp, modifier=Modifier.align(Alignment.CenterStart).padding(8.dp))
         if (scene?.uncertain(state) == true) Text("Height estimated",
             color=Color.White, fontSize=12.sp, modifier=Modifier.align(Alignment.Center)

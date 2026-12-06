@@ -42,6 +42,12 @@ import java.io.File
 
 @Composable
 internal fun PhotoExhibitionScreen(book: PhotoBook, index: Int, onClose: () -> Unit) {
+    ExhibitionDialog(book.chapters, index, listOf(book.trip.id), onClose, book = book)
+}
+
+@Composable
+internal fun ExhibitionDialog(source: List<BookChapter>, index: Int, tripIds: List<String>, onClose: () -> Unit,
+                              book: PhotoBook? = null, collectionTitle: String = "") {
     val context = LocalContext.current
     var one by rememberSaveable { mutableStateOf(false) }
     var writing by rememberSaveable { mutableStateOf(true) }
@@ -56,10 +62,13 @@ internal fun PhotoExhibitionScreen(book: PhotoBook, index: Int, onClose: () -> U
     val task = tasks.firstOrNull { it.id == taskId }
     val size = PhotoExhibition.MAX_CHAPTERS
     val start = index / size * size
-    val end = minOf(start + size, book.chapters.size)
-    val chapters = if (one) listOf(book.chapters[index]) else book.chapters.subList(start, end)
+    val end = minOf(start + size, source.size)
+    val chapters = if (one) listOf(source[index]) else source.subList(start, end)
     val options = ExhibitionOptions(writing, places, dates)
-    val frames = remember(book, index, one, options) { PhotoExhibition.frames(book, chapters, options) }
+    val frames = remember(book, chapters, collectionTitle, options) {
+        if (book == null) PhotoExhibition.collectionFrames(collectionTitle, chapters, options)
+        else PhotoExhibition.frames(book, chapters, options)
+    }
     val file = cached?.let(::File)?.takeIf(File::isFile)
     fun configure() { viewing = false; cached = null; error = ""; taskId = null }
     LaunchedEffect(viewing, frames) {
@@ -77,7 +86,7 @@ internal fun PhotoExhibitionScreen(book: PhotoBook, index: Int, onClose: () -> U
         if (uri != null && file != null) runCatching {
             BackupCatalog.retain(context, uri, write = true)
             taskId = TravelTasks.enqueue(context, TravelTask(kind = "EXHIBITION", label = "사진전 HTML 저장",
-                trips = listOf(book.trip.id), destination = uri.toString(), options = mapOf(
+                trips = tripIds, destination = uri.toString(), options = mapOf(
                     "writing" to writing.toString(), "places" to places.toString(), "dates" to dates.toString(),
                     "chapters" to chapters.joinToString(",") { it.key }, "preview" to file.parentFile!!.name)))
         }.onFailure { error = it.message ?: "저장을 시작할 수 없습니다." }
@@ -85,11 +94,11 @@ internal fun PhotoExhibitionScreen(book: PhotoBook, index: Int, onClose: () -> U
     if (!viewing) {
         AlertDialog(onDismissRequest = onClose, title = { Text("여행 사진전") }, text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (book.chapters.size > 1) {
-                    FilterChip(!one, onClick = { one = false }, label = { Text(if (end - start == book.chapters.size) "사진책 전체" else "${start + 1}–${end}장") })
+                if (book != null && source.size > 1) {
+                    FilterChip(!one, onClick = { one = false }, label = { Text(if (end - start == source.size) "사진책 전체" else "${start + 1}–${end}장") })
                     FilterChip(one, onClick = { one = true }, label = { Text("보고 있는 장만") })
                 }
-                ExhibitionOption("사진책 제목·직접 쓴 글", writing) { writing = it }
+                ExhibitionOption(if (book == null) "모음집 제목·직접 쓴 글" else "사진책 제목·직접 쓴 글", writing) { writing = it }
                 ExhibitionOption("방문 장소명", places) { places = it }
                 ExhibitionOption("촬영 일정 날짜", dates) { dates = it }
                 Text("표지 포함 ${frames.size}개 장면 · 미리본 그대로 HTML 파일 한 개에 저장합니다.",

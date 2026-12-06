@@ -31,13 +31,19 @@ fun HomeScreen(
     viewModel: HomeViewModel,
     onNavigateToNewTrip: () -> Unit,
     onNavigateToTripDetail: (String) -> Unit,
-    updateViewModel: com.traveler.feature.update.UpdateViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+    updateViewModel: com.traveler.feature.update.UpdateViewModel = androidx.lifecycle.viewmodel.compose.viewModel(),
+    onOpenChapter: (String, String) -> Unit = { id, _ -> onNavigateToTripDetail(id) }
 ) {
     val trips by viewModel.trips.collectAsState()
     val sort by viewModel.sort.collectAsState()
     val ascending by viewModel.ascending.collectAsState()
     val context = androidx.compose.ui.platform.LocalContext.current
     var showLibrary by remember { mutableStateOf(false) }
+    var shelfOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    if (shelfOpen) {
+        TravelShelfScreen(viewModel, trips, close = { shelfOpen = false }, open = onOpenChapter)
+        return
+    }
     if (showLibrary) LibraryManagerDialog(onNavigateToTripDetail) { showLibrary = false }
 
     Scaffold(
@@ -88,6 +94,11 @@ fun HomeScreen(
                 ) {
                     item(key = "sort-controls") {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            FilledTonalButton(onClick = { shelfOpen = true }, contentPadding = PaddingValues(horizontal = 12.dp)) {
+                                Icon(Icons.Default.PhotoLibrary, null, Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("여행 서재")
+                            }
                             var expanded by remember { mutableStateOf(false) }
                             Box(Modifier.weight(1f)) {
                                 TextButton(onClick = { expanded = true }) { Text("정렬: ${sort.label} ▾") }

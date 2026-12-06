@@ -182,10 +182,12 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         // Do not show future / return paths over the current journey during playback.
         routes.forEachIndexed { i,mesh ->
             val r=scene.routes[i]
+            // Camera paths never become route ribbons, including in overview and MP4.
+            if (r.id.startsWith("bridge_")) return@forEachIndexed
             val alpha=if(state==null || state.isTitleCardActive || state.isEndCardActive) .85f else if(i==routeIndex) 1f else if(r.endMs<=state.storyTimeMs) .22f else 0f
             if(alpha>0) { GL.glLineWidth(if(i==routeIndex) 4f else 2f); draw(mesh,GL.GL_TRIANGLES,alpha,-1) }
         }
-        if(state!=null && motion!=null && !state.isTitleCardActive && !state.isEndCardActive) {
+        if(state!=null && motion!=null && !state.isRecordingGap && !state.isTitleCardActive && !state.isEndCardActive) {
             val mode=state.currentTransportMode
             val modelSize=VehicleAnimation.scale(distance,width,height,mode)
             val pose=VehicleAnimation.pose(mode,state.animationTimeSeconds ?: (state.progress.toDouble()*scene.timeline.totalStoryDurationSeconds),
