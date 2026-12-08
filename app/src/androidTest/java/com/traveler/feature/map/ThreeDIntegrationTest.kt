@@ -91,16 +91,17 @@ class ThreeDIntegrationTest {
             val bitmap=android.graphics.BitmapFactory.decodeFile(screenshot.path)
             var toyPixels=0
             val colors=if(bitmap==null) emptySet() else buildSet {
-                for(y in bitmap.height/4 until bitmap.height*3/4 step 30)
-                    for(x in bitmap.width/4 until bitmap.width*3/4 step 30) {
+                for(y in bitmap.height/4 until bitmap.height*3/4 step 4)
+                    for(x in bitmap.width/4 until bitmap.width*3/4 step 4) {
                         val pixel=bitmap.getPixel(x,y);add(pixel)
                         if(android.graphics.Color.red(pixel)>200 && android.graphics.Color.blue(pixel)<80) toyPixels++
                     }
                 bitmap.recycle()
             }
             // A close rural view has fewer map colors than the old regional view.
-            // Require both terrain variation and the rendered red/yellow vehicle.
-            (colors.size>6 && toyPixels>3) || errors.isNotEmpty()
+            // At 720 px the orange trim can fall between samples on a 30 px grid.
+            // Require a cluster, not a couple of isolated pixels.
+            (colors.size>40 && toyPixels>30) || errors.isNotEmpty()
         }
         assertTrue(errors.joinToString(),errors.isEmpty())
         assertFalse("A system/app non-response dialog obscures the screenshot",

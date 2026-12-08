@@ -27,7 +27,7 @@ class JourneyCamera(private val scene: SceneGeometry) {
     private fun smooth(t:Double)=t.coerceIn(0.0,1.0).let { it*it*(3-2*it) }
     private fun blend(a:JourneyFrame,b:JourneyFrame,f:Double):JourneyFrame {
         val position=CameraTransition.focus(a.focus,b.focus,f)
-        return JourneyFrame(position,a.distance*(1-f)+b.distance*f)
+        return JourneyFrame(position,exp(ln(a.distance)*(1-f)+ln(b.distance)*f))
     }
 
     fun frame(state: TravelPlaybackState?, width: Int, height: Int): JourneyFrame {
@@ -59,7 +59,8 @@ class JourneyCamera(private val scene: SceneGeometry) {
         // Start at the wider of adjacent legs, settle once, never oscillate at corners.
         val settle=smooth(t/.25)
         val departing=smooth((t-.75)/.25)
-        val blended=(max(prior,radius)*(1-settle)+radius*settle)*(1-departing)+max(radius,next)*departing
+        // Interpolate zoom ratios, avoiding a rapid scale change near the narrow end.
+        val blended=exp((ln(max(prior,radius))*(1-settle)+ln(radius)*settle)*(1-departing)+ln(max(radius,next))*departing)
         var focus = scene.motion(state).position
         val seconds = state.progress * scene.timeline.totalStoryDurationSeconds
         // Only the camera bridges discontinuous episodes; the recorded route and vehicle are untouched.

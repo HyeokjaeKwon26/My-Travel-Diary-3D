@@ -15,7 +15,7 @@ internal data class AtlasRequest(val window: OfflineMapDrape.Window, val tiles: 
 internal data class MapAtlas(val request: AtlasRequest, val bitmap: Bitmap, val base: FloatBuffer)
 
 /** One owner for raster/mesh preparation. Export calls it synchronously; live playback uses a worker. */
-internal class MapAtlasPainter(context: Context, private val streets: StreetMapSession, private val film: Boolean = false) : AutoCloseable {
+internal class MapAtlasPainter(context: Context, private val streets: StreetMapSession, private val film: Boolean = false, private val size: Int = 2048) : AutoCloseable {
     private val drape by lazy { OfflineMapDrape(context) }
     private var window: OfflineMapDrape.Window? = null
     private var reference: Bitmap? = null
@@ -26,13 +26,13 @@ internal class MapAtlasPainter(context: Context, private val streets: StreetMapS
     fun prepare(request: AtlasRequest): MapAtlas {
         if (window != request.window) {
             reference?.recycle()
-            reference = drape.rasterize(request.window, film = film)
+            reference = drape.rasterize(request.window, size=size, film = film)
             base = buildBase(request.window)
             window = request.window
         }
         val bitmap = synchronized(pool) {
             check(!closed)
-            if (pool.isEmpty()) Bitmap.createBitmap(2048, 2048, Bitmap.Config.ARGB_8888) else pool.removeFirst()
+            if (pool.isEmpty()) Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888) else pool.removeFirst()
         }
         try {
             val canvas = Canvas(bitmap)
@@ -43,7 +43,7 @@ internal class MapAtlasPainter(context: Context, private val streets: StreetMapS
     }
 
     fun recycle(bitmap: Bitmap) = synchronized(pool) {
-        if (closed || pool.size >= 2) bitmap.recycle() else pool.addLast(bitmap)
+        if (closed || pool.size >= 1) bitmap.recycle() else pool.addLast(bitmap)
     }
 
     override fun close() {
@@ -68,7 +68,7 @@ internal class MapAtlasPainter(context: Context, private val streets: StreetMapS
     }
 }
 
-/** Latest viewport wins. Only one build and one completed atlas can be retained. */
+/** Visible work wins. At most one speculative atlas, produced only while idle. */
 internal class MapAtlasWorker(
     private val build: (AtlasRequest) -> MapAtlas,
     private val recycle: (MapAtlas) -> Unit,
@@ -81,13 +81,30 @@ internal class MapAtlasWorker(
     private var wanted: AtlasRequest? = null
     private var pending: AtlasRequest? = null
     private var completed: MapAtlas? = null
+    private var prediction: AtlasRequest? = null
+    private var preview: MapAtlas? = null
     private var running = false
     private var closed = false
     private var failure: Throwable? = null
 
+    fun anticipate(request: AtlasRequest?) = synchronized(lock) {
+        if (closed || prediction == request) return@synchronized
+        prediction=request
+        preview?.let(recycle); preview=null
+        if (request!=null && !running) { running=true;executor.execute { drain() } }
+    }
+
     fun request(request: AtlasRequest) = synchronized(lock) {
         if (closed || wanted == request) return@synchronized
         wanted = request; pending = request
+        if (preview?.request?.window==request.window) {
+            completed?.let(recycle)
+            completed=preview;preview=null;prediction=null
+            if (request.tiles.isEmpty()) {
+                completed=completed!!.copy(request=request)
+                pending=null
+            }
+        }
         if (!running) { running = true; executor.execute { drain() } }
     }
 
@@ -103,18 +120,34 @@ internal class MapAtlasWorker(
         while (true) {
             val wait = intervalMs - (System.nanoTime()/1_000_000 - lastBuild)
             if (wait > 0) Thread.sleep(wait)
-            val request = synchronized(lock) {
-                if (closed || pending == null) { running = false; return }
-                pending!!.also { pending = null }
+            val (request,speculative) = synchronized(lock) {
+                if (closed) { running=false;return }
+                val visible=pending
+                val next=prediction
+                when {
+                    visible!=null -> { pending=null; visible to false }
+                    next!=null && preview==null && next.window!=wanted?.window -> next to true
+                    else -> { running=false;return }
+                }
             }
             lastBuild = System.nanoTime()/1_000_000
             val result = try { build(request) } catch (e: Throwable) {
+                if (speculative) { synchronized(lock) { if (prediction==request) prediction=null }; continue }
                 val notify = synchronized(lock) { if (!closed) { failure = e; true } else false }
                 if (notify) ready()
                 continue
             }
             val publish = synchronized(lock) {
-                if (closed || wanted?.window != request.window) { recycle(result); false }
+                if (closed) { recycle(result); false }
+                else if (speculative && pending?.window==request.window && pending?.tiles?.isEmpty()==true) {
+                    // The camera arrived while the worker was still painting the forecast.
+                    completed?.let(recycle)
+                    completed=result.copy(request=checkNotNull(pending))
+                    pending=null;prediction=null
+                    true
+                } else if (speculative && prediction==request && wanted?.window!=request.window) {
+                    preview?.let(recycle);preview=result;false
+                } else if (wanted?.window != request.window) { recycle(result); false }
                 else { completed?.let(recycle); completed = result; true }
             }
             if (publish) ready()
@@ -123,7 +156,7 @@ internal class MapAtlasWorker(
 
     override fun close() = synchronized(lock) {
         if (closed) return@synchronized
-        closed = true; pending = null; completed?.let(recycle); completed = null
+        closed = true; prediction=null;preview?.let(recycle);preview=null; pending = null; completed?.let(recycle); completed = null
         // Cleanup follows any in-flight build; never recycle a bitmap while Canvas is using it.
         executor.execute(cleanup)
         executor.shutdown()

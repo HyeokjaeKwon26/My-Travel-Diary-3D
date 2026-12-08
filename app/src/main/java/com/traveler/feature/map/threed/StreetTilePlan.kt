@@ -9,9 +9,9 @@ data class MapFootprint(val left:Double,val top:Double,val right:Double,val bott
 data class StreetTilePlan(val tiles:List<StreetTile>,val zoom:Int) {
     companion object {
         /** Current visible footprint only; never a journey corridor or zoom stack. */
-        fun visible(f:MapFootprint,width:Int,height:Int):StreetTilePlan {
+        fun visible(f:MapFootprint,width:Int,height:Int,scale:Double=1.0,fixedZoom:Int?=null):StreetTilePlan {
             val span=max(f.right-f.left,f.bottom-f.top).coerceAtLeast(1e-8)
-            var z=ceil(log2(max(width,height)/(256.0*span))).toInt().coerceIn(2,17)
+            var z=fixedZoom?.coerceIn(0,17) ?: ceil(log2(max(width,height)*scale/(256.0*span))).toInt().coerceIn(2,17)
             fun tiles(zoom:Int):List<StreetTile> {
                 val n=1 shl zoom
                 val x0=floor(f.left*n).toInt();val x1=floor(f.right*n-1e-9).toInt().coerceAtLeast(x0)

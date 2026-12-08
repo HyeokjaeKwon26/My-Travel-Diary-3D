@@ -44,10 +44,11 @@ object JourneyTerrain {
             runCatching { json.decodeFromString<TerrainJourneyPlan>(f.readText()) }.getOrNull()
                 ?.takeIf { it.pinned }?.tiles?.map { it.key } ?: emptyList()
         }.toSet()
-    suspend fun prepare(context:Context,model:TravelMapRenderModel):TerrainJourneyPlan = withContext(Dispatchers.IO) {
+    suspend fun prepare(context:Context,model:TravelMapRenderModel,offline:Boolean=false):TerrainJourneyPlan = withContext(Dispatchers.IO) {
         val plan=TerrainTilePlanner.plan(model)
         val saved=readPlan(context,plan.key) ?: plan.also { save(context,it) }
-        if(!saved.paused && synchronized(lock) { saved.tiles.any { store(context).read(it)==null } }) enqueue(context,saved,false)
+        if (offline) WorkManager.getInstance(context).cancelUniqueWork("terrain-${saved.key}").result.get()
+        else if(!saved.paused && synchronized(lock) { saved.tiles.any { store(context).read(it)==null } }) enqueue(context,saved,false)
         saved
     }
     fun enqueue(context:Context,plan:TerrainJourneyPlan,replace:Boolean=true) {

@@ -38,10 +38,74 @@ class StreetMapSession(context:Context,private val network:Boolean=false,
     val version get()=revision.get()
     private val snapshot=if(network)null else directory.listFiles()?.filter { it.extension=="png" }?.map { it.nameWithoutExtension }?.toSet().orEmpty()
 
+    // A separate, conflated disk queue must never wait behind an HTTP timeout.
+    // Only request() can change the network viewport. Warm-up is strictly read-only.
+    private val diskQueue = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+    @Volatile private var ahead: StreetTilePlan? = null
+    private val arrivals = HashMap<StreetTile, Long>()
+    private val missingUntil = LinkedHashMap<StreetTile, Long>()
+    init { if (network) scope.launch {
+        for (signal in diskQueue) {
+            val visible = wanted
+            val upcoming = ahead
+            val keys = LinkedHashSet<StreetTile>()
+            for (plan in listOfNotNull(visible, upcoming)) {
+                keys.addAll(plan.tiles)
+                for (tile in plan.tiles) for (depth in 1..3) if (tile.z >= depth)
+                    keys.add(StreetTile(tile.z-depth, tile.x shr depth, tile.y shr depth))
+            }
+            var notify = false
+            for (tile in keys) {
+                if (closed || !isActive || visible !== wanted) break
+                val now = android.os.SystemClock.uptimeMillis()
+                if ((missingUntil[tile] ?: 0L)>now || synchronized(lock) { tile in bitmaps }) continue
+                val file = File(directory,"${tile.key}.png")
+                val image = if (file.isFile) decode(file) else null
+                if (image == null) {
+                    if (missingUntil.size >= 320) missingUntil.remove(missingUntil.keys.first())
+                    missingUntil[tile] = now + 5000L
+                    continue
+                }
+                val relevant = wanted?.tiles?.any { it.coveredBy(tile) } == true
+                if (put(tile,image,onlyMissing=true,notify=false) && relevant) notify=true
+            }
+            if (notify && !closed) { revision.incrementAndGet(); changed() }
+            if (!closed) updateStatus()
+        }
+    } }
+
+    private fun StreetTile.coveredBy(other: StreetTile): Boolean {
+        val levels = z-other.z
+        return levels in 0..3 && (x shr levels) == other.x && (y shr levels) == other.y
+    }
+
+    fun prepareCached(plan: StreetTilePlan?) {
+        if (!network || closed || ahead == plan) return
+        ahead=plan
+        if (plan!=null) diskQueue.trySend(Unit)
+    }
+
+    /** A tile arrival outside the viewport must not rebuild the entire 3D surface. */
+    internal fun visibleContent(plan: StreetTilePlan): Set<StreetTile> = synchronized(lock) {
+        buildSet {
+            for (tile in plan.tiles) {
+                var key = tile
+                while (key.z>0 && key !in bitmaps) key=StreetTile(key.z-1,key.x/2,key.y/2)
+                if (key in bitmaps) add(key)
+                if (key != tile) for (x in 0..1) for (y in 0..1) {
+                    val child=StreetTile(tile.z+1,2*tile.x+x,2*tile.y+y)
+                    if (child in bitmaps) add(child)
+                }
+            }
+        }
+    }
+
+
+
     init { if(network) scope.launch {
         while(isActive) {
             val plan=wanted
-            if(plan!=null) {
+            if(plan!=null && active) {
                 for(tile in plan.tiles) {
                     if(closed || tile !in (wanted?.tiles ?: emptyList())) break
                     if((checked[tile] ?: 0)>System.currentTimeMillis() &&
@@ -73,9 +137,12 @@ class StreetMapSession(context:Context,private val network:Boolean=false,
         if(active==enabled) return
         active=enabled
         if(!enabled) cancelConnection()
+        diskQueue.trySend(Unit)
     }
     fun request(plan:StreetTilePlan) {
+        if (closed || (network && wanted == plan)) return
         wanted=plan
+        if (network) diskQueue.trySend(Unit)
         requestedTile?.let { if(it !in plan.tiles) cancelConnection() }
         if(!network) for(tile in plan.tiles) {
             for(depth in 3 downTo 1) if(tile.z>=depth) {
@@ -114,13 +181,13 @@ class StreetMapSession(context:Context,private val network:Boolean=false,
         if(!fetch) return
         if(cached && expiry>now) { checked[tile]=expiry;return }
         if(!cached) properties.clear()
-        if(!active || closed || now<blockedUntil) return
+        if(!active || closed || now<blockedUntil || tile !in wanted?.tiles.orEmpty()) return
         checked[tile]=now+60_000
         try {
             val request=connectionFactory(tile)
             connection=request
             requestedTile=tile
-            if(!active || closed) return
+            if(!active || closed || tile !in wanted?.tiles.orEmpty()) { checked.remove(tile);return }
             request.connectTimeout=5000;request.readTimeout=5000
             request.setRequestProperty("User-Agent","MyTravelDiary3D/${BuildConfig.VERSION_NAME} (+https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D)")
             properties.getProperty("etag")?.let { request.setRequestProperty("If-None-Match",it) }
@@ -190,13 +257,22 @@ class StreetMapSession(context:Context,private val network:Boolean=false,
         BitmapFactory.decodeFile(file.path,bounds)
         if(bounds.outWidth!=256 || bounds.outHeight!=256) null else BitmapFactory.decodeFile(file.path)
     }.getOrNull()
-    private fun put(tile:StreetTile,bitmap:Bitmap) {
+    private fun put(tile:StreetTile,bitmap:Bitmap,onlyMissing:Boolean=false,notify:Boolean=true):Boolean {
         synchronized(lock) {
-            if(closed) { bitmap.recycle();return }
-            bitmaps.put(tile,bitmap)?.recycle()
-            while(bitmaps.size>96) { val key=bitmaps.keys.first();bitmaps.remove(key)?.recycle() }
+            if(closed || (onlyMissing && tile in bitmaps)) { bitmap.recycle(); return false }
+            val prior=bitmaps.put(tile,bitmap)
+            if (prior==null && network) arrivals[tile]=android.os.SystemClock.uptimeMillis()
+            if (!network) prior?.recycle()
+            while(bitmaps.size>96) {
+                val visible=wanted?.tiles.orEmpty()
+                val key=bitmaps.keys.firstOrNull { candidate -> visible.none { it.coveredBy(candidate) } } ?: bitmaps.keys.first()
+                val removed=bitmaps.remove(key)
+                arrivals.remove(key)
+                if (!network) removed?.recycle()
+            }
         }
-        revision.incrementAndGet();changed()
+        if(notify) { revision.incrementAndGet();changed() }
+        return true
     }
     private fun trimDisk() {
         val files=directory.listFiles()?.filter { it.extension=="png" }?.sortedBy { it.lastModified() }.orEmpty()
@@ -207,31 +283,54 @@ class StreetMapSession(context:Context,private val network:Boolean=false,
         }
     }
 
-    fun paint(canvas:Canvas,w:OfflineMapDrape.Window,size:Int,plan:StreetTilePlan) {
+    fun paint(canvas:Canvas,window:OfflineMapDrape.Window,size:Int,plan:StreetTilePlan,fadeMs:Long=0): Boolean {
+        val w=MapFootprint(window.x,window.y,window.x+window.span,window.y+window.span)
+        val width=size
+        val height=size
         synchronized(lock) {
-            val paint=Paint(Paint.FILTER_BITMAP_FLAG)
-            for(tile in plan.tiles) {
-                var source=tile
-                var bitmap=bitmaps[source]
-                while(bitmap==null && source.z>0) {
-                    source=StreetTile(source.z-1,source.x/2,source.y/2)
-                    bitmap=bitmaps[source]
-                }
-                if(bitmap==null) continue
-                val n=(1 shl tile.z).toDouble()
-                var x=tile.x/n
-                x+=round(w.x+w.span/2-(x+.5/n))
-                val left=((x-w.x)/w.span*size).toFloat()
-                val top=((tile.y/n-w.y)/w.span*size).toFloat()
-                val side=(size/(n*w.span)).toFloat()
-                val factor=1 shl (tile.z-source.z)
+            val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+            val now = android.os.SystemClock.uptimeMillis()
+            var fading = false
+            fun draw(source: StreetTile, region: StreetTile, alpha: Int = 255) {
+                val bitmap = bitmaps[source] ?: return
+                val n=(1 shl region.z).toDouble()
+                var x=region.x/n
+                x+=round((w.left+w.right)/2-(x+.5/n))
+                val left=((x-w.left)/(w.right-w.left)*width).toFloat()
+                val top=((region.y/n-w.top)/(w.bottom-w.top)*height).toFloat()
+                val sideX=(width/(n*(w.right-w.left))).toFloat()
+                val sideY=(height/(n*(w.bottom-w.top))).toFloat()
+                val factor=1 shl (region.z-source.z)
                 val step=256f/factor
-                val sx=(tile.x-source.x*factor)*step
-                val sy=(tile.y-source.y*factor)*step
+                val sx=(region.x-source.x*factor)*step
+                val sy=(region.y-source.y*factor)*step
                 val src=Rect(sx.toInt(),sy.toInt(),ceil(sx+step).toInt(),ceil(sy+step).toInt())
-                canvas.drawBitmap(bitmap,src,RectF(left,top,left+side,top+side),paint)
+                paint.alpha=alpha
+                canvas.drawBitmap(bitmap,src,RectF(left,top,left+sideX,top+sideY),paint)
             }
+            for (tile in plan.tiles) {
+                val exact = tile in bitmaps
+                val arrival = arrivals[tile]
+                val alpha = if (!exact) 0 else if (fadeMs<=0 || arrival==null) 255
+                    else (255*mixProgress(now-arrival, fadeMs)).roundToInt()
+                if (alpha<255) {
+                    var parent=tile
+                    while(parent.z>0) {
+                        parent=StreetTile(parent.z-1,parent.x/2,parent.y/2)
+                        if (parent in bitmaps) { draw(parent,tile); break }
+                    }
+                    // On zoom-out keep each available quadrant instead of flashing the plain map.
+                    if (network && tile.z<17) for (dx in 0..1) for (dy in 0..1) {
+                        val child=StreetTile(tile.z+1,2*tile.x+dx,2*tile.y+dy)
+                        if (child in bitmaps) draw(child,child)
+                    }
+                    if (exact) fading=true
+                }
+                if (alpha>0) draw(tile,tile,alpha)
+            }
+            return fading
         }
     }
-    fun close() { closed=true;active=false;cancelConnection();scope.cancel();synchronized(lock) { bitmaps.values.forEach { it.recycle() };bitmaps.clear() } }
+
+    fun close() { closed=true;active=false;cancelConnection();diskQueue.close();scope.cancel();synchronized(lock) { if(!network) bitmaps.values.forEach { it.recycle() };bitmaps.clear();arrivals.clear() } }
 }

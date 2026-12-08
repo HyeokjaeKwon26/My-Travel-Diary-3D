@@ -225,7 +225,7 @@ fun TravelMapView(
                 if (playbackSession) onClick(label = "Show playback controls") { revealControls(); true }
             }
     ) {
-        com.traveler.feature.map.threed.Map3DLayer(renderModel, storyTimeline, currentActiveState, isPlaying,
+        com.traveler.feature.map.threed.Map3DLayer(renderModel, storyTimeline, currentActiveState, isPlaying, playbackSpeed = playbackSpeed,
             showOptions = showMapOptions, onDismissOptions = onDismissMapOptions,
             controlsBottomInset = if (playbackSession && controlsVisible) controlsHeight + 4.dp else 8.dp) {
     LaunchedEffect(Unit) {

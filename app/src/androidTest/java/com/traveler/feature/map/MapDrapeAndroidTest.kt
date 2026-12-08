@@ -55,7 +55,11 @@ class MapDrapeAndroidTest {
         assertTrue("Reference roads missing: $pale",pale>250)
     }
 
-    private fun frame(center:GeoPoint,terrain:Boolean,name:String):Bitmap {
+    @Test fun fastPlaybackKeepsAnAtlasWhileChangingScaleAndFinishesTheDissolve() {
+        frame(GeoPoint(37.79,-122.43),false,"motion",live=true).recycle()
+    }
+
+    private fun frame(center:GeoPoint,terrain:Boolean,name:String,live:Boolean=false):Bitmap {
         val display=EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
         assertTrue(EGL14.eglInitialize(display,IntArray(2),0,IntArray(2),1))
         val configs=arrayOfNulls<android.opengl.EGLConfig>(1)
@@ -75,10 +79,35 @@ class MapDrapeAndroidTest {
                 center.latitude-.3,center.longitude-.4,center.longitude+.4,65,65,List(65*65){100.0})
             val model=TravelMapRenderModel(emptyList(),emptyList(),focusedLocation=center)
             val scene=SceneGeometry(model,TravelStoryTimeline.build(model),if(terrain) listOf(pack) else emptyList())
-            renderer=TravelGlRenderer(context,scene,StreetMapSession(context,cacheDirectory=File(context.cacheDir,"map-reference-test")));renderer.initialize()
+            renderer=TravelGlRenderer(context,scene,StreetMapSession(context,cacheDirectory=File(context.cacheDir,"map-reference-test")),asyncMaps=live);renderer.initialize()
             val state=TravelPlaybackState(0f,0,center,TransportMode.CAR,0f,
                 cameraCenter=center,cameraSpanLat=.08,cameraSpanLng=.1)
-            renderer.render(width,height,state,mapScale=6.0)
+            if (live) {
+                val active = renderer
+                active.playbackRate=3f
+                active.motionMode=MapMotion.OFFLINE
+                fun awaitAtlas(detail:Int, first:Boolean) {
+                    val timeout=android.os.SystemClock.uptimeMillis()+12_000
+                    do {
+                        active.render(width,height,state,detailWidth=detail)
+                        assertEquals(GLES20.GL_NO_ERROR,GLES20.glGetError())
+                        if (!first) assertTrue("Previous atlas disappeared",active.mapAvailable)
+                        if (active.mapFrameReady) return
+                        Thread.sleep(16)
+                    } while (android.os.SystemClock.uptimeMillis()<timeout)
+                    fail("Timed out waiting for map at $detail")
+                }
+                awaitAtlas(width,true)
+                assertFalse(active.blending)
+                for (detail in listOf(1080,720,1080)) {
+                    awaitAtlas(detail,false)
+                    assertTrue("Unexpected hard cut at $detail",active.blending)
+                    Thread.sleep(260)
+                    active.render(width,height,state,detailWidth=detail)
+                    assertFalse("Dissolve did not finish",active.blending)
+                    assertTrue(active.mapFrameReady)
+                }
+            } else renderer.render(width,height,state,mapScale=6.0)
             assertEquals("GLES error",GLES20.GL_NO_ERROR,GLES20.glGetError())
             val bytes=ByteBuffer.allocateDirect(width*height*4)
             GLES20.glReadPixels(0,0,width,height,GLES20.GL_RGBA,GLES20.GL_UNSIGNED_BYTE,bytes)

@@ -15,7 +15,8 @@ import javax.microedition.khronos.opengles.GL10
 @Composable
 fun Travel3DSurface(scene: SceneGeometry, state: TravelPlaybackState?, calm: Boolean, modifier: Modifier,
                     mapScale:Double=1.0, internetMaps:Boolean=true,onMapStatus:(String)->Unit={},onReady:(Boolean)->Unit={},
-                    qualityMode: QualityMode = QualityMode.AUTO, onQualityStatus: (String) -> Unit = {}, onError: (String) -> Unit) {
+                    qualityMode: QualityMode = QualityMode.AUTO, onQualityStatus: (String) -> Unit = {},
+                    motion:MapMotion=MapMotion.BALANCED, speed:Float=0f, onError: (String) -> Unit) {
     val context=LocalContext.current
     val lifecycle=LocalLifecycleOwner.current.lifecycle
     val errorCallback by rememberUpdatedState(onError)
@@ -63,6 +64,7 @@ fun Travel3DSurface(scene: SceneGeometry, state: TravelPlaybackState?, calm: Boo
     DisposableEffect(frameRequest) { onDispose { frameRequest.cancel() } }
     key(surface) {
         AndroidView(factory={surface},modifier=modifier,update={
+            bridge.motion=motion;bridge.speed=speed
             bridge.state=state;bridge.calm=calm;bridge.mapScale=mapScale;bridge.internetMaps=internetMaps;bridge.updateNetwork()
             frameRequest.request()
         })
@@ -74,6 +76,8 @@ private class SceneBridge(val context: android.content.Context,val scene: SceneG
     @Volatile var detailHeight=1
     var onReady:(Boolean)->Unit={}
     private var firstFrame=true
+    @Volatile var motion=MapMotion.BALANCED
+    @Volatile var speed=0f
     @Volatile var state:TravelPlaybackState?=null
     @Volatile var calm=true
     @Volatile var mapScale=1.0
@@ -83,6 +87,7 @@ private class SceneBridge(val context: android.content.Context,val scene: SceneG
     var mapChanged:()->Unit={}
     var refreshAction:()->Unit={}
     val refresh=Runnable { refreshAction() }
+    private val blendFrame=Runnable { if (resumed) refreshAction() }
     fun streetStatus()=streets?.status ?: "Reference map · loading street detail"
     fun updateNetwork() { streets?.setActive(internetMaps && resumed) }
     fun stopNetwork() { resumed=false;streets?.close() }
@@ -110,7 +115,11 @@ private class SceneBridge(val context: android.content.Context,val scene: SceneG
     override fun onDrawFrame(gl:GL10?) {
         try {
             val started=System.nanoTime()
+            renderer?.motionMode=motion
+            renderer?.playbackRate=speed
             renderer?.render(width,height,state,calm,mapScale,maxOf(width,detailWidth),maxOf(height,detailHeight))
+            main.removeCallbacks(blendFrame)
+            if (renderer?.blending==true) main.postDelayed(blendFrame,quality.frameIntervalMs)
             if(renderer?.mapAvailable==true && firstFrame) { firstFrame=false;main.post { onReady(true) } }
             val thermal=android.os.Build.VERSION.SDK_INT>=29 && power.currentThermalStatus>=android.os.PowerManager.THERMAL_STATUS_MODERATE
             if(quality.observe((System.nanoTime()-started)/1_000_000.0,thermal,power.isPowerSaveMode)) onQuality(quality.scale)
@@ -118,7 +127,7 @@ private class SceneBridge(val context: android.content.Context,val scene: SceneG
         }
         catch(e:Exception) { renderer?.release();renderer=null; main.post { onError(e.message ?: "3D rendering failed") } }
     }
-    fun release() { renderer?.release();renderer=null }
+    fun release() { main.removeCallbacks(blendFrame);renderer?.release();renderer=null }
 }
 
 /** Coalesce updates to 30 fps, retaining the final seek even when playback stops. */

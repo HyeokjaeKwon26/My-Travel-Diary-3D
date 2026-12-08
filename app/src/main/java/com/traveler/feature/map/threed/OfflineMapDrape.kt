@@ -15,6 +15,16 @@ class OfflineMapDrape(context: Context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val path = Path()
     data class Window(val x: Double, val y: Double, val span: Double) {
+        fun visibilityAt(wantedSpan: Double): Float {
+            val t=((span/wantedSpan-.34)/.41).coerceIn(0.0,1.0)
+            return (t*t*(3-2*t)).toFloat()
+        }
+        fun overlaps(other: Window): Boolean {
+            val dx=x+span*.5-other.x-other.span*.5
+            val dy=y+span*.5-other.y-other.span*.5
+            return abs(dx-round(dx)) < (span+other.span)*.5 && abs(dy) < (span+other.span)*.5 &&
+                span/other.span in .4..2.5
+        }
         fun containsCenter(wx: Double, wy: Double, wantedSpan: Double): Boolean {
             val dx = wx - (x + span / 2)
             val wrapped = dx - round(dx)

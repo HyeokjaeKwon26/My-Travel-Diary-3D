@@ -36,6 +36,28 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
     private var routeUniform = 0
     private var program = 0
     private var texture = 0
+    internal var motionMode = MapMotion.BALANCED
+    internal var playbackRate = 0f
+    internal var blending = false
+        private set
+    private var transitionStart=0L
+    private var nextPrediction=0L
+    private var forecast: OfflineMapDrape.Window?=null
+    private var previousWindow: OfflineMapDrape.Window?=null
+    private var lastWindow: OfflineMapDrape.Window?=null
+    private var lastContent=emptySet<StreetTile>()
+    private var lastRequest: AtlasRequest?=null
+    private val stableZoom=StableZoom()
+    // A whole-region overview stays resident through a local-to-airborne zoom.
+    private var overviewTexture=0
+    private var overviewUniform=0
+    private var overviewBounds=0
+    private var coverageUniform=0
+    private var overviewWindow:OfflineMapDrape.Window?=null
+    private var previousUniform=0
+    private var blendUniform=0
+    private var spareTexture=0
+    private var spareAllocated=false
     private var mapTexture = 0
     private lateinit var mapDrape: OfflineMapDrape
     private var mapWindow: OfflineMapDrape.Window? = null
@@ -66,12 +88,25 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         val vs = shader(GL.GL_VERTEX_SHADER,"""
             uniform mat4 uMatrix; attribute vec3 aPosition; attribute vec4 aColor; attribute vec2 aUv;
             uniform mediump float uUseTexture; uniform vec4 uMapBounds; uniform float uRouteScale;
+            uniform vec4 uOverviewBounds;
+            varying vec2 vOverview;
             varying vec4 vColor; varying vec2 vUv; varying vec2 vGlobeUv;
             void main(){
                 vec3 p=aPosition;
                 vColor=aColor; vUv=aUv; vGlobeUv=aUv;
                 if(uUseTexture < -0.5) { p+=vec3(aUv,aColor.a)*uRouteScale;vColor.a=1.0; }
                 gl_Position=uMatrix*vec4(p,1.0);
+                vOverview=vec2(-1.0);
+                if(uUseTexture>0.5 && uOverviewBounds.z>0.0) {
+                    float dx=aUv.x-uOverviewBounds.x;
+                    dx-=floor(dx+0.5);
+                    float y=aUv.y;
+                    if(uUseTexture>2.5 || uUseTexture<1.5) {
+                        float lat=clamp((0.5-y)*3.14159265,-1.484422,1.484422);
+                        y=0.5-log(tan(0.78539816+lat*0.5))/6.28318531;
+                    }
+                    vOverview=vec2(dx,y-uOverviewBounds.y)*uOverviewBounds.z+vec2(0.5);
+                }
                 if(uUseTexture>2.5){
                     // A continent uses the globe mesh itself. Reproject the local atlas
                     // here instead of stacking two surfaces at nearly identical depth.
@@ -92,6 +127,22 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         val fs = shader(GL.GL_FRAGMENT_SHADER,"""
             precision mediump float; varying vec4 vColor; varying vec2 vUv; varying vec2 vGlobeUv;
             uniform sampler2D uTexture; uniform sampler2D uMapTexture;
+            varying vec2 vOverview;
+            uniform sampler2D uOverview;
+            uniform vec2 uCoverage;
+            float feather(vec2 uv) {
+                vec2 edge=min(uv,vec2(1.0)-uv);
+                return smoothstep(0.0,0.13,min(edge.x,edge.y));
+            }
+            vec4 contextMap() {
+                float amount=feather(vOverview);
+                if(amount>=1.0) return texture2D(uOverview,vOverview);
+                vec4 earth=texture2D(uTexture,vGlobeUv);
+                if(amount<=0.0) return earth;
+                return mix(earth,texture2D(uOverview,vOverview),amount);
+            }
+            uniform sampler2D uPrevious;
+            uniform vec4 uBlend;
             uniform float uUseTexture; uniform float uAlpha;
             uniform vec4 uFilm; // active, dark, inverse viewport height, reserved
             uniform vec3 uLand, uWater;
@@ -100,8 +151,20 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
                 vec4 c=vColor;
                 if(uUseTexture>1.5){
                     bool inside=vUv.x>=0.0 && vUv.x<=1.0 && vUv.y>=0.0 && vUv.y<=1.0;
-                    c*=inside ? texture2D(uMapTexture,vUv) : texture2D(uTexture,vGlobeUv);
-                } else if(uUseTexture>0.5) c*=texture2D(uTexture,vUv);
+                    float opacity=(uCoverage.y>0.5) ? feather(vUv)*uCoverage.x : (inside ? 1.0 : 0.0);
+                    vec4 surface;
+                    if(opacity>=1.0) surface=texture2D(uMapTexture,vUv);
+                    else {
+                        surface=contextMap();
+                        if(opacity>0.0) surface=mix(surface,texture2D(uMapTexture,vUv),opacity);
+                    }
+                    if(uBlend.w < 1.0) {
+                        vec2 prior=vUv*uBlend.z+uBlend.xy;
+                        if(prior.x>=0.0 && prior.x<=1.0 && prior.y>=0.0 && prior.y<=1.0)
+                            surface=mix(surface,texture2D(uPrevious,prior),(1.0-uBlend.w)*feather(prior)*uCoverage.x);
+                    }
+                    c*=surface;
+                } else if(uUseTexture>0.5) c*=contextMap();
                 if(uFilm.x>0.5 && uUseTexture>0.5){
                     // Preserve relief shading separately from the atlas tint.
                     vec3 raw=c.rgb/max(vec3(.16),vColor.rgb);
@@ -138,6 +201,11 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         routeScaleUniform=GL.glGetUniformLocation(program,"uRouteScale")
         mapBoundsUniform=GL.glGetUniformLocation(program,"uMapBounds")
         mapTextureUniform=GL.glGetUniformLocation(program,"uMapTexture")
+        overviewUniform=GL.glGetUniformLocation(program,"uOverview")
+        overviewBounds=GL.glGetUniformLocation(program,"uOverviewBounds")
+        coverageUniform=GL.glGetUniformLocation(program,"uCoverage")
+        previousUniform=GL.glGetUniformLocation(program,"uPrevious")
+        blendUniform=GL.glGetUniformLocation(program,"uBlend")
         filmUniform=GL.glGetUniformLocation(program,"uFilm")
         landUniform=GL.glGetUniformLocation(program,"uLand")
         waterUniform=GL.glGetUniformLocation(program,"uWater")
@@ -153,9 +221,18 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
             GLUtils.texImage2D(GL.GL_TEXTURE_2D,0,bmp,0); bmp.recycle()
         }
         mapDrape=OfflineMapDrape(context)
-        atlasPainter=MapAtlasPainter(context,streets,filmExport)
+        val lowRam=(context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).isLowRamDevice
+        atlasPainter=MapAtlasPainter(context,streets,filmExport,if (asyncMaps && lowRam) 1024 else 2048)
         if(asyncMaps) atlasWorker=MapAtlasWorker(atlasPainter::prepare,
             { atlasPainter.recycle(it.bitmap) },atlasPainter::close,onMapReady)
+        if (asyncMaps) {
+            GL.glGenTextures(1,ids,0);spareTexture=ids[0]
+            GL.glBindTexture(GL.GL_TEXTURE_2D,spareTexture)
+            GL.glTexParameteri(GL.GL_TEXTURE_2D,GL.GL_TEXTURE_MIN_FILTER,GL.GL_LINEAR)
+            GL.glTexParameteri(GL.GL_TEXTURE_2D,GL.GL_TEXTURE_MAG_FILTER,GL.GL_LINEAR)
+            GL.glTexParameteri(GL.GL_TEXTURE_2D,GL.GL_TEXTURE_WRAP_S,GL.GL_CLAMP_TO_EDGE)
+            GL.glTexParameteri(GL.GL_TEXTURE_2D,GL.GL_TEXTURE_WRAP_T,GL.GL_CLAMP_TO_EDGE)
+        }
         GL.glGenTextures(1,ids,0);mapTexture=ids[0]
         GL.glBindTexture(GL.GL_TEXTURE_2D,mapTexture)
         GL.glTexParameteri(GL.GL_TEXTURE_2D,GL.GL_TEXTURE_MIN_FILTER,GL.GL_LINEAR)
@@ -241,7 +318,9 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         }
         GL.glActiveTexture(GL.GL_TEXTURE0); GL.glBindTexture(GL.GL_TEXTURE_2D,texture); GL.glUniform1i(textureUniform,0)
         val center = centerPoint
+        blending=false
         val regional = !filmExport && distance >= .1 && distance < .65 && abs(center.latitude) < 78
+        if (distance>=.65) GL.glUniform4f(overviewBounds,0f,0f,0f,0f)
         if (regional) updateMap(center,distance,detailWidth,detailHeight,calm,offlineOnly = true)
         world?.let { draw(it, GL.GL_TRIANGLES, 1f, if (regional && mapWindow != null) 3 else 1) }
         if(distance<.1) {
@@ -261,6 +340,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
             streets.request(StreetTilePlan(emptyList(),0))
             mapFrameReady=true
         }
+        anticipate(state,detailWidth,detailHeight,calm)
         mapAvailable=distance>=.1 || mapWindow!=null
         GL.glUniform1f(routeScaleUniform,max(8.0/EarthGeometry.R,distance*2*tan(Math.toRadians(21.0))*2.2/max(1,height)).toFloat())
         // Offset the ribbons by a fraction of the depth buffer, never through the far side of Earth.
@@ -432,41 +512,148 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
     }
 
     private fun updateMap(center:GeoPoint,distance:Double,width:Int,height:Int,northUp:Boolean,offlineOnly:Boolean=false) {
-        // North-up's steep camera needs half the old orbit-camera padding. Keep the
-        // visible map sharp within the same 2048px atlas, without more texture memory.
-        val coverageDistance=distance * if(northUp && !filmExport) .5 else 1.0
-        val wanted=mapDrape.window(center.latitude,center.longitude,coverageDistance,width.toDouble()/max(1,height))
+        val now=android.os.SystemClock.uptimeMillis()
+        val aspect=width.toDouble()/max(1,height)
+        val padding=if(northUp && !filmExport) .5 else 1.0
+        val speed=playbackRate
+        val extra=if (!asyncMaps) 1.0 else 1.0 + (1.0-motionMode.scale(speed))*.55
+        val wanted=mapDrape.window(center.latitude,center.longitude,distance*padding*extra,aspect)
         val p=WebMercator.project(center)
-        GL.glActiveTexture(GL.GL_TEXTURE1);GL.glBindTexture(GL.GL_TEXTURE_2D,mapTexture)
         val requestWindow=requestedWindow?.takeIf { it.containsCenter(p.x,p.y,wanted.span) }
-            ?: wanted.also { requestedWindow=it }
+            ?: forecast?.takeIf { it.containsCenter(p.x,p.y,wanted.span) }
+            ?: wanted
+        requestedWindow=requestWindow
         val footprint=visibleFootprint(requestWindow,1+scene.surface(center)/EarthGeometry.R)
-        val plan=if (offlineOnly) StreetTilePlan(emptyList(),0) else StreetTilePlan.visible(footprint,width,height)
+        val plan=when {
+            offlineOnly -> StreetTilePlan(emptyList(),0)
+            asyncMaps -> stableZoom.plan(footprint,width,height,motionMode,speed,now)
+            else -> StreetTilePlan.visible(footprint,width,height)
+        }
         streets.request(plan)
-        val request=AtlasRequest(requestWindow,plan.tiles.toSet(),streets.version)
+        // A changing visible tile list alone does not change the pixels. Avoid full uploads
+        // as the viewport moves over uncached streets, or while the device is offline.
+        val content=if (asyncMaps) streets.visibleContent(plan) else plan.tiles.toSet()
+        if (lastContent != content || lastWindow != requestWindow || !asyncMaps) {
+            lastContent=content
+            lastWindow=requestWindow
+            // A prepared reference atlas is already final until a visible cached tile arrives.
+            val tiles=if (asyncMaps && content.isEmpty()) emptySet() else plan.tiles.toSet()
+            lastRequest=AtlasRequest(requestWindow,tiles,streets.version)
+        }
+        val request=lastRequest!!
         val changed=mapWindow!=requestWindow || mapRevision!=request.revision || paintedTiles!=request.tiles
+        val duration=motionMode.fadeMs(speed)
+        var mix=if (asyncMaps && previousWindow!=null) mixProgress(now-transitionStart,duration) else 1f
         val atlas=if(asyncMaps) {
             atlasWorker!!.request(request)
-            // Completion requests a frame even while paused. Playback never waits.
-            atlasWorker!!.take(requestWindow)
+            // Coalesce rapid tile arrivals during a dissolve. A seek outside coverage wins immediately.
+            if (mix>=1f || mapWindow?.containsCenter(p.x,p.y,wanted.span)!=true)
+                atlasWorker!!.take(requestWindow) else null
         } else if(changed) atlasPainter.prepare(request) else null
-        if(atlas!=null) {
+        GL.glActiveTexture(GL.GL_TEXTURE1)
+        if (atlas!=null) {
             try {
+                val old=mapWindow
+                if (asyncMaps && old!=null) {
+                    val id=mapTexture;mapTexture=spareTexture;spareTexture=id
+                    val allocated=textureAllocated;textureAllocated=spareAllocated;spareAllocated=allocated
+                    previousWindow=old.takeIf { it.overlaps(atlas.request.window) }
+                    transitionStart=now
+                    mix=if (previousWindow==null) 1f else 0f
+                }
+                GL.glBindTexture(GL.GL_TEXTURE_2D,mapTexture)
                 if(!textureAllocated) {
                     GLUtils.texImage2D(GL.GL_TEXTURE_2D,0,atlas.bitmap,0)
                     textureAllocated=true
                 } else GLUtils.texSubImage2D(GL.GL_TEXTURE_2D,0,0,0,atlas.bitmap)
+                if (asyncMaps && offlineOnly && overviewTexture==0) {
+                    // Reuse the regional raster already on the worker. No extra map request,
+                    // disk read or re-rasterization during the rapid zoom out of a city.
+                    val id=IntArray(1)
+                    GL.glGenTextures(1,id,0)
+                    overviewTexture=id[0]
+                    GL.glActiveTexture(GL.GL_TEXTURE3)
+                    GL.glBindTexture(GL.GL_TEXTURE_2D,overviewTexture)
+                    GL.glTexParameteri(GL.GL_TEXTURE_2D,GL.GL_TEXTURE_MIN_FILTER,GL.GL_LINEAR)
+                    GL.glTexParameteri(GL.GL_TEXTURE_2D,GL.GL_TEXTURE_MAG_FILTER,GL.GL_LINEAR)
+                    GL.glTexParameteri(GL.GL_TEXTURE_2D,GL.GL_TEXTURE_WRAP_S,GL.GL_CLAMP_TO_EDGE)
+                    GL.glTexParameteri(GL.GL_TEXTURE_2D,GL.GL_TEXTURE_WRAP_T,GL.GL_CLAMP_TO_EDGE)
+                    GLUtils.texImage2D(GL.GL_TEXTURE_2D,0,atlas.bitmap,0)
+                    overviewWindow=atlas.request.window
+                    GL.glActiveTexture(GL.GL_TEXTURE1)
+                }
                 mapWindow=atlas.request.window
                 localBase=Mesh(atlas.base,atlas.base.capacity()/9)
                 mapRevision=atlas.request.revision;paintedTiles=atlas.request.tiles
             } finally { atlasPainter.recycle(atlas.bitmap) }
-        }
-        mapFrameReady=mapWindow==requestWindow && mapRevision==streets.version && paintedTiles==request.tiles
+        } else GL.glBindTexture(GL.GL_TEXTURE_2D,mapTexture)
+        mapFrameReady=mapWindow==requestWindow && mapRevision==request.revision && paintedTiles==request.tiles
         val w=mapWindow
         if(w!=null) GL.glUniform4f(mapBoundsUniform,w.x.toFloat(),w.y.toFloat(),(1/w.span).toFloat(),0f)
+        val overview=overviewWindow
+        if (overview!=null) {
+            GL.glActiveTexture(GL.GL_TEXTURE3)
+            GL.glBindTexture(GL.GL_TEXTURE_2D,overviewTexture)
+            GL.glUniform1i(overviewUniform,3)
+            GL.glUniform4f(overviewBounds,(overview.x+overview.span*.5).toFloat(),
+                (overview.y+overview.span*.5).toFloat(),(1/overview.span).toFloat(),0f)
+        }
+        // Dismiss an atlas before it can shrink to a floating rectangle in the new view.
+        val coverage=if (w==null || !asyncMaps) 1f else w.visibilityAt(wanted.span)
+        GL.glUniform2f(coverageUniform,coverage,if (asyncMaps) 1f else 0f)
         GL.glUniform1i(mapTextureUniform,1)
+        val previous=previousWindow
+        blending=w!=null && previous!=null && mix<1f
+        if (blending && w!=null && previous!=null) {
+            val delta=w.x-previous.x
+            GL.glUniform4f(blendUniform,((delta-round(delta))/previous.span).toFloat(),
+                ((w.y-previous.y)/previous.span).toFloat(),(w.span/previous.span).toFloat(),mix)
+            GL.glActiveTexture(GL.GL_TEXTURE2)
+            GL.glBindTexture(GL.GL_TEXTURE_2D,spareTexture)
+            GL.glUniform1i(previousUniform,2)
+        } else {
+            GL.glUniform4f(blendUniform,0f,0f,1f,1f)
+            GL.glUniform1i(previousUniform,1)
+        }
         GL.glActiveTexture(GL.GL_TEXTURE0)
     }
+
+    /** Warm the next atlas entirely from bundled data. Only the actual viewport may use HTTP. */
+    private fun anticipate(state:TravelPlaybackState?,width:Int,height:Int,northUp:Boolean) {
+        if (!asyncMaps || scene.timeline.episodes.isEmpty()) return
+        val now=android.os.SystemClock.uptimeMillis()
+        if (state!=null && playbackRate<=0f) {
+            forecast=null;streets.prepareCached(null);atlasWorker?.anticipate(null)
+            return
+        }
+        if (now<nextPrediction) return
+        nextPrediction=now+220
+        val timeline=scene.timeline
+        val t=if(state==null || state.isTitleCardActive) (timeline.titleCard?.durationSeconds ?: 0f)+.01f
+            else state.progress*timeline.totalStoryDurationSeconds+motionMode.leadSeconds(playbackRate)
+        val frame=scene.camera.frame(timeline.evaluateAtStoryTime(t.coerceIn(0f,timeline.totalStoryDurationSeconds)),width,height)
+        val up=frame.focus.unit()
+        val lat=Math.toDegrees(asin(up.y.coerceIn(-1.0,1.0)))
+        val lon=Math.toDegrees(atan2(-up.z,up.x))
+        val scale=motionMode.scale(playbackRate)
+        val span=frame.distance*(if(northUp) .5 else 1.0)*(1.0+(1.0-scale)*.55)
+        val w=mapDrape.window(lat,lon,span,width.toDouble()/max(1,height))
+        val projected=WebMercator.project(lat,lon)
+        if (frame.distance>=.65 || requestedWindow?.containsCenter(projected.x,projected.y,w.span)==true) {
+            forecast=null;atlasWorker?.anticipate(null);streets.prepareCached(null)
+            return
+        }
+        val candidate=forecast?.takeIf { it.containsCenter(projected.x,projected.y,w.span) } ?: w
+        forecast=candidate
+        val cx=candidate.x+candidate.span/2
+        val cy=candidate.y+candidate.span/2
+        val dx=candidate.span*.24*min(1.0,width.toDouble()/height)
+        val dy=candidate.span*.24*min(1.0,height.toDouble()/width)
+        if (frame.distance<.1) streets.prepareCached(StreetTilePlan.visible(MapFootprint(cx-dx,cy-dy,cx+dx,cy+dy),width,height,scale))
+        else streets.prepareCached(null)
+        if (mapFrameReady || state==null) atlasWorker?.anticipate(AtlasRequest(candidate,emptySet(),-2L))
+    }
+
 
     /** Ray/sphere intersections bound only the geography currently on screen. */
     private fun visibleFootprint(w:OfflineMapDrape.Window,radius:Double):MapFootprint {
@@ -531,7 +718,9 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         else if(::atlasPainter.isInitialized) atlasPainter.close()
         streets.close();terrain.clear();routes=emptyList();world=null;localBase=null;mapWindow=null;requestedWindow=null
         if(program!=0) GL.glDeleteProgram(program)
-        GL.glDeleteTextures(2,intArrayOf(texture,mapTexture),0)
+        GL.glDeleteTextures(4,intArrayOf(texture,mapTexture,spareTexture,overviewTexture),0)
+        overviewTexture=0;overviewWindow=null
+        spareTexture=0;spareAllocated=false;previousWindow=null;lastWindow=null;forecast=null;blending=false
         program=0;texture=0;mapTexture=0;textureAllocated=false;mapAvailable=false
     }
 }

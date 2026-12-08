@@ -99,6 +99,31 @@ class MapPlaybackRegressionTest {
         }
     }
 
+    @Test fun arrivingDuringForecastPromotesTheSameAtlasOnce() {
+        val entered=CountDownLatch(1);val unblock=CountDownLatch(1)
+        val done=CountDownLatch(1);val closed=CountDownLatch(1)
+        val forecast=AtlasRequest(OfflineMapDrape.Window(.1,.3,.01), emptySet(),-2L)
+        val demand=forecast.copy(revision=3L)
+        val built=CopyOnWriteArrayList<AtlasRequest>()
+        val worker=MapAtlasWorker(build={ req ->
+            built.add(req)
+            entered.countDown()
+            check(unblock.await(5,TimeUnit.SECONDS))
+            MapAtlas(req,Bitmap.createBitmap(2,2,Bitmap.Config.ARGB_8888),FloatBuffer.allocate(9))
+        }, recycle={it.bitmap.recycle()},cleanup={closed.countDown()},ready={done.countDown()},intervalMs=0)
+        try {
+            worker.anticipate(forecast)
+            assertTrue(entered.await(5,TimeUnit.SECONDS))
+            worker.request(demand)
+            unblock.countDown()
+            assertTrue(done.await(5,TimeUnit.SECONDS))
+            val promoted=checkNotNull(worker.take(demand.window))
+            try { assertEquals(demand,promoted.request) } finally { promoted.bitmap.recycle() }
+        } finally { unblock.countDown();worker.close() }
+        assertTrue(closed.await(5,TimeUnit.SECONDS))
+        assertEquals(listOf(forecast),built.toList())
+    }
+
     @Test fun slowObsoleteAtlasNeverReplacesTheLatestViewportAndPendingWorkIsCoalesced() {
         val entered=CountDownLatch(1);val unblock=CountDownLatch(1);val done=CountDownLatch(1)
         val built=CopyOnWriteArrayList<AtlasRequest>();val recycled=CopyOnWriteArrayList<AtlasRequest>()

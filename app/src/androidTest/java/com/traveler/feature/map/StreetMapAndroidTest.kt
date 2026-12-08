@@ -25,6 +25,28 @@ import java.util.concurrent.atomic.AtomicInteger
 @RunWith(AndroidJUnit4::class)
 class StreetMapAndroidTest {
     private val context get()=InstrumentationRegistry.getInstrumentation().targetContext
+    @Test fun cachedLookaheadNeverFetchesAndChildrenCoverZoomOut() {
+        val root=File(context.cacheDir,"motion-${System.nanoTime()}").apply { mkdirs() }
+        val children=(0..1).flatMap { x -> (0..1).map { y -> StreetTile(5,16+x,16+y) } }
+        children.forEach { store(root,it,0) }
+        val count=AtomicInteger()
+        val session=StreetMapSession(context,true,root,connectionFactory={ count.incrementAndGet();error("Speculative network access") })
+        val parent=StreetTilePlan(listOf(StreetTile(4,8,8)),4)
+        val canvasBitmap=Bitmap.createBitmap(256,256,Bitmap.Config.ARGB_8888)
+        try {
+            session.prepareCached(StreetTilePlan(children+StreetTile(5,22,22),5))
+            awaitCondition { session.visibleContent(parent).size==4 }
+            Thread.sleep(400)
+            assertEquals(0,count.get())
+            session.setActive(false)
+            session.request(parent)
+            session.paint(Canvas(canvasBitmap),OfflineMapDrape.Window(.5,.5,.0625),256,parent)
+            for(x in listOf(32,160)) for(y in listOf(32,160)) assertEquals(255,Color.alpha(canvasBitmap.getPixel(x,y)))
+            assertEquals(0,count.get())
+        } finally { session.close();canvasBitmap.recycle();root.deleteRecursively() }
+    }
+
+
     @Test fun cancelledViewportCanBeRequestedAgainWithoutFailureCooldown() {
         val root=File(context.cacheDir,"cancel-revisit-${System.nanoTime()}").apply { mkdirs() }
         val started=java.util.concurrent.CountDownLatch(1)
@@ -148,8 +170,8 @@ class StreetMapAndroidTest {
         try {
             renderer.initialize()
             val state=TravelPlaybackState(.2f,0,center,TransportMode.CAR,0f,cameraCenter=center,cameraSpanLat=.22,cameraSpanLng=.22)
-            fun pixels(heading:Float,span:Double):IntArray {
-                renderer.render(width,height,state.copy(currentHeadingDegrees=heading,cameraSpanLat=span))
+            fun pixels(heading:Float,span:Double,source:TravelGlRenderer=renderer):IntArray {
+                source.render(width,height,state.copy(currentHeadingDegrees=heading,cameraSpanLat=span))
                 assertEquals(GL.GL_NO_ERROR,GL.glGetError())
                 val buffer=ByteBuffer.allocateDirect(width*height*4)
                 GL.glReadPixels(0,0,width,height,GL.GL_RGBA,GL.GL_UNSIGNED_BYTE,buffer)
@@ -157,7 +179,19 @@ class StreetMapAndroidTest {
             }
             val a=pixels(0f,.22);val b=pixels(180f,.005)
             assertTrue("Cached street tiles not loaded",session.detailCount>0)
-            assertTrue("Street detail never reached GLES",a.count { Color.red(it)>140 && Color.blue(it)>160 && Color.green(it)<80 }>1500)
+            // Live maps tint every tile. Compare the same camera against the bundled-only
+            // render instead of expecting the magenta source to survive color grading.
+            val reference=TravelGlRenderer(context,scene,StreetMapSession(context,cacheDirectory=File(root,"empty")))
+            val plain=try {
+                reference.initialize()
+                pixels(0f,.22,reference)
+            } finally { reference.release() }
+            val changedByStreets=a.indices.count { i ->
+                val x=i%width;val y=i/width
+                (x !in 220..500 || y !in 70..420) &&
+                    kotlin.math.abs(Color.green(a[i])-Color.green(plain[i]))>12
+            }
+            assertTrue("No visible street contrast in GLES: $changedByStreets pixels",changedByStreets>1500)
             var changed=0
             for(y in 0 until height) for(x in 0 until width) {
                 if(x in 220..500 && y in 70..420) continue // The vehicle itself may turn.

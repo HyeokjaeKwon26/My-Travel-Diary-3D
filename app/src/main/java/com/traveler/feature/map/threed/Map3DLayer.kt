@@ -25,12 +25,14 @@ import kotlinx.coroutines.*
 @Composable
 fun Map3DLayer(model:TravelMapRenderModel,timeline:TravelStoryTimeline,state:TravelPlaybackState?, playing:Boolean=false,
                showOptions:Boolean=false, onDismissOptions:()->Unit={}, controlsBottomInset:Dp=112.dp,
-               fallback:@Composable ()->Unit) {
+               playbackSpeed:Float=1f, fallback:@Composable ()->Unit) {
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
     var sceneReady by remember { mutableStateOf(false) }
     var use3D by remember { mutableStateOf(true) }
     val preferences = remember { context.getSharedPreferences("scene_preferences", 0) }
+    var motion by remember { mutableStateOf(MapMotion.restore(preferences.getString("motion",null))) }
+    val offline = motion==MapMotion.OFFLINE
     var qualityMode by remember { mutableStateOf(runCatching { QualityMode.valueOf(preferences.getString("qualityMode", "AUTO")!!) }.getOrDefault(QualityMode.AUTO)) }
     var qualityStatus by remember { mutableStateOf("자동 품질 조절") }
     val calm=true // RC4 intentionally ignores the older orbit/follow-heading preference.
@@ -47,12 +49,13 @@ fun Map3DLayer(model:TravelMapRenderModel,timeline:TravelStoryTimeline,state:Tra
     var pinned by remember { mutableStateOf(false) }
     var limitMb by remember { mutableStateOf((JourneyTerrain.budget(context)/1_000_000).toInt()) }
     val activePlayback by rememberUpdatedState(playing)
-    LaunchedEffect(model) {
+    LaunchedEffect(model,offline) {
         try {
-            val prepared=JourneyTerrain.prepare(context,model)
+            val prepared=JourneyTerrain.prepare(context,model, offline)
             plan=prepared;pinned=prepared.pinned
-            packs=JourneyTerrain.load(context,prepared.key)
-            var loaded=-1
+            val initialStatus = JourneyTerrain.status(context,prepared)
+            if (packs.isEmpty() || !activePlayback) packs=JourneyTerrain.load(context,prepared.key)
+            var loaded=initialStatus.ready
             while(isActive) {
                 terrainStatus=JourneyTerrain.status(context,prepared)
                 storedBytes=withContext(Dispatchers.IO) { JourneyTerrain.store(context).bytes() }
@@ -80,7 +83,8 @@ fun Map3DLayer(model:TravelMapRenderModel,timeline:TravelStoryTimeline,state:Tra
     }
     Box(Modifier.fillMaxSize()) {
         if(use3D) {
-            if(scene!=null) Travel3DSurface(scene!!,state,calm,Modifier.fillMaxSize(),mapScale,internetMaps,{mapStatus=it},{sceneReady=it},qualityMode,{qualityStatus=it}) {
+            if(scene!=null) Travel3DSurface(scene!!,state,calm,Modifier.fillMaxSize(),mapScale,internetMaps && !offline,{mapStatus=it},{sceneReady=it},qualityMode,{qualityStatus=it},
+                motion, if (playing) playbackSpeed else 0f) {
                 message=it;use3D=false
             } else CircularProgressIndicator(Modifier.align(Alignment.Center))
         } else fallback()
@@ -96,7 +100,7 @@ fun Map3DLayer(model:TravelMapRenderModel,timeline:TravelStoryTimeline,state:Tra
                 if (state?.isRecordingGap == false && state.currentSegment?.geometryProvenance ==
                     com.traveler.core.model.GeometryProvenance.CONTINUITY_ESTIMATE) add("추정 경로")
                 if (scene?.uncertain(state) == true) add("추정 고도")
-                when {
+                if (!playing) when {
                     mapStatus.startsWith("Street detail") -> add("상세 지도 " + mapStatus.substringAfter("detail ").substringBefore(" ·"))
                     mapStatus.contains("oading") -> add("상세 지도 불러오는 중")
                     mapStatus.startsWith("Reference map") -> add("기본 지도")
@@ -109,7 +113,9 @@ fun Map3DLayer(model:TravelMapRenderModel,timeline:TravelStoryTimeline,state:Tra
     }
     if(showOptions) AlertDialog(onDismissRequest=onDismissOptions,title={Text("3D map & terrain")},text={
         Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            Text("재생 품질")
+            MapMotionPicker(motion) { motion=it;preferences.edit().putString("motion",it.name).apply() }
+            HorizontalDivider()
+            Text("기기 성능과 발열")
             QualityMode.entries.forEach { mode -> Row(verticalAlignment = Alignment.CenterVertically) {
                 RadioButton(selected = qualityMode == mode, onClick = { qualityMode = mode; preferences.edit().putString("qualityMode", mode.name).apply() })
                 Text(mode.label)
@@ -120,10 +126,10 @@ fun Map3DLayer(model:TravelMapRenderModel,timeline:TravelStoryTimeline,state:Tra
             Text("오프라인 준비 상태")
             Text("기본 지도: 앱에 포함 · 상세 지형: ${terrainStatus.ready}/${terrainStatus.total} 구역 · 도로 지도: 화면에서 확인한 영역만 저장", fontSize = 12.sp)
             Text(terrainStatus.message)
-            Text("Terrain is prepared automatically on Wi-Fi. Saved terrain works offline. Your Timeline and photos stay on this phone.",fontSize=12.sp)
+            Text(if (offline) "현재 여행의 지형 다운로드를 중지했습니다." else "Wi-Fi에서 지형을 준비합니다. 저장된 지형은 오프라인에서도 볼 수 있습니다.",fontSize=12.sp)
             plan?.let { p ->
                 Text("Estimated initial download: ${(p.estimatedDownloadBytes/1_000_000.0).let { "%.1f".format(it) }} MB; actual size varies.",fontSize=11.sp)
-                if(terrainStatus.ready<terrainStatus.total) {
+                if(!offline && terrainStatus.ready<terrainStatus.total) {
                     TextButton(onClick={action { JourneyTerrain.resume(context,p.key,true) }}) { Text("Download / retry using mobile data too") }
                     TextButton(onClick={action { JourneyTerrain.resume(context,p.key,false) }}) { Text("Prepare on Wi-Fi") }
                     if(terrainStatus.busy) TextButton(onClick={action { JourneyTerrain.pause(context,p.key) }}) { Text("Pause download") }
@@ -138,10 +144,10 @@ fun Map3DLayer(model:TravelMapRenderModel,timeline:TravelStoryTimeline,state:Tra
             TextButton(onClick={action { plan?.let { JourneyTerrain.pause(context,it.key) };JourneyTerrain.clearTemporary(context);plan?.let { packs=JourneyTerrain.load(context,it.key) } }}) { Text("Clear temporary terrain") }
             TextButton(onClick={use3D=!use3D}) { Text(if(use3D) "Switch to 2D map" else "Switch to 3D map") }
             Text("Camera: north up. The map follows your location without rotating or arrival zooms.",fontSize=12.sp)
-            Text("Automatic route framing · no pinch zoom. The same framing is used in your video.",fontSize=12.sp)
+            Text("다음 구간은 기기에 저장된 지도만 미리 읽습니다. 재생 지도 설정은 영상 내보내기와 별개입니다.",fontSize=12.sp)
             Row(verticalAlignment=Alignment.CenterVertically) {
-                Text("Internet street detail",Modifier.weight(1f),fontSize=13.sp)
-                Switch(checked=internetMaps,onCheckedChange={internetMaps=it;preferences.edit().putBoolean("internetMaps",it).apply()})
+                Text("인터넷 상세 지도",Modifier.weight(1f),fontSize=13.sp)
+                Switch(checked=internetMaps && !offline,enabled=!offline,onCheckedChange={internetMaps=it;preferences.edit().putBoolean("internetMaps",it).apply()})
             }
             Text("Roads and place names load for the visible screen only, using Wi-Fi or mobile data. Viewed tiles are cached (up to 96 MB). Unseen offline areas use the reference map. Video uses cached detail without downloading new map areas.",fontSize=11.sp)
             TextButton(onClick={picker.launch(arrayOf("application/json","application/octet-stream"))}) { Text("Advanced: import terrain file") }
