@@ -37,7 +37,6 @@ fun HomeScreen(
     val trips by viewModel.trips.collectAsState()
     val sort by viewModel.sort.collectAsState()
     val ascending by viewModel.ascending.collectAsState()
-    val context = androidx.compose.ui.platform.LocalContext.current
     var showLibrary by remember { mutableStateOf(false) }
     var shelfOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     if (shelfOpen) {
@@ -50,18 +49,7 @@ fun HomeScreen(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "My Travel Diary 3D New",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 20.sp,
-                            maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                        )
-
-                    }
-                },
+                title = { AppInfoTitle(onCheckUpdate = { updateViewModel.check() }) },
                 actions = { com.traveler.feature.update.UpdateButton(updateViewModel); TaskCenterButton(onNavigateToTripDetail); TextButton(onClick = { showLibrary = true }) { Text("백업") } },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface
