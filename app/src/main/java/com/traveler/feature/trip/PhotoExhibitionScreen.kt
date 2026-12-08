@@ -53,6 +53,7 @@ internal fun ExhibitionDialog(source: List<BookChapter>, index: Int, tripIds: Li
     var writing by rememberSaveable { mutableStateOf(true) }
     var dates by rememberSaveable { mutableStateOf(false) }
     var places by rememberSaveable { mutableStateOf(false) }
+    var music by rememberSaveable { mutableStateOf(true) }
     var viewing by rememberSaveable { mutableStateOf(false) }
     var cached by rememberSaveable { mutableStateOf<String?>(null) }
     var error by rememberSaveable { mutableStateOf("") }
@@ -76,7 +77,7 @@ internal fun ExhibitionDialog(source: List<BookChapter>, index: Int, tripIds: Li
         try {
             progress = 0
             val prepared = withContext(Dispatchers.IO) {
-                PhotoExhibition.render(context, frames) { progress = it }
+                PhotoExhibition.render(context, frames, music) { progress = it }
             }
             cached = prepared.absolutePath
         } catch (e: CancellationException) { throw e }
@@ -101,6 +102,9 @@ internal fun ExhibitionDialog(source: List<BookChapter>, index: Int, tripIds: Li
                 ExhibitionOption(if (book == null) "모음집 제목·직접 쓴 글" else "사진책 제목·직접 쓴 글", writing) { writing = it }
                 ExhibitionOption("방문 장소명", places) { places = it }
                 ExhibitionOption("촬영 일정 날짜", dates) { dates = it }
+                ExhibitionOption("배경음악 · 빛이 머문 자리", music) { music = it }
+                if (music) Text("자동 상영을 누르면 피아노곡이 흐릅니다. 저장한 HTML에도 음악이 포함됩니다.",
+                    style = MaterialTheme.typography.bodySmall)
                 Text("표지 포함 ${frames.size}개 장면 · 미리본 그대로 HTML 파일 한 개에 저장합니다.",
                     style = MaterialTheme.typography.bodySmall)
                 if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
@@ -149,7 +153,7 @@ private fun ExhibitionOption(label: String, selected: Boolean, change: (Boolean)
 }
 
 @Composable
-private fun ExhibitionViewer(file: File, modifier: Modifier) {
+internal fun ExhibitionViewer(file: File, modifier: Modifier) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val web = remember(context, file) { galleryView(context, file) }

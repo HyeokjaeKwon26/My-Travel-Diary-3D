@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; media-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title><!--TITLE--></title>
 <style>
 :root{color-scheme:dark;--night:#14211d;--paper:#f5f1e5;--muted:#c3c9bc;--gold:#e5bc85;--line:#47564a;--serif:Georgia,"Noto Serif KR",serif;font-family:system-ui,sans-serif}
@@ -26,11 +26,15 @@ meter{display:block;width:100%;height:3px;appearance:none;border:0;background:va
 #tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(13rem,42%),1fr));gap:1rem}.tile{background:transparent;border:0;padding:0;text-align:left;display:flex;flex-direction:column;gap:.45rem;min-width:0}.tile[aria-current=true] .thumb{outline:2px solid var(--gold);outline-offset:2px}.thumb{display:grid;place-items:center;width:100%;aspect-ratio:1.6;background:#0c1612;border:1px solid var(--line);color:var(--muted)}.thumb img{width:100%;height:100%;min-height:0;object-fit:cover}.tile b{font:500 1.06rem var(--serif);overflow-wrap:anywhere}.tile small{color:var(--gold)}
 .thumb{position:relative;overflow:hidden}.thumb img{position:absolute;inset:0}
 @media(prefers-reduced-motion:reduce){.js article.enter{animation:none}}
+#music{display:grid;place-items:center;min-width:44px;padding:0;color:var(--gold)}
+#music[aria-pressed=true]{border-color:var(--gold);background:#e5bc8512}
+#music[aria-pressed=false]{color:var(--muted)}#music[aria-pressed=true] .slash{display:none}
+@media(max-width:370px){nav button{padding:0 .6rem}nav{gap:.25rem}#count{font-size:.78rem}}
 </style></head>
 <body><header><span class="brand">MY TRAVEL DIARY</span><div class="tools"><select hidden id="chapters" aria-label="장 선택"></select><button hidden id="browse" aria-controls="overview" aria-expanded="false">모아보기</button></div></header>
 <main id="stage"><!--EXHIBITION--></main>
 <section id="overview" hidden aria-label="장면 모아보기"><h2>장면 모아보기</h2><div id="tiles"></div></section>
-<footer hidden><meter id="progress" aria-label="상영 진행"></meter><nav aria-label="사진전 조작"><span id="count" aria-live="polite"></span><button id="prev" aria-label="이전 장면">←</button><button id="play">자동 상영</button><button id="next" aria-label="다음 장면">→</button></nav></footer>
+<footer hidden><meter id="progress" aria-label="상영 진행"></meter><nav aria-label="사진전 조작"><span id="count" aria-live="polite"></span><button id="music" hidden aria-label="배경음악" aria-pressed="true" title="배경음악 · 빛이 머문 자리"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13M9 9l11-2"/><ellipse cx="6" cy="18" rx="3" ry="2.5"/><ellipse cx="17" cy="16" rx="3" ry="2.5"/><path class="slash" d="M3 3l18 18" stroke="var(--night)" stroke-width="5"/><path class="slash" d="M3 3l18 18"/></svg></button><button id="prev" aria-label="이전 장면">←</button><button id="play">자동 상영</button><button id="next" aria-label="다음 장면">→</button></nav></footer>
 <script>
 (() => {
   const get = id => document.getElementById(id);
@@ -50,7 +54,32 @@ meter{display:block;width:100%;height:3px;appearance:none;border:0;background:va
   const browse = get('browse'), overview = get('overview'), footer = document.querySelector('footer');
   selector.hidden = false; browse.hidden = false; footer.hidden = false;
   let index = 0, timer = null, playing = false;
-  function stop() { clearTimeout(timer); playing = false; play.textContent = index === frames.length-1 ? '다시 상영' : '자동 상영'; play.setAttribute('aria-pressed','false'); }
+  const score = get('score'), music = get('music');
+  let enabled = !!score;
+  function setMusic(on) {
+    enabled = on;
+    music.setAttribute('aria-pressed', String(on));
+    if (!on) score.pause();
+    else if (playing) {
+      const pending = score.play();
+      if (pending) pending.catch(error => {
+        if (error.name !== 'AbortError' && playing && enabled) setMusic(false);
+      });
+    }
+  }
+  if (score) {
+    score.volume = .55;
+    music.hidden = false;
+    music.onclick = () => setMusic(!enabled);
+    score.onerror = () => { setMusic(false); music.disabled = true; music.title = '음악을 재생할 수 없습니다'; };
+  }
+  function stop() {
+    clearTimeout(timer);
+    playing = false;
+    if (score) score.pause();
+    play.textContent = index === frames.length-1 ? '다시 상영' : '자동 상영';
+    play.setAttribute('aria-pressed','false');
+  }
   function render(i) {
     frames[index].hidden = true; frames[index].classList.remove('enter');
     index = Math.max(0,Math.min(frames.length-1,i));
@@ -59,12 +88,13 @@ meter{display:block;width:100%;height:3px;appearance:none;border:0;background:va
     get('prev').disabled = index === 0; get('next').disabled = index === frames.length-1;
     get('count').textContent = (index+1) + ' / ' + frames.length; meter.max = frames.length; meter.value = index+1;
     document.scrollingElement.scrollTop = 0;
-    if (playing && index < frames.length-1) {
+    if (playing) {
       const note = frame.querySelector('.note');
-      timer = setTimeout(() => render(index+1), Math.max(5500,Math.min(30000,(note?.textContent.length || 0)*150)));
+      const dwell = Math.max(5500, Math.min(30000, (note ? note.textContent.length : 0) * 150));
+      timer = setTimeout(() => index < frames.length-1 ? render(index+1) : stop(), dwell);
     } else stop();
   }
-  function go(i) { stop(); render(i); }
+  function go(i) { clearTimeout(timer); render(i); }
   function showOverview(open) {
     stop(); overview.hidden = !open; get('stage').hidden = open; footer.hidden = open;
     selector.hidden = open; browse.textContent = open ? '상영으로' : '모아보기';
@@ -90,7 +120,10 @@ meter{display:block;width:100%;height:3px;appearance:none;border:0;background:va
   function toggle() {
     if (playing) { stop(); return; }
     playing = true; play.textContent = '일시정지'; play.setAttribute('aria-pressed','true');
-    render(index === frames.length-1 ? 0 : index);
+    const replay = index === frames.length-1;
+    if (score && replay) score.currentTime = 0;
+    if (enabled) setMusic(true);
+    render(replay ? 0 : index);
   }
   selector.onchange = () => go(Number(selector.value));
   get('prev').onclick = () => go(index-1); get('next').onclick = () => go(index+1); play.onclick = toggle;

@@ -5,7 +5,6 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
-import android.os.Build
 import com.traveler.R
 
 /**
@@ -23,9 +22,12 @@ class TravelSoundtrackPlayer(
 ) : AudioManager.OnAudioFocusChangeListener {
 
     private var mediaPlayer: MediaPlayer? = null
-    private var isPrepared = false
     private var isPlayingRequested = false
-    private var audioManager: AudioManager? = null
+    private val audioManager = context.getSystemService(AudioManager::class.java)
+    private val attributes = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_MEDIA)
+        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+        .build()
     private var focusRequest: AudioFocusRequest? = null
     private var hasAudioFocus = false
 
@@ -45,88 +47,50 @@ class TravelSoundtrackPlayer(
 
     private var duckMultiplier: Float = 1.0f
 
-    init {
-        audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-    }
-
-    private fun initializePlayer() {
-        if (mediaPlayer != null) return
-        try {
-            val player = MediaPlayer.create(context, R.raw.traveler_memories) ?: return
-            player.setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                    .build()
-            )
-            player.isLooping = true
-            player.setOnErrorListener { _, _, _ ->
-                release()
-                true
-            }
-            mediaPlayer = player
-            isPrepared = true
-            applyVolume()
-        } catch (_: Exception) {
-            mediaPlayer = null
-            isPrepared = false
-        }
-    }
-
     fun start() {
         if (!isEnabled) return
         isPlayingRequested = true
-        if (requestAudioFocus()) {
+        try {
+            if (!requestAudioFocus()) return
             if (mediaPlayer == null) {
-                initializePlayer()
+                val player = MediaPlayer.create(context, R.raw.traveler_memories, attributes,
+                    AudioManager.AUDIO_SESSION_ID_GENERATE) ?: return release()
+                mediaPlayer = player
+                player.setOnErrorListener { failed, _, _ ->
+                    if (failed === mediaPlayer) release()
+                    true
+                }
+                player.isLooping = true
+                applyVolume()
             }
-            try {
-                mediaPlayer?.start()
-            } catch (_: Exception) {
-                // Silently fallback if audio fails
-            }
+            mediaPlayer?.start()
+        } catch (_: Exception) {
+            // A decoder failure must not poison the next playback session.
+            release()
         }
     }
 
     fun pause() {
         isPlayingRequested = false
         try {
-            if (mediaPlayer?.isPlaying == true) {
-                mediaPlayer?.pause()
-            }
-        } catch (_: Exception) {}
-    }
-
-    fun resume() {
-        if (!isEnabled) return
-        isPlayingRequested = true
-        if (requestAudioFocus()) {
-            try {
-                if (mediaPlayer == null) {
-                    initializePlayer()
-                }
-                mediaPlayer?.start()
-            } catch (_: Exception) {}
+            if (mediaPlayer?.isPlaying == true) mediaPlayer?.pause()
+        } catch (_: Exception) {
+            release()
         }
-    }
-
-    fun stop() {
-        isPlayingRequested = false
-        try {
-            if (mediaPlayer?.isPlaying == true) {
-                mediaPlayer?.stop()
-            }
-        } catch (_: Exception) {}
         abandonAudioFocus()
     }
 
+    fun resume() = start()
+
+    // X ends the session even if paused. A stopped MediaPlayer cannot start again
+    // without re-preparing it, so the next session creates a fresh one at time zero.
+    fun stop() = release()
+
     fun release() {
         isPlayingRequested = false
-        try {
-            mediaPlayer?.release()
-        } catch (_: Exception) {}
+        val player = mediaPlayer
         mediaPlayer = null
-        isPrepared = false
+        try { player?.release() } catch (_: Exception) {}
         abandonAudioFocus()
     }
 
@@ -149,49 +113,32 @@ class TravelSoundtrackPlayer(
         val am = audioManager ?: return true
         if (hasAudioFocus) return true
 
-        val res = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                .setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                        .build()
-                )
-                .setOnAudioFocusChangeListener(this)
-                .build()
-            focusRequest = req
-            am.requestAudioFocus(req)
-        } else {
-            @Suppress("DEPRECATION")
-            am.requestAudioFocus(this, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
-        }
-
-        hasAudioFocus = (res == AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(attributes)
+            .setOnAudioFocusChangeListener(this)
+            .build()
+        hasAudioFocus = am.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        if (hasAudioFocus) focusRequest = request
         return hasAudioFocus
     }
 
     private fun abandonAudioFocus() {
-        val am = audioManager ?: return
-        if (!hasAudioFocus) return
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            focusRequest?.let { am.abandonAudioFocusRequest(it) }
-        } else {
-            @Suppress("DEPRECATION")
-            am.abandonAudioFocus(this)
-        }
+        val request = focusRequest
+        focusRequest = null
         hasAudioFocus = false
+        duckMultiplier = 1f
+        applyVolume()
+        if (request != null) runCatching { audioManager?.abandonAudioFocusRequest(request) }
     }
 
     override fun onAudioFocusChange(focusChange: Int) {
+        if (focusRequest == null || !isPlayingRequested) return
         when (focusChange) {
             AudioManager.AUDIOFOCUS_GAIN -> {
                 hasAudioFocus = true
                 duckMultiplier = 1.0f
                 applyVolume()
-                if (isPlayingRequested) {
-                    try { mediaPlayer?.start() } catch (_: Exception) {}
-                }
+                if (!isCurrentlyPlaying()) start()
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
                 duckMultiplier = 0.30f
@@ -202,9 +149,7 @@ class TravelSoundtrackPlayer(
                 try { mediaPlayer?.pause() } catch (_: Exception) {}
             }
             AudioManager.AUDIOFOCUS_LOSS -> {
-                hasAudioFocus = false
-                duckMultiplier = 1.0f
-                try { mediaPlayer?.pause() } catch (_: Exception) {}
+                pause()
             }
         }
     }

@@ -1,16 +1,28 @@
 # My Travel Diary 3D
 
-**한국어** · [English](README.en.md) · Android 8.0+ · **3D 3.0.0**
+**한국어** · [English](README.en.md) · Android 8.0+ · **3D 3.0.1**
 
 Google 지도 타임라인과 휴대폰 사진으로 여행 일기를 만듭니다. 입체 지형 위에서 자동차가 협곡을 돌아가는 모습을 따라가고, 그날 찍은 사진을 여행 영상이나 사진책으로 남겨 보세요.
 
-**[Android APK 다운로드](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v3.0.0/My-Travel-Diary-3D-3.0.0.apk)** · [3.0.0 변경 사항](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v3.0.0) · [설치와 사용법](docs/INSTALLATION_3D.md) · [문제 신고](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
+**[Android APK 다운로드](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v3.0.1/My-Travel-Diary-3D-3.0.1.apk)** · [3.0.1 변경 사항](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v3.0.1) · [설치와 사용법](docs/INSTALLATION_3D.md) · [문제 신고](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
 
-<img src="docs/screenshots/3.0.0/playback.png" width="960" alt="그랜드 캐니언 3D 지도에서 자동차의 현재 위치와 이동 거리, 재생 막대를 보여 주는 가로 전체 화면" />
+<img src="docs/screenshots/3.0.1/playback.png" width="960" alt="그랜드 캐니언 3D 지도에서 자동차의 현재 위치와 이동 거리, 재생 막대를 보여 주는 가로 전체 화면" />
 
-*3.0.0 앱에서 그랜드 캐니언 예시 경로를 재생한 화면입니다. 자동차가 지나온 구간은 주황색으로 표시됩니다.*
+*3.0.1 앱에서 그랜드 캐니언 예시 경로를 재생한 화면입니다. 자동차가 지나온 구간은 주황색으로 표시됩니다.*
 
-## 3.0.0에서 여행 영상을 더 부드럽게 만들기
+## 3.0.1에서 달라진 음악
+
+**여정 재생**을 X로 닫고 다시 시작하면 음악도 처음부터 나옵니다. 일시정지했다가 재생하면 듣던 부분부터 이어집니다. 음표 버튼으로 소리를 껐다면 같은 일기에서 재생을 다시 시작해도 음소거가 유지됩니다.
+
+**여행 사진책 → 사진전 상영**에서 **배경음악 · 빛이 머문 자리**를 선택하고 **사진전 열기 → 자동 상영**을 누르세요. 사진을 넘겨도 80초 길이의 피아노곡이 이어집니다. 여러 여행을 모아 만든 사진전에서도 들을 수 있습니다.
+
+| 사진전 설정 | 자동 상영 중 |
+| :---: | :---: |
+| <img src="docs/screenshots/3.0.1/gallery-options.png" width="300" alt="여행 사진전 설정에서 배경음악 빛이 머문 자리를 선택한 화면" /> | <img src="docs/screenshots/3.0.1/gallery-playing.png" width="300" alt="사진전 아래에 음표 버튼과 일시정지 버튼이 표시된 상영 화면" /> |
+
+상영 중에는 **음표 버튼**으로 소리를 끄고 켤 수 있습니다. 음악을 포함해 저장한 HTML은 오프라인에서도 곡을 재생합니다. **음악 없이 공유하려면** 사진전 설정에서 배경음악을 해제하고 다시 저장하세요.
+
+## 여행 영상을 더 부드럽게 만들기
 
 급커브를 돌거나 비행기가 이륙하는 구간을 재생해 보세요. 카메라가 앞뒤 경로를 참고해 방향과 확대 속도를 조절합니다. 지형 위에 새 지도를 입힐 때 이전 지도와 같은 위치에 맞춰 서서히 전환합니다. 영상을 저장할 때는 전체 경로를 먼저 살펴보고 프레임마다 카메라 위치와 확대율을 계산합니다.
 
@@ -18,7 +30,7 @@ Google 지도 타임라인과 휴대폰 사진으로 여행 일기를 만듭니�
 
 | 1080p · 30 fps | 720p · 60 fps |
 | :---: | :---: |
-| <img src="docs/screenshots/3.0.0/export.png" width="300" alt="세로 1080p 영상, 초당 30프레임으로 설정한 오프닝 미리보기" /> | <img src="docs/screenshots/3.0.0/export-60.png" width="300" alt="가로 720p 영상에서 60 fps 부드럽게를 선택한 미리보기" /> |
+| <img src="docs/screenshots/3.0.1/export.png" width="300" alt="세로 1080p 영상, 초당 30프레임으로 설정한 오프닝 미리보기" /> | <img src="docs/screenshots/3.0.1/export-60.png" width="300" alt="가로 720p 영상에서 60 fps 부드럽게를 선택한 미리보기" /> |
 
 **60 fps가 보이지 않나요?** 기기가 선택한 방향과 해상도에서 60 fps로 영상을 만들 수 있을 때만 버튼이 나타납니다. 1080p에서 보이지 않으면 720p를 선택해 보세요. 제작 시간과 파일 크기를 줄이려면 30 fps를 사용하세요.
 
@@ -28,7 +40,7 @@ Google 지도 타임라인과 휴대폰 사진으로 여행 일기를 만듭니�
 
 | 홈 화면 | 앱 정보 |
 | :---: | :---: |
-| <img src="docs/screenshots/3.0.0/home.png" width="300" alt="My Travel Diary 3D 홈 화면의 앱 이름과 정보 아이콘" /> | <img src="docs/screenshots/3.0.0/about.png" width="300" alt="My Travel Diary 3D 버전 3.0.0, 빌드 14, 제작자와 업데이트 확인 버튼" /> |
+| <img src="docs/screenshots/3.0.1/home.png" width="300" alt="My Travel Diary 3D 홈 화면의 앱 이름과 정보 아이콘" /> | <img src="docs/screenshots/3.0.1/about.png" width="300" alt="My Travel Diary 3D 버전 3.0.1, 빌드 15, 제작자와 업데이트 확인 버튼" /> |
 
 **My Travel Diary 3D New** 또는 **My Travel Diary 3D**를 쓰고 있다면 기존 앱을 그대로 두고 3D APK를 설치하세요. 업데이트하면 여행 기록과 앱에 보관한 사진을 계속 사용할 수 있습니다.
 
@@ -38,14 +50,14 @@ Google 지도 타임라인과 휴대폰 사진으로 여행 일기를 만듭니�
 
 | 여정 재생 지도 설정 | 3배속 재생 |
 | :---: | :---: |
-| <img src="docs/screenshots/3.0.0/motion-modes.png" width="300" alt="3D 지도 설정에서 부드러운 재생을 선택한 화면" /> | <img src="docs/screenshots/3.0.0/fast.png" width="300" alt="나이아가라 폭포의 여름을 3배속으로 재생하는 화면" /> |
+| <img src="docs/screenshots/3.0.1/motion-modes.png" width="300" alt="3D 지도 설정에서 부드러운 재생을 선택한 화면" /> | <img src="docs/screenshots/3.0.1/fast.png" width="300" alt="나이아가라 폭포의 여름을 3배속으로 재생하는 화면" /> |
 
 <details>
 <summary>보스턴 시내에서 비행 구간까지 3배속으로 보기</summary>
 
-<img src="docs/screenshots/3.0.0/preview-3x.gif" width="384" alt="보스턴 시내 자동차 경로에서 공항을 거쳐 비행 경로로 전환되는 3D 지도" />
+<img src="docs/screenshots/3.0.1/preview-3x.gif" width="384" alt="보스턴 시내 자동차 경로에서 공항을 거쳐 비행 경로로 전환되는 3D 지도" />
 
-*Android 에뮬레이터에서 3.0.0의 실시간 재생 화면을 녹화했습니다. 이 GIF는 지도 전환을 보여 주는 예시입니다.*
+*Android 에뮬레이터에서 3.0.1의 실시간 재생 화면을 녹화했습니다. 이 GIF는 지도 전환을 보여 주는 예시입니다.*
 
 </details>
 
@@ -66,13 +78,13 @@ Google 지도 타임라인과 휴대폰 사진으로 여행 일기를 만듭니�
 
 | 여행 일기 | 사진을 고른 이유 | 여행 영상 만들기 |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/3.0.0/diary.png" width="280" alt="3D 지도 아래의 AI 사진 큐레이션 카드" /> | <img src="docs/screenshots/3.0.0/curation.png" width="280" alt="방문지 두 장면과 이동 구간 50%에서 고른 사진의 선정 이유" /> | <img src="docs/screenshots/3.0.0/export-wide.png" width="280" alt="720p 60 fps 가로 영상의 하이라이트 설정" /> |
+| <img src="docs/screenshots/3.0.1/diary.png" width="280" alt="3D 지도 아래의 AI 사진 큐레이션 카드" /> | <img src="docs/screenshots/3.0.1/curation.png" width="280" alt="방문지 두 장면과 이동 구간 50%에서 고른 사진의 선정 이유" /> | <img src="docs/screenshots/3.0.1/export-wide.png" width="280" alt="720p 60 fps 가로 영상의 하이라이트 설정" /> |
 
 - **어디에서 골랐나요?** 이동 사진에 전체 자리의 약 40%를 먼저 배정합니다. 긴 구간에서는 이미 고른 지점과 거리가 먼 사진을 우선합니다. 이동 사진이 적으면 남는 자리에 방문지 사진을 넣습니다.
 - **왜 이 사진인가요?** 기기에서 Google ML Kit로 장면과 얼굴을 분석합니다. 선명도와 구도, 표정, 명소와의 거리도 살피고 비슷한 장면이 반복되면 다른 사진에 우선순위를 줍니다.
 - **내가 고른 사진은요?** 사진을 열고 **Use as Representative Photo**를 누르세요. 직접 고른 대표 사진을 우선하고 같은 여행에서 비슷한 주제의 사진에 가산점을 줍니다. **사진 다시 고르기**를 눌러도 직접 지정한 사진은 유지됩니다.
 
-사진을 처음 분석할 때는 여행을 여는 데 시간이 걸릴 수 있습니다. 이 문서의 앱 화면은 Android 에뮬레이터에서 3.0.0 버전으로 촬영했습니다.
+사진을 처음 분석할 때는 여행을 여는 데 시간이 걸릴 수 있습니다. 이 문서의 앱 화면은 Android 에뮬레이터에서 3.0.1 버전으로 촬영했습니다.
 
 ## 여행 제목과 부제 고르기
 
@@ -80,7 +92,7 @@ Google 지도 타임라인과 휴대폰 사진으로 여행 일기를 만듭니�
 
 | 한국어 제목 추천 | 여행 사진책 |
 | :---: | :---: |
-| <img src="docs/screenshots/3.0.0/title-ko.png" width="300" alt="나이아가라 폭포의 여름과 자동 부제를 선택한 제목 편집 화면" /> | <img src="docs/screenshots/3.0.0/book-page.png" width="300" alt="여행 부제와 보스턴에서 보낸 첫날의 사진책" /> |
+| <img src="docs/screenshots/3.0.1/title-ko.png" width="300" alt="나이아가라 폭포의 여름과 자동 부제를 선택한 제목 편집 화면" /> | <img src="docs/screenshots/3.0.1/book-page.png" width="300" alt="여행 부제와 보스턴에서 보낸 첫날의 사진책" /> |
 
 1. 새 여행을 만들 때 **가져온 뒤 지역별 제목과 자동 부제 확인하기**를 켜 두세요. 기존 여행은 일기에서 제목을 누르거나 **여행 제목 추천 · 부제 편집**을 선택하세요.
 2. **한국어** 또는 **English**를 선택하세요. 한 번에 6개씩, **다른 추천 보기**로 언어별 세 묶음을 살펴볼 수 있습니다. 방문 지역을 특정하기 어려우면 날짜와 기간을 활용합니다.
@@ -91,9 +103,9 @@ Google 지도 타임라인과 휴대폰 사진으로 여행 일기를 만듭니�
 
 | 오프닝 | 이동 경로 | 엔딩 |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/3.0.0/opening.png" width="280" alt="여름의 끝, 뉴욕에서 이리호까지 영상의 첫 장면" /> | <img src="docs/screenshots/3.0.0/route.png" width="280" alt="3D 지도에서 뉴욕을 떠나 이리호로 향하는 자동차" /> | <img src="docs/screenshots/3.0.0/closing.png" width="280" alt="여행 기간과 이동 거리가 표시된 마지막 장면" /> |
+| <img src="docs/screenshots/3.0.1/opening.png" width="280" alt="여름의 끝, 뉴욕에서 이리호까지 영상의 첫 장면" /> | <img src="docs/screenshots/3.0.1/route.png" width="280" alt="3D 지도에서 뉴욕을 떠나 이리호로 향하는 자동차" /> | <img src="docs/screenshots/3.0.1/closing.png" width="280" alt="여행 기간과 이동 거리가 표시된 마지막 장면" /> |
 
-3.0.0에서 뉴욕과 이리호를 잇는 테스트 경로를 가로 MP4로 내보낸 뒤 세 장면을 추출했습니다. 지도 색은 현지 시각에 따라 바뀝니다. 이동 기록이 끊긴 구간에서는 카메라만 다음 지점으로 이동합니다.
+3.0.1에서 뉴욕과 이리호를 잇는 테스트 경로를 가로 MP4로 내보낸 뒤 세 장면을 추출했습니다. 지도 색은 현지 시각에 따라 바뀝니다. 이동 기록이 끊긴 구간에서는 카메라만 다음 지점으로 이동합니다.
 
 **여행 서재**에서 여러 여행의 장소와 글을 검색할 수 있습니다. 사진책은 장 제목과 글을 편집해 PDF로 저장하세요. 여러 여행에서 최대 12개 장을 골라 브라우저에서 열리는 오프라인 HTML 사진전도 만들 수 있습니다.
 
@@ -133,7 +145,7 @@ Google 지도 타임라인에서 내보낸 **JSON 파일**과 여행 중 찍은 
 
 여행 카드를 열고 **여정 재생**을 누르세요. 왼쪽 위에는 이동 수단과 거리, 오른쪽 위에는 날짜와 여행 일차가 표시됩니다. 재생 막대의 세로 눈금은 날짜, 작은 점은 사진이 나오는 지점입니다. 막대를 끌어 원하는 순간으로 이동하거나 속도와 음악을 바꿀 수 있습니다.
 
-<img src="docs/screenshots/3.0.0/portrait.png" width="300" alt="그랜드 캐니언 예시 여행의 세로 전체 화면 재생" />
+<img src="docs/screenshots/3.0.1/portrait.png" width="300" alt="그랜드 캐니언 예시 여행의 세로 전체 화면 재생" />
 
 차량이 선택한 사진의 경로상 위치에 도착하면 잠시 멈춥니다. 촬영 위치가 없거나 경로와 맞지 않으면 이동 기록과 촬영 시각을 이용해 위치를 추정합니다.
 

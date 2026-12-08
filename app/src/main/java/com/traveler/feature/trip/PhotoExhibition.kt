@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.util.Base64
 import android.util.Base64OutputStream
+import com.traveler.R
 import com.traveler.core.media.MediaBitmapDecoder
 import com.traveler.core.model.MediaItem
 import kotlinx.coroutines.currentCoroutineContext
@@ -61,8 +62,9 @@ internal object PhotoExhibition {
     internal fun htmlText(value: String) = value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
         .replace("\"", "&quot;").replace("'", "&#39;")
 
-    // The gallery contains freshly encoded pixels and explicitly selected text only.
-    suspend fun render(context: Context, frames: List<ExhibitionFrame>, progress: (Int) -> Unit): File {
+    // Only re-encoded pictures, selected text and the optional bundled score leave the app.
+    suspend fun render(context: Context, frames: List<ExhibitionFrame>, music: Boolean,
+                       progress: (Int) -> Unit): File {
         val root = File(context.cacheDir, "exports/exhibitions").apply { mkdirs() }
         val expiry = System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000
         root.listFiles()?.filter { it.isDirectory && it.lastModified() < expiry }?.forEach { it.deleteRecursively() }
@@ -96,6 +98,16 @@ internal object PhotoExhibition {
                     if (frame.note.isNotBlank()) put("<p class=\"note\">${htmlText(frame.note)}</p>")
                     if (frame.caption.isNotBlank()) put("<p class=\"caption\">${htmlText(frame.caption)}</p>")
                     put("</div></article>\n")
+                }
+                if (music) {
+                    currentCoroutineContext().ensureActive()
+                    put("<audio id=\"score\" loop preload=\"none\" src=\"data:audio/mp4;base64,")
+                    context.resources.openRawResource(R.raw.gallery_light).use { source ->
+                        Base64OutputStream(out, Base64.NO_WRAP or Base64.NO_CLOSE).use { encoded ->
+                            source.copyTo(encoded)
+                        }
+                    }
+                    put("\"></audio>")
                 }
                 put(template.substringAfter(SLOT))
             }

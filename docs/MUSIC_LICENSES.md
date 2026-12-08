@@ -31,7 +31,15 @@
 
 ---
 
-## 3. 오디오 재생 엔진 사양 (Audio Architecture)
+### Track 02 · 빛이 머문 자리
+
+사진전 자동 상영을 위해 만든 80초 길이의 피아노곡입니다. `tools/generate_gallery_music.py`에 24마디의 악보와 합성 과정이 들어 있습니다. 외부 녹음이나 샘플을 사용하지 않습니다.
+
+- `gallery_light.m4a` · AAC 112 kb/s · 44.1 kHz 스테레오 · 72 BPM
+- 사진전 설정에서 음악을 선택하면 HTML에 음원을 한 번만 넣습니다. 선택을 해제하면 음원을 넣지 않습니다.
+- 상영 중 음표 버튼은 현재 재생에만 적용됩니다. 음악 없이 공유하려면 사진전 설정에서 배경음악을 해제한 뒤 다시 저장하세요.
+
+## 3. 여정 재생 오디오 엔진 (Audio Architecture)
 
 * **컴포넌트**: `com.traveler.feature.map.audio.TravelSoundtrackPlayer`
 * **오디오 포커스**: `AudioAttributes.USAGE_MEDIA` 및 `AudioManager.OnAudioFocusChangeListener` 준수 (전화 수신/타 앱 실행 시 자동 일시정지 및 덕킹 지원).
