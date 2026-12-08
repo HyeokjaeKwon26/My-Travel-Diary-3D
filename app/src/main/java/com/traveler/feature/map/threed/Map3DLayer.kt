@@ -22,6 +22,8 @@ import com.traveler.feature.map.renderer.*
 import com.traveler.feature.map.story.TravelStoryTimeline
 import kotlinx.coroutines.*
 
+internal val LocalEcology = androidx.compose.runtime.compositionLocalOf<com.traveler.feature.map.environment.Ecology?> { null }
+
 @Composable
 fun Map3DLayer(model:TravelMapRenderModel,timeline:TravelStoryTimeline,state:TravelPlaybackState?, playing:Boolean=false,
                showOptions:Boolean=false, onDismissOptions:()->Unit={}, controlsBottomInset:Dp=112.dp,
@@ -33,6 +35,9 @@ fun Map3DLayer(model:TravelMapRenderModel,timeline:TravelStoryTimeline,state:Tra
     val preferences = remember { context.getSharedPreferences("scene_preferences", 0) }
     var motion by remember { mutableStateOf(MapMotion.restore(preferences.getString("motion",null))) }
     val offline = motion==MapMotion.OFFLINE
+    val theme = com.traveler.feature.map.LocalMapTheme.current
+    val environment = com.traveler.feature.map.environment.rememberEnvironment(model,theme.styled,offline,playing)
+    val ecology = environment.current?.frame(state)
     var qualityMode by remember { mutableStateOf(runCatching { QualityMode.valueOf(preferences.getString("qualityMode", "AUTO")!!) }.getOrDefault(QualityMode.AUTO)) }
     var qualityStatus by remember { mutableStateOf("자동 품질 조절") }
     val calm=true // RC4 intentionally ignores the older orbit/follow-heading preference.
@@ -83,11 +88,13 @@ fun Map3DLayer(model:TravelMapRenderModel,timeline:TravelStoryTimeline,state:Tra
     }
     Box(Modifier.fillMaxSize()) {
         if(use3D) {
-            if(scene!=null) Travel3DSurface(scene!!,state,calm,Modifier.fillMaxSize(),mapScale,internetMaps && !offline,{mapStatus=it},{sceneReady=it},qualityMode,{qualityStatus=it},
+            if(scene!=null && (!theme.styled || ecology!=null)) androidx.compose.runtime.CompositionLocalProvider(
+                LocalEcology provides ecology
+            ) { Travel3DSurface(scene!!,state,calm,Modifier.fillMaxSize(),mapScale,internetMaps && !offline,{mapStatus=it},{sceneReady=it},qualityMode,{qualityStatus=it},
                 motion, if (playing) playbackSpeed else 0f) {
                 message=it;use3D=false
-            } else CircularProgressIndicator(Modifier.align(Alignment.Center))
-        } else fallback()
+            } } else CircularProgressIndicator(Modifier.align(Alignment.Center))
+        } else androidx.compose.runtime.CompositionLocalProvider(LocalEcology provides ecology) { fallback() }
         if(use3D && !sceneReady) Column(Modifier.align(Alignment.Center),horizontalAlignment=Alignment.CenterHorizontally) {
             CircularProgressIndicator()
             Text("지도를 준비하고 있습니다",Modifier.padding(8.dp))
@@ -107,12 +114,14 @@ fun Map3DLayer(model:TravelMapRenderModel,timeline:TravelStoryTimeline,state:Tra
                 }
             }
             if (info.isNotEmpty()) Text(info.joinToString(" · "),color=Color(0xFFF4B860),fontSize=11.sp,lineHeight=14.sp)
-            Text("N ↑ · © OpenStreetMap contributors · Natural Earth",color=Color.White,fontSize=10.sp,lineHeight=13.sp,
+            Text("N ↑ · © OpenStreetMap contributors · Natural Earth" + if (com.traveler.feature.map.LocalMapTheme.current.styled) " · Mapzen / USGS" else "",color=Color.White,fontSize=10.sp,lineHeight=13.sp,
                 modifier=Modifier.clickable { uriHandler.openUri("https://www.openstreetmap.org/copyright") }.padding(vertical=2.dp))
         }
     }
     if(showOptions) AlertDialog(onDismissRequest=onDismissOptions,title={Text("3D map & terrain")},text={
         Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            com.traveler.feature.map.ThemePicker()
+            com.traveler.feature.map.environment.EnvironmentPanel(environment, offline)
             MapMotionPicker(motion) { motion=it;preferences.edit().putString("motion",it.name).apply() }
             HorizontalDivider()
             Text("기기 성능과 발열")

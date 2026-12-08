@@ -36,6 +36,16 @@ internal fun PlaybackControls(
     onMusic: () -> Unit, onFullscreen: () -> Unit, onClose: () -> Unit,
     modifier: Modifier = Modifier, marks: JourneyMarks = JourneyMarks()
 ) {
+    var choosing by remember { mutableStateOf(false) }
+    var resume by remember { mutableStateOf(false) }
+    val change = LocalThemeChange.current
+    if (choosing) {
+        val close = {
+            choosing = false
+            if (resume && !isPlaying) onPlayPause()
+        }
+        ThemeSheet(LocalMapTheme.current, false, close) { change(it); close() }
+    }
     val pressChanged by rememberUpdatedState(onPressChanged)
     BoxWithConstraints(modifier.fillMaxWidth().testTag("playback-controls")
          .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x99101A22))))
@@ -44,8 +54,8 @@ internal fun PlaybackControls(
         .then(if (fullscreen) Modifier.windowInsetsPadding(
             WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)) else Modifier)
         .padding(horizontal = 6.dp)
-        .background(Atlas.hud, RoundedCornerShape(20.dp))
-        .border(1.dp, Atlas.edge, RoundedCornerShape(20.dp))
+        .background(mapHud, RoundedCornerShape(mapCorner))
+        .border(1.dp, mapEdge, RoundedCornerShape(mapCorner))
         .padding(horizontal = 8.dp)
         .pointerInput(Unit) {
             // Observe without consuming: sliders/buttons still own their gestures.
@@ -60,6 +70,13 @@ internal fun PlaybackControls(
         }) {
         val oneRow = maxWidth >= 600.dp && LocalDensity.current.fontScale <= 1.3f
         val clock: @Composable () -> Unit = {
+            IconButton(onClick = {
+                resume = isPlaying
+                if (isPlaying) onPlayPause()
+                choosing = true
+            }, modifier = Modifier.size(48.dp).testTag("playback-theme")) {
+                Icon(Icons.Default.Palette, "지도 테마", tint = Atlas.paper, modifier = Modifier.size(21.dp))
+            }
             Text(timeLabel, color = Atlas.brass, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1,
                 modifier = Modifier.testTag("playback-time"))
         }

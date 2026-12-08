@@ -81,10 +81,10 @@ internal fun JourneyRule(progress: Float, marks: JourneyMarks, modifier: Modifie
 internal fun BoxScope.AtlasOverview(timeline: TravelStoryTimeline, edition: String, play: () -> Unit) {
     val km = remember(timeline) { String.format(Locale.US, "%,.1f km", timeline.totalTripDistanceMeters / 1000) }
     Row(Modifier.align(Alignment.TopStart).padding(12.dp)
-        .background(Atlas.hud, RoundedCornerShape(12.dp)).border(1.dp, Atlas.edge, RoundedCornerShape(12.dp))
+        .background(mapHud, RoundedCornerShape(12.dp)).border(1.dp, mapEdge, RoundedCornerShape(12.dp))
         .padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(edition, color = Atlas.brass, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-        Spacer(Modifier.padding(horizontal = 9.dp).height(13.dp).width(1.dp).background(Atlas.edge))
+        Spacer(Modifier.padding(horizontal = 9.dp).height(13.dp).width(1.dp).background(mapEdge))
         Text(km, color = Atlas.paper, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
     }
     Button(onClick = play, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 12.dp)

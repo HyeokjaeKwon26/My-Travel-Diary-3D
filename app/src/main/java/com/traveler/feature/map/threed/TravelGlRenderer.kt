@@ -1,6 +1,8 @@
 package com.traveler.feature.map.threed
 
 import android.content.Context
+import com.traveler.feature.map.JourneyTheme
+import com.traveler.feature.map.MapSymbols
 import android.graphics.BitmapFactory
 import android.opengl.GLES20 as GL
 import android.opengl.GLUtils
@@ -21,6 +23,17 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
                        val streets:StreetMapSession=StreetMapSession(context),
                        private val asyncMaps:Boolean=false,private val onMapReady:()->Unit={}) {
     // Set only by the offline encoder. Interactive map rendering keeps its own style.
+    internal var ecology: com.traveler.feature.map.environment.Ecology? = null
+    private var paintedEcology: com.traveler.feature.map.environment.Ecology? = null
+    internal var primeAtlas = false
+    internal var theme = JourneyTheme.ORIGINAL
+    private var symbolTexture = 0
+    private var grove: UprightGrove? = null
+    private var edgeUniform = 0
+    private var aheadUniform = 0
+    private val landmarks by lazy {
+        scene.model.visits.map { EarthGeometry.position(it.location,scene.ground(it.location) ?: 0.0) }
+    }
     internal var filmExport = false
     internal var flight: FilmFlight? = null
     internal var flightIndex = 0
@@ -28,7 +41,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
     private var plannedTiles = StreetTilePlan(emptyList(),0)
     internal var filmShot: com.traveler.feature.video.FilmShot? = null
     private var filmEye = Vec3(0.0,0.0,0.0)
-    private val filmNames by lazy { FilmGlLabels(scene, BundledBasemapCache.load(context).first.places) }
+    private val filmNames by lazy { FilmGlLabels(scene, BundledBasemapCache.load(context).first.places,theme) }
     internal fun annotate(canvas: android.graphics.Canvas, state: TravelPlaybackState) {
         val shot = filmShot ?: return
         if (filmExport && !state.isTitleCardActive && !state.isEndCardActive)
@@ -98,6 +111,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
             void main(){
                 vec3 p=aPosition;
                 vColor=aColor; vUv=aUv; vGlobeUv=aUv;
+                if(uUseTexture < -1.5) { gl_Position=vec4(aPosition,1.0); vOverview=vec2(-1.0); return; }
                 if(uUseTexture < -0.5) { p+=vec3(aUv,aColor.a)*uRouteScale;vColor.a=1.0; }
                 gl_Position=uMatrix*vec4(p,1.0);
                 vOverview=vec2(-1.0);
@@ -150,8 +164,19 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
             uniform float uUseTexture; uniform float uAlpha;
             uniform vec4 uFilm; // active, dark, inverse viewport height, reserved
             uniform vec3 uLand, uWater;
+            uniform vec3 uEdge, uAhead;
+            const bool styled = ${theme.styled};
+            const bool pixel = ${theme == JourneyTheme.PIXEL};
             uniform vec4 uTrail; // travelled fraction, amber rgb
             void main(){
+                if(uUseTexture < -2.5) {
+                    vec4 sprite=texture2D(uTexture,vUv);
+                    vec3 haze=mix(vec3(.94,.92,.78),vec3(.32,.42,.52),uFilm.y);
+                    sprite.rgb=mix(sprite.rgb,haze*sprite.a,vColor.b*.58);
+                    gl_FragColor=sprite*vColor.a;
+                    return;
+                }
+                if(uUseTexture < -1.5) { gl_FragColor=texture2D(uTexture,vUv); return; }
                 vec4 c=vColor;
                 if(uUseTexture>1.5){
                     bool inside=vUv.x>=0.0 && vUv.x<=1.0 && vUv.y>=0.0 && vUv.y<=1.0;
@@ -169,7 +194,12 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
                     }
                     c*=surface;
                 } else if(uUseTexture>0.5) c*=contextMap();
-                if(uFilm.x>0.5 && uUseTexture>0.5){
+                if(styled && uUseTexture>1.5) {
+                    vec3 raw=c.rgb/max(vec3(.16),vColor.rgb);
+                    float shade=clamp((vColor.r-1.0)*1.48+1.0,.54,1.15);
+                    if(pixel) shade=floor(shade*8.0+.5)/8.0;
+                    c.rgb=raw*shade;
+                } else if(uFilm.x>0.5 && uUseTexture>0.5){
                     // Preserve relief shading separately from the atlas tint.
                     vec3 raw=c.rgb/max(vec3(.16),vColor.rgb);
                     float water=smoothstep(.025,.15,raw.b-raw.r);
@@ -186,10 +216,11 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
                     // Mesh carries distance fraction and provenance, not a second animation clock.
                     float ahead=step(uTrail.x+.00001,vColor.r);
                     float dash=fract(vColor.b);
-                    if((ahead>.5 && dash>.22) || (vColor.g>.5 && dash>.68)) discard;
+                    if((ahead>.5 && dash>(styled ? .32 : .22)) || (vColor.g>.5 && dash>(styled ? .86 : .68))) discard;
                     vec3 edge=mix(vec3(1.0,.96,.87),vec3(.08,.11,.18),uFilm.y);
                     c.rgb=(uFilm.w>.5) ? edge : mix(uTrail.yzw,mix(vec3(.25,.21,.29),vec3(.85,.86,.90),uFilm.y),ahead);
-                    c.a*=mix(1.0,.58,ahead);
+                    if (styled) c.rgb=uFilm.w>.5 ? uEdge : mix(uTrail.yzw,uAhead,ahead);
+                    else c.a*=mix(1.0,.58,ahead);
                 }
                 gl_FragColor=vec4(c.rgb,c.a*uAlpha);
             }
@@ -214,6 +245,20 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         landUniform=GL.glGetUniformLocation(program,"uLand")
         waterUniform=GL.glGetUniformLocation(program,"uWater")
         routeUniform=GL.glGetUniformLocation(program,"uTrail")
+        edgeUniform=GL.glGetUniformLocation(program,"uEdge")
+        aheadUniform=GL.glGetUniformLocation(program,"uAhead")
+        if (theme.styled) {
+            val id=IntArray(1)
+            GL.glGenTextures(1,id,0)
+            symbolTexture=id[0]
+            GL.glBindTexture(GL.GL_TEXTURE_2D,symbolTexture)
+            val filter = if (theme == JourneyTheme.PIXEL) GL.GL_NEAREST else GL.GL_LINEAR
+            GL.glTexParameteri(GL.GL_TEXTURE_2D,GL.GL_TEXTURE_MIN_FILTER,filter)
+            GL.glTexParameteri(GL.GL_TEXTURE_2D,GL.GL_TEXTURE_MAG_FILTER,filter)
+            GL.glTexParameteri(GL.GL_TEXTURE_2D,GL.GL_TEXTURE_WRAP_S,GL.GL_CLAMP_TO_EDGE)
+            GL.glTexParameteri(GL.GL_TEXTURE_2D,GL.GL_TEXTURE_WRAP_T,GL.GL_CLAMP_TO_EDGE)
+            GLUtils.texImage2D(GL.GL_TEXTURE_2D,0,MapSymbols.get(context,theme).bitmap,0)
+        }
         val ids=IntArray(1); GL.glGenTextures(1,ids,0); texture=ids[0]
         GL.glBindTexture(GL.GL_TEXTURE_2D,texture)
         GL.glTexParameteri(GL.GL_TEXTURE_2D,GL.GL_TEXTURE_MIN_FILTER,GL.GL_LINEAR)
@@ -224,9 +269,9 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
             val bmp=BitmapFactory.decodeStream(it) ?: error("World texture unavailable")
             GLUtils.texImage2D(GL.GL_TEXTURE_2D,0,bmp,0); bmp.recycle()
         }
-        mapDrape=OfflineMapDrape(context)
+        mapDrape=OfflineMapDrape(context,theme)
         val lowRam=(context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).isLowRamDevice
-        atlasPainter=MapAtlasPainter(context,streets,filmExport,if (asyncMaps && lowRam) 1024 else 2048)
+        atlasPainter=MapAtlasPainter(context,streets,filmExport,if (asyncMaps && lowRam) 1024 else 2048,theme)
         if(asyncMaps) atlasWorker=MapAtlasWorker(atlasPainter::prepare,
             { atlasPainter.recycle(it.bitmap) },atlasPainter::close,onMapReady)
         if (asyncMaps || filmExport) {
@@ -319,8 +364,12 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         run {
             fun rgb(id: Int, color: Int) = GL.glUniform3f(id, ((color shr 16) and 255)/255f,
                 ((color shr 8) and 255)/255f, (color and 255)/255f)
-            rgb(landUniform,light.land)
-            rgb(waterUniform,light.water)
+            rgb(landUniform,if (theme.styled) theme.land else light.land)
+            rgb(waterUniform,if (theme.styled) theme.water else light.water)
+            if (theme.styled) {
+                rgb(edgeUniform,theme.casing)
+                rgb(aheadUniform,theme.ahead)
+            }
         }
         GL.glActiveTexture(GL.GL_TEXTURE0); GL.glBindTexture(GL.GL_TEXTURE_2D,texture); GL.glUniform1i(textureUniform,0)
         val center = centerPoint
@@ -346,10 +395,20 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
             streets.request(StreetTilePlan(emptyList(),0))
             mapFrameReady=true
         }
+        if (theme.styled && distance<.15 && mapWindow!=null) ecology?.let { layer ->
+            val vegetation = grove ?: UprightGrove(scene,theme).also { grove=it }
+            vegetation.render(layer,matrix,center,eye,distance,width,height) { data,n ->
+                draw(Mesh(data,n),GL.GL_TRIANGLES,1f,-3)
+            }
+            GL.glBindTexture(GL.GL_TEXTURE_2D,texture)
+        }
         anticipate(state,detailWidth,detailHeight,calm)
         mapAvailable=distance>=.1 || mapWindow!=null
         GL.glUniform1f(routeScaleUniform,max(8.0/EarthGeometry.R,distance*2*tan(Math.toRadians(21.0))*2.2/max(1,height)).toFloat())
         // Offset the ribbons by a fraction of the depth buffer, never through the far side of Earth.
+        // In the local view, draw the trail as an overlay so relief cannot cut holes in it.
+        // Retain depth testing at planetary distances to hide the far hemisphere.
+        if (theme.styled && distance<.1) GL.glDisable(GL.GL_DEPTH_TEST)
         GL.glEnable(GL.GL_POLYGON_OFFSET_FILL)
         GL.glPolygonOffset(-1.2f, -3f)
         // Do not show future / return paths over the current journey during playback.
@@ -360,18 +419,27 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
             val alpha=if(state==null || state.isTitleCardActive || state.isEndCardActive) (if (filmExport) .85f else 1f) else if(i==routeIndex) 1f else if(r.endMs<=state.storyTimeMs) .22f else 0f
             if(alpha>0) {
                 val fraction = if(i == routeIndex) state?.routeFraction?.toFloat() ?: 0f else 1f
-                val gold = if (!filmExport && (state == null || state.isTitleCardActive || state.isEndCardActive)) 0xff146457.toInt() else light.gold
+                val gold = if (theme.styled) theme.route else if (!filmExport && (state == null || state.isTitleCardActive || state.isEndCardActive)) 0xff146457.toInt() else light.gold
                 GL.glUniform4f(routeUniform,fraction,((gold shr 16) and 255)/255f,((gold shr 8) and 255)/255f,(gold and 255)/255f)
                 val unit = (distance*2*tan(Math.toRadians(21.0))*min(width,height)/(360.0*height)).toFloat()
                 GL.glUniform4f(filmUniform,1f,dark,1f/height,1f)
-                GL.glUniform1f(routeScaleUniform,unit * (if (filmExport) 2.45f else if (state == null) 3.6f else 2.7f))
+                GL.glUniform1f(routeScaleUniform,unit * (if (theme.styled) 4.6f else if (filmExport) 2.45f else if (state == null) 3.6f else 2.7f))
                 draw(mesh,GL.GL_TRIANGLES,alpha*.85f,-1)
                 GL.glUniform4f(filmUniform,1f,dark,1f/height,0f)
-                GL.glUniform1f(routeScaleUniform,unit * (if (filmExport) 1.45f else if (state == null) 2.4f else 1.8f))
+                GL.glUniform1f(routeScaleUniform,unit * (if (theme.styled) 2.7f else if (filmExport) 1.45f else if (state == null) 2.4f else 1.8f))
                 draw(mesh,GL.GL_TRIANGLES,alpha,-1)
             }
         }
         GL.glDisable(GL.GL_POLYGON_OFFSET_FILL)
+        if (theme.styled) {
+            val car = motion?.takeIf {
+                state.currentTransportMode == TransportMode.CAR &&
+                    state.currentVisit == null && !state.isRecordingGap && !state.isTitleCardActive && !state.isEndCardActive
+            }
+            drawSymbols(width,height,eye,car)
+            if (car != null) return
+            GL.glEnable(GL.GL_DEPTH_TEST)
+        }
         if(state!=null && motion!=null && !state.isRecordingGap && !state.isTitleCardActive && !state.isEndCardActive) {
             val mode=state.currentTransportMode
             val modelSize=VehicleAnimation.scale(distance,width,height,mode) * (if (filmExport) .59 else .72)
@@ -416,6 +484,56 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
             draw(Mesh(vehicleBuffer,toy.size/7),GL.GL_TRIANGLES)
         }
         GL.glDisable(GL.GL_DEPTH_TEST)
+    }
+
+    /** Use the ribbon's world-space sample. Sprites stay upright on steep slopes. */
+    private fun drawSymbols(width: Int, height: Int, eye: Vec3, car: SceneMotion?) {
+        val unit = min(width,height)/360f
+        GL.glDisable(GL.GL_DEPTH_TEST)
+        GL.glActiveTexture(GL.GL_TEXTURE0)
+        GL.glBindTexture(GL.GL_TEXTURE_2D,symbolTexture)
+        GL.glBlendFunc(GL.GL_ONE,GL.GL_ONE_MINUS_SRC_ALPHA)
+        fun project(p: Vec3): Pair<Float,Float>? {
+            if (p.dot(eye-p)<=0) return null
+            fun row(i: Int) = matrix[i]*p.x+matrix[i+4]*p.y+matrix[i+8]*p.z+matrix[i+12]
+            val w=row(3)
+            if (w<=0) return null
+            val x=(row(0)/w).toFloat()
+            val y=(row(1)/w).toFloat()
+            if (abs(x)>1.15f || abs(y)>1.15f) return null
+            return Pair(x,y)
+        }
+        fun stamp(point: Pair<Float,Float>, vehicle: Boolean, flip: Boolean) {
+            val size = unit * (if (vehicle) 56 else 46)
+            val y = point.second + size*(if (vehicle) .22f else .73f)/height
+            val v = if (vehicle) .5f else 0f
+            vehicleBuffer.clear()
+            for (i in 0..3) {
+                val right = i%2==1
+                val top = i<2
+                val x = point.first + (if (right) size else -size)/width
+                vehicleBuffer.put(x).put(y+(if (top) size else -size)/height).put(0f)
+                repeat(4) { vehicleBuffer.put(1f) }
+                vehicleBuffer.put(if (right xor flip) .998f else .502f).put(v+if (top) .002f else .498f)
+            }
+            draw(Mesh(vehicleBuffer,4),GL.GL_TRIANGLE_STRIP,1f,-2)
+        }
+        val occupied=ArrayList<Pair<Float,Float>>()
+        val anchor=car?.let { project(it.position) }
+        if (anchor!=null) occupied.add(anchor)
+        for (p in landmarks) {
+            val xy=project(p) ?: continue
+            if (occupied.any { hypot((xy.first-it.first)*width,(xy.second-it.second)*height)<94*unit }) continue
+            stamp(xy,false,false)
+            occupied.add(xy)
+            if (occupied.size>=14) break
+        }
+        if (anchor!=null) {
+            val right=Vec3(matrix[0].toDouble(),matrix[4].toDouble(),matrix[8].toDouble())
+            stamp(anchor,true,car.forward.dot(right)<0)
+        }
+        GL.glBindTexture(GL.GL_TEXTURE_2D,texture)
+        GL.glBlendFunc(GL.GL_SRC_ALPHA,GL.GL_ONE_MINUS_SRC_ALPHA)
     }
 
     private fun buildTerrain(pack:com.traveler.core.terrain.TerrainPack):Mesh {
@@ -547,16 +665,16 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         // A changing visible tile list alone does not change the pixels. Avoid full uploads
         // as the viewport moves over uncached streets, or while the device is offline.
         val content=if (asyncMaps) streets.visibleContent(plan) else plan.tiles.toSet()
-        if (lastContent != content || lastWindow != requestWindow || !asyncMaps) {
+        if (lastContent != content || lastWindow != requestWindow || !asyncMaps || lastRequest?.ecology !== ecology) {
             lastContent=content
             lastWindow=requestWindow
             // A prepared reference atlas is already final until a visible cached tile arrives.
             val tiles=if (asyncMaps && content.isEmpty()) emptySet() else plan.tiles.toSet()
             // Reading a frozen PNG into the LRU cannot invalidate the already painted film atlas.
-            lastRequest=AtlasRequest(requestWindow,tiles,if (run != null) 0L else streets.version)
+            lastRequest=AtlasRequest(requestWindow,tiles,if (run != null) 0L else streets.version,ecology)
         }
         val request=lastRequest!!
-        val changed=mapWindow!=requestWindow || mapRevision!=request.revision || paintedTiles!=request.tiles
+        val changed=paintedEcology !== ecology || mapWindow!=requestWindow || mapRevision!=request.revision || paintedTiles!=request.tiles
         val duration=motionMode.fadeMs(speed)
         var mix = when {
             previousWindow == null -> 1f
@@ -564,11 +682,14 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
             asyncMaps -> mixProgress(now-transitionStart,duration)
             else -> 1f
         }
-        val atlas=if(asyncMaps) {
+        val atlas=if (primeAtlas && changed) {
+            primeAtlas=false
+            atlasPainter.prepare(request)
+        } else if(asyncMaps) {
             atlasWorker!!.request(request)
             // Coalesce rapid tile arrivals during a dissolve. A seek outside coverage wins immediately.
             if (mix>=1f || mapWindow?.containsCenter(p.x,p.y,wanted.span)!=true)
-                atlasWorker!!.take(requestWindow) else null
+                atlasWorker!!.take(requestWindow,ecology) else null
         } else if(changed) atlasPainter.prepare(request) else null
         GL.glActiveTexture(GL.GL_TEXTURE1)
         if (atlas!=null) {
@@ -604,10 +725,11 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
                 }
                 mapWindow=atlas.request.window
                 localBase=Mesh(atlas.base,atlas.base.capacity()/9)
+                paintedEcology=atlas.request.ecology
                 mapRevision=atlas.request.revision;paintedTiles=atlas.request.tiles
             } finally { atlasPainter.recycle(atlas.bitmap) }
         } else GL.glBindTexture(GL.GL_TEXTURE_2D,mapTexture)
-        mapFrameReady=mapWindow==requestWindow && mapRevision==request.revision && paintedTiles==request.tiles
+        mapFrameReady=paintedEcology === ecology && mapWindow==requestWindow && mapRevision==request.revision && paintedTiles==request.tiles
         val w=mapWindow
         if(w!=null) GL.glUniform4f(mapBoundsUniform,w.x.toFloat(),w.y.toFloat(),(1/w.span).toFloat(),0f)
         val overview=overviewWindow
@@ -672,7 +794,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         val dy=candidate.span*.24*min(1.0,height.toDouble()/width)
         if (frame.distance<.1) streets.prepareCached(StreetTilePlan.visible(MapFootprint(cx-dx,cy-dy,cx+dx,cy+dy),width,height,scale))
         else streets.prepareCached(null)
-        if (mapFrameReady || state==null) atlasWorker?.anticipate(AtlasRequest(candidate,emptySet(),-2L))
+        if (mapFrameReady || state==null) atlasWorker?.anticipate(AtlasRequest(candidate,emptySet(),-2L,ecology))
     }
 
 
@@ -739,6 +861,9 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         else if(::atlasPainter.isInitialized) atlasPainter.close()
         streets.close();terrain.clear();routes=emptyList();world=null;localBase=null;mapWindow=null;requestedWindow=null
         if(program!=0) GL.glDeleteProgram(program)
+        grove?.release();grove=null
+        if (symbolTexture != 0) GL.glDeleteTextures(1,intArrayOf(symbolTexture),0)
+        symbolTexture = 0
         GL.glDeleteTextures(4,intArrayOf(texture,mapTexture,spareTexture,overviewTexture),0)
         overviewTexture=0;overviewWindow=null
         spareTexture=0;spareAllocated=false;previousWindow=null;lastWindow=null;forecast=null;blending=false

@@ -8,7 +8,8 @@ import kotlin.math.*
 
 /** One bounded, reusable local atlas, shared by the screen and video renderer.
  * Geometry comes from bundled cartography; elevation availability never gates the map. */
-class OfflineMapDrape(context: Context) {
+class OfflineMapDrape(context: Context, theme: com.traveler.feature.map.JourneyTheme = com.traveler.feature.map.JourneyTheme.ORIGINAL) {
+    internal val art = if (theme.styled) com.traveler.feature.map.MapArt(context,theme,groundOnly=true) else null
     private val maps = BundledBasemapCache.load(context)
     private val base = maps.first
     private val detail = maps.second
@@ -39,8 +40,9 @@ class OfflineMapDrape(context: Context) {
     fun rasterize(w: Window, size: Int = 2048, film: Boolean = false): Bitmap {
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        canvas.drawColor(WATER)
+        canvas.drawColor(art?.theme?.water ?: WATER)
         val scale = size / w.span
+        art?.prepare(w.x,w.y,scale,size*.36f)
         fun intersects(minX: Float, maxX: Float, minY: Float, maxY: Float, shift: Int) =
             maxX + shift >= w.x && minX + shift <= w.x + w.span &&
                 maxY >= w.y && minY <= w.y + w.span
@@ -58,10 +60,15 @@ class OfflineMapDrape(context: Context) {
                 if (!intersects(p.minWx,p.maxWx,p.minWy,p.maxWy,shift)) continue
                 path.reset(); path.fillType = Path.FillType.EVEN_ODD
                 for (ring in p.rings) line(ring.worldCoords,shift,true)
-                paint.color = if (urban) URBAN else if (p.isLake) WATER else LAND
+                paint.color = when {
+                    urban -> if (art == null) URBAN else 0x38895931
+                    p.isLake -> art?.theme?.water ?: WATER
+                    else -> art?.theme?.land ?: LAND
+                }
                 canvas.drawPath(path,paint)
+                if (!urban && !p.isLake) art?.paintLand(canvas,path)
                 if (!urban) {
-                    paint.style = Paint.Style.STROKE; paint.strokeWidth = 1.5f; paint.color = COAST
+                    paint.style = Paint.Style.STROKE; paint.strokeWidth = 1.5f; paint.color = art?.theme?.ink ?: COAST
                     canvas.drawPath(path,paint); paint.style = Paint.Style.FILL
                 }
             }
@@ -70,12 +77,17 @@ class OfflineMapDrape(context: Context) {
         polygons(detail.polygons,true)
         // Water is above urban areas, including islands/holes preserved by even-odd paths.
         polygons(base.polygons.filter { it.isLake })
+        art?.relief(canvas)
         val named = mutableListOf<Triple<String, Float, Float>>()
         fun lines(lines: List<PreparedBasemapBoundary>) {
             paint.style = Paint.Style.STROKE; paint.strokeJoin = Paint.Join.ROUND
             for (b in lines) for (shift in -1..1) {
                 if (!intersects(b.minWx,b.maxWx,b.minWy,b.maxWy,shift)) continue
                 path.reset(); line(b.worldCoords,shift,false)
+                if (b.boundaryType == "RIVER" && art != null) {
+                    art.river(canvas,path,b.name)
+                    continue
+                }
                 when(b.boundaryType) {
                     "ROAD" -> {
                         paint.color = if (film) Color.rgb(203,199,179) else ROAD_EDGE; paint.strokeWidth = if (film) 4.5f else 6f; canvas.drawPath(path,paint)

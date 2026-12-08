@@ -30,8 +30,10 @@ class TravelVideoRenderer(
     private val sceneGeometry: com.traveler.feature.map.threed.SceneGeometry =
         com.traveler.feature.map.threed.SceneGeometry(renderModel, timeline, emptyList()),
     private val streetCacheDirectory: java.io.File? = null,
-    private val tripStartDateIso: String? = null
+    private val tripStartDateIso: String? = null,
+    private val mapTheme: com.traveler.feature.map.JourneyTheme = com.traveler.feature.map.JourneyTheme.ORIGINAL
 ) {
+    internal var environment: com.traveler.feature.map.environment.TripEnvironment? = null
     private val mapRenderer = TravelMapRenderer(basemapStream).apply {
         RegionalBasemapCache.preparedRegionalBasemap?.let { setPreparedRegionalBasemap(it) }
     }
@@ -59,9 +61,10 @@ class TravelVideoRenderer(
         surface.makeCurrent()
         val gl = glRenderer ?: com.traveler.feature.map.threed.TravelGlRenderer(context, sceneGeometry,
             com.traveler.feature.map.threed.StreetMapSession(context,cacheDirectory=streetCacheDirectory ?: java.io.File(context.cacheDir,"street_maps_v1")))
-            .also { it.filmExport = true; it.initialize(); glRenderer = it }
+            .also { it.filmExport = true; it.theme = mapTheme; it.initialize(); glRenderer = it }
         val state = mapState(storySeconds)
         val shot = direction.shot(state, storySeconds)
+        gl.ecology=environment?.frame(state)
         gl.flight = flight
         gl.flightIndex = flight?.index(storySeconds) ?: 0
         gl.filmShot = shot
@@ -131,7 +134,7 @@ class TravelVideoRenderer(
                 true, elapsed, opacity, opening?.subtitle.orEmpty())
             if (opacity == 1f) return
         }
-        overlay.credit(canvas,width,height)
+        overlay.credit(canvas,width,height,mapTheme.styled)
     }
 
     private fun dissolve(seconds: Float, duration: Float): Float = easeFilm(seconds / duration)

@@ -11,12 +11,16 @@ import java.nio.FloatBuffer
 import java.util.concurrent.Executors
 import kotlin.math.floor
 
-internal data class AtlasRequest(val window: OfflineMapDrape.Window, val tiles: Set<StreetTile>, val revision: Long)
+internal data class AtlasRequest(val window: OfflineMapDrape.Window, val tiles: Set<StreetTile>, val revision: Long,
+    val ecology: com.traveler.feature.map.environment.Ecology? = null) {
+    fun matches(other: AtlasRequest?) = window == other?.window && ecology === other.ecology
+}
 internal data class MapAtlas(val request: AtlasRequest, val bitmap: Bitmap, val base: FloatBuffer)
 
 /** One owner for raster/mesh preparation. Export calls it synchronously; live playback uses a worker. */
-internal class MapAtlasPainter(context: Context, private val streets: StreetMapSession, private val film: Boolean = false, private val size: Int = 2048) : AutoCloseable {
-    private val drape by lazy { OfflineMapDrape(context) }
+internal class MapAtlasPainter(context: Context, private val streets: StreetMapSession, private val film: Boolean = false, private val size: Int = 2048,
+    private val theme: com.traveler.feature.map.JourneyTheme = com.traveler.feature.map.JourneyTheme.ORIGINAL) : AutoCloseable {
+    private val drape by lazy { OfflineMapDrape(context,theme) }
     private var window: OfflineMapDrape.Window? = null
     private var reference: Bitmap? = null
     private var base: FloatBuffer? = null
@@ -24,7 +28,8 @@ internal class MapAtlasPainter(context: Context, private val streets: StreetMapS
     private var closed = false
 
     fun prepare(request: AtlasRequest): MapAtlas {
-        if (window != request.window) {
+        if (window != request.window || drape.art?.ecology !== request.ecology) {
+            drape.art?.ecology = request.ecology
             reference?.recycle()
             reference = drape.rasterize(request.window, size=size, film = film)
             base = buildBase(request.window)
@@ -37,6 +42,8 @@ internal class MapAtlasPainter(context: Context, private val streets: StreetMapS
         try {
             val canvas = Canvas(bitmap)
             canvas.drawBitmap(reference!!, 0f, 0f, null)
+            val wash = if (theme.styled && request.tiles.isNotEmpty())
+                canvas.saveLayerAlpha(0f,0f,size.toFloat(),size.toFloat(),48) else null
             if (film) {
                 // Decode, draw and release in bounded batches. A late batch cannot evict
                 // an earlier tile before its pixels have been copied into the atlas.
@@ -46,6 +53,7 @@ internal class MapAtlasPainter(context: Context, private val streets: StreetMapS
                     streets.paint(canvas,request.window,bitmap.width,plan)
                 }
             } else streets.paint(canvas, request.window, bitmap.width, StreetTilePlan(request.tiles.toList(), 0))
+            if (wash != null) canvas.restoreToCount(wash)
             return MapAtlas(request, bitmap, base!!)
         } catch (e: Throwable) { recycle(bitmap); throw e }
     }
@@ -105,7 +113,7 @@ internal class MapAtlasWorker(
     fun request(request: AtlasRequest) = synchronized(lock) {
         if (closed || wanted == request) return@synchronized
         wanted = request; pending = request
-        if (preview?.request?.window==request.window) {
+        if (request.matches(preview?.request)) {
             completed?.let(recycle)
             completed=preview;preview=null;prediction=null
             if (request.tiles.isEmpty()) {
@@ -116,11 +124,11 @@ internal class MapAtlasWorker(
         if (!running) { running = true; executor.execute { drain() } }
     }
 
-    fun take(window: OfflineMapDrape.Window): MapAtlas? = synchronized(lock) {
+    fun take(window: OfflineMapDrape.Window, ecology: com.traveler.feature.map.environment.Ecology? = null): MapAtlas? = synchronized(lock) {
         failure?.let { failure = null; throw IllegalStateException("Map preparation failed", it) }
         val result = completed ?: return@synchronized null
         completed = null
-        if (result.request.window == window) result else { recycle(result); null }
+        if (result.request.window == window && result.request.ecology === ecology) result else { recycle(result); null }
     }
 
     private fun drain() {
@@ -147,7 +155,7 @@ internal class MapAtlasWorker(
             }
             val publish = synchronized(lock) {
                 if (closed) { recycle(result); false }
-                else if (speculative && pending?.window==request.window && pending?.tiles?.isEmpty()==true) {
+                else if (speculative && request.matches(pending) && pending?.tiles?.isEmpty()==true) {
                     // The camera arrived while the worker was still painting the forecast.
                     completed?.let(recycle)
                     completed=result.copy(request=checkNotNull(pending))
@@ -155,7 +163,7 @@ internal class MapAtlasWorker(
                     true
                 } else if (speculative && prediction==request && wanted?.window!=request.window) {
                     preview?.let(recycle);preview=result;false
-                } else if (wanted?.window != request.window) { recycle(result); false }
+                } else if (!request.matches(wanted)) { recycle(result); false }
                 else { completed?.let(recycle); completed = result; true }
             }
             if (publish) ready()

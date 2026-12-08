@@ -1,5 +1,8 @@
 package com.traveler.feature.video.ui
 
+import com.traveler.feature.map.JourneyTheme
+import com.traveler.feature.map.ThemeTarget
+import com.traveler.feature.map.ThemePicker
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
@@ -64,6 +67,7 @@ fun ExportVideoDialog(
     val coroutineScope = rememberCoroutineScope()
 
     var selectedProfile by rememberSaveable(trip.id) { mutableStateOf(StoryDurationProfile.STANDARD) }
+    var movieTheme by rememberSaveable(trip.id) { mutableStateOf(ThemeTarget.EXPORT.read(context)) }
     var prefer60 by rememberSaveable(trip.id) { mutableStateOf(false) }
     var resolution by rememberSaveable(trip.id) { mutableStateOf(VideoResolution.FULL_HD) }
     var includeMusic by rememberSaveable(trip.id) { mutableStateOf(true) }
@@ -77,6 +81,7 @@ fun ExportVideoDialog(
     LaunchedEffect(activeTask?.id) {
         val task = activeTask ?: return@LaunchedEffect
         activeTaskId = task.id
+        movieTheme = JourneyTheme.from(task.options["mapTheme"])
         prefer60 = task.options["fps"] == "60"
         VideoResolution.values().find { it.name == task.options["resolution"] }?.let { resolution = it }
         StoryDurationProfile.values().find { it.name == task.options["profile"] }?.let { selectedProfile = it }
@@ -159,7 +164,7 @@ fun ExportVideoDialog(
         runCatching {
             activeTaskId = TravelTasks.enqueue(context, TravelTask(
                 kind = "VIDEO", label = "${trip.title} 영상 제작", trips = listOf(trip.id), options = mapOf(
-                    "profile" to selectedProfile.name, "resolution" to resolution.name, "fps" to fps.toString(),
+                    "mapTheme" to movieTheme.id, "profile" to selectedProfile.name, "resolution" to resolution.name, "fps" to fps.toString(),
                     "music" to includeMusic.toString(), "privacy" to generalizeHomeAddress.toString())))
         }.onFailure { exportState = VideoExportState.Error(it.message ?: "작업을 시작하지 못했습니다.") }
     }
@@ -211,6 +216,11 @@ fun ExportVideoDialog(
                                     when (state) {
                                         VideoExportState.Idle -> {
                                             Panel {
+                                                ThemePicker(movieTheme, true) {
+                                                    movieTheme = it
+                                                    ThemeTarget.EXPORT.save(context, it)
+                                                }
+                                                if (movieTheme.styled) com.traveler.feature.map.environment.EnvironmentPanel()
                                                 Text("화면과 화질", fontWeight = FontWeight.Bold, color = Atlas.deep)
                                                 if (supported == null) LinearProgressIndicator(Modifier.fillMaxWidth())
                                                 else if (options.isEmpty()) Text("이 기기에서 지원하는 영상 해상도가 없습니다.")

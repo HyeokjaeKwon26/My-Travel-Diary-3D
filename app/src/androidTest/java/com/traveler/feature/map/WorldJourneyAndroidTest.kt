@@ -1,0 +1,211 @@
+package com.traveler.feature.map
+
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
+import android.os.SystemClock
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.key
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.UiDevice
+import com.traveler.MainActivity
+import com.traveler.core.common.geo.GeoPoint
+import com.traveler.core.common.geo.GeodesicUtils
+import com.traveler.core.media.StoryDurationProfile
+import com.traveler.core.model.*
+import com.traveler.feature.map.environment.EnvironmentStore
+import com.traveler.feature.map.renderer.TravelMapRenderModel
+import com.traveler.feature.map.story.StoryEndCard
+import com.traveler.feature.map.story.StoryTitleCard
+import com.traveler.feature.map.story.TravelStoryTimeline
+import com.traveler.feature.video.TravelVideoExporter
+import com.traveler.feature.video.VideoResolution
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
+import org.junit.Rule
+import org.junit.Test
+import java.io.File
+import java.time.LocalDate
+import java.time.ZoneId
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+
+/** Opt in with -e captureWorld true and optionally -e scene forest|winter|amazon|sahara|city. */
+class WorldJourneyAndroidTest {
+    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val context = instrumentation.targetContext
+    private val device = UiDevice.getInstance(instrumentation)
+
+    private data class Scene(
+        val id: String, val title: String, val lat: Double, val lon: Double, val cover: Int,
+        val theme: JourneyTheme, val date: String, val hour: Int, val zone: String
+    )
+
+    private val forest = Scene("forest", "강원 산길의 가을", 37.75, 128.45, 4,
+        JourneyTheme.SCROLL, "2025-10-19", 10, "Asia/Seoul")
+    private val scenes = listOf(
+        forest,
+        forest.copy(id = "realm", title = "대륙의 봄", date = "2026-04-18", theme = JourneyTheme.REALM),
+        Scene("capital", "성벽을 따라", 35.75, 139.65, 9, JourneyTheme.REALM, "2026-05-08", 14, "Asia/Tokyo"),
+        forest.copy(id = "winter", title = "강원 산길의 겨울", date = "2026-01-19"),
+        Scene("amazon", "아마존의 여름", -5.05, -60.05, 3,
+            JourneyTheme.MINI, "2026-02-12", 9, "America/Manaus"),
+        Scene("sahara", "사하라의 모래 언덕", 25.05, 15.05, 10,
+            JourneyTheme.PIXEL, "2026-07-14", 16, "Africa/Tripoli"),
+        Scene("city", "도쿄의 오후", 35.75, 139.65, 9,
+            JourneyTheme.ATLAS, "2026-05-08", 14, "Asia/Tokyo")
+    )
+
+    // Illustrative S-curve in local kilometres. It does not claim a road or a recorded visit.
+    private fun journey(s: Scene): Pair<Trip, TravelMapRenderModel> {
+        val points = (0..64).map { i ->
+            val t = i / 64.0
+            val east = 20 * (t - .5)
+            val north = 3.5 * sin(2 * PI * t) - 1.2 * sin(4 * PI * t)
+            GeoPoint(s.lat + north / 111.2, s.lon + east / (111.2 * cos(Math.toRadians(s.lat))))
+        }
+        val distance = GeodesicUtils.pathDistanceMeters(points)
+        assertTrue(distance in 20_000.0..35_000.0)
+        val start = LocalDate.parse(s.date).atTime(s.hour, 0).atZone(ZoneId.of(s.zone)).toInstant().toEpochMilli()
+        val end = start + 3_600_000L
+        val leg = MovementSegment("world-${s.id}", start, end, points.first(), points.last(),
+            simplifiedPoints = points, distanceMeters = distance, durationMillis = end - start,
+            transport = TransportPrediction(TransportMode.CAR, 1f, "Illustrative test route"),
+            startTimezoneId = s.zone, endTimezoneId = s.zone,
+            geometryProvenance = GeometryProvenance.CONTINUITY_ESTIMATE)
+        val a = Visit("${s.id}-start", "서쪽 출발점", location = points.first(),
+            startTimestampEpochMs = start - 600_000L, endTimestampEpochMs = start, timezoneId = s.zone)
+        val b = Visit("${s.id}-end", "동쪽 도착점", location = points.last(),
+            startTimestampEpochMs = end, endTimestampEpochMs = end + 600_000L, timezoneId = s.zone)
+        val day = TripDay(1, s.date, s.zone, listOf(TripDayItem.VisitItem(a),
+            TripDayItem.MovementItem(leg), TripDayItem.VisitItem(b)), totalDistanceMeters = distance)
+        val trip = Trip("world-${s.id}", "${s.title} · 예시", s.date, s.date, distance,
+            days = listOf(day), createdAtEpochMs = start)
+        return trip to TravelMapRenderModel(listOf(a, b), listOf(leg))
+    }
+
+    private fun screenshot(file: File) {
+        compose.onNodeWithTag("playback-seek").assertIsDisplayed()
+        compose.waitUntil(45_000) {
+            compose.onAllNodesWithText("지도를 준비하고 있습니다").fetchSemanticsNodes().isEmpty()
+        }
+        compose.onNodeWithText("Mapzen / USGS", substring = true).assertIsDisplayed()
+        // Read actual display buffers, including GL surfaces. Ignore the control strip.
+        val deadline = SystemClock.elapsedRealtime() + 30_000
+        var last = IntArray(0)
+        var matches = 0
+        while (SystemClock.elapsedRealtime() < deadline) {
+            Thread.sleep(650)
+            val bitmap = requireNotNull(instrumentation.uiAutomation.takeScreenshot())
+            try {
+                val sample = IntArray(32 * 14) { i ->
+                    bitmap.getPixel(bitmap.width * (i % 32 + 1) / 33, bitmap.height * (i / 32 + 2) / 21)
+                }
+                matches = if (bitmap.width > bitmap.height && sample.distinct().size > 12 &&
+                    sample.contentEquals(last)) matches + 1 else 0
+                last = sample
+                // Avoid capturing the globe placeholder before the themed cartography is ready.
+                val realm = file.name == "world-realm.png" || file.name == "world-capital.png"
+                val detailReady = !realm || sample.count {
+                    android.graphics.Color.red(it) > 115 && android.graphics.Color.green(it) > 128
+                } > 95
+                if (matches >= 2 && detailReady) {
+                    file.outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                    return
+                }
+            } finally {
+                bitmap.recycle()
+            }
+        }
+        fail("No stable landscape map frame for ${file.name}")
+    }
+
+    private fun movie(s: Scene, trip: Trip, model: TravelMapRenderModel, destination: File) {
+        val video = runBlocking {
+            requireNotNull(TravelVideoExporter.exportVideo(context, trip, model, StoryDurationProfile.SHORT,
+                includeMusic = false, resolution = VideoResolution.LANDSCAPE_HD, mapTheme = s.theme))
+        }
+        val reader = MediaMetadataRetriever()
+        try {
+            reader.setDataSource(video.absolutePath)
+            val ms = reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)!!.toLong()
+            assertTrue(ms > 1000)
+            assertEquals("1280", reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH))
+            assertEquals("720", reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT))
+            requireNotNull(reader.getFrameAtTime(ms * 500, MediaMetadataRetriever.OPTION_CLOSEST)).recycle()
+            video.copyTo(destination, overwrite = true)
+        } finally {
+            reader.release()
+            video.delete()
+        }
+    }
+
+    @Test fun captureWorldJourneys() {
+        val args = InstrumentationRegistry.getArguments()
+        assumeTrue(args.getString("captureWorld") == "true")
+        val requested = args.getString("scene")
+        val selected = scenes.filter { requested == null || it.id == requested }
+        assertTrue("Unknown scene: $requested", selected.isNotEmpty())
+        val dir = requireNotNull(context.getExternalFilesDir(null))
+        val prefs = context.getSharedPreferences("scene_preferences", 0)
+        val previousMotion = prefs.getString("motion", null)
+        val previousTheme = ThemeTarget.PLAYBACK.read(context)
+        try {
+            prefs.edit().putString("motion", "OFFLINE").apply()
+            device.setOrientationLeft()
+            compose.waitUntil(15_000) { device.displayWidth > device.displayHeight }
+            for (s in selected) {
+                val (trip, model) = journey(s)
+                val cover = EnvironmentStore.base(context)
+                assertEquals(s.id, s.cover, cover.at(s.lat, s.lon))
+                val timeline = TravelStoryTimeline.build(model, StoryDurationProfile.STANDARD,
+                    titleCard = StoryTitleCard("", ""), endCard = StoryEndCard("", "", "", ""))
+                val progress = (1..99).map { it / 100f }.minBy {
+                    kotlin.math.abs((timeline.evaluate(it).routeFraction ?: -1.0) - .5)
+                }
+                assertNotNull(timeline.evaluate(progress).currentSegment)
+                ThemeTarget.PLAYBACK.save(context, s.theme)
+                compose.activityRule.scenario.onActivity { activity ->
+                    WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+                        .hide(WindowInsetsCompat.Type.systemBars())
+                    activity.setContent {
+                        key(s.id) {
+                            MaterialTheme {
+                                TravelMapView(model.visits, model.segments, initialPlaybackProgress = progress,
+                                    tripStartDateIso = trip.startDateIso, modifier = Modifier.fillMaxSize(),
+                                    fullscreen = true, onToggleFullscreen = {})
+                            }
+                        }
+                    }
+                }
+                compose.waitForIdle()
+                assertEquals(s.theme, ThemeTarget.PLAYBACK.read(context))
+                screenshot(File(dir, "world-${s.id}.png"))
+                // Dispose the live renderer before allocating the offscreen movie renderer.
+                compose.activityRule.scenario.onActivity { it.setContent {} }
+                compose.waitForIdle()
+                movie(s, trip, model, File(dir, "world-${s.id}.mp4"))
+            }
+        } finally {
+            prefs.edit().putString("motion", previousMotion).apply()
+            ThemeTarget.PLAYBACK.save(context, previousTheme)
+            compose.activityRule.scenario.onActivity {
+                WindowCompat.getInsetsController(it.window, it.window.decorView)
+                    .show(WindowInsetsCompat.Type.systemBars())
+            }
+            device.unfreezeRotation()
+        }
+    }
+}

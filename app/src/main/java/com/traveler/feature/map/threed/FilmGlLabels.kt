@@ -8,7 +8,8 @@ import com.traveler.feature.map.renderer.TravelPlaybackState
 import com.traveler.feature.video.FilmShot
 
 /** The same MVP matrix as the terrain keeps text upright, including during camera turns. */
-internal class FilmGlLabels(private val scene: SceneGeometry, cities: List<PreparedBasemapPlace>) {
+internal class FilmGlLabels(private val scene: SceneGeometry, cities: List<PreparedBasemapPlace>,
+    private val theme: com.traveler.feature.map.JourneyTheme = com.traveler.feature.map.JourneyTheme.ORIGINAL) {
     private data class Name(val text: String, val point: Vec3, val stop: Boolean)
     private val labels = buildList {
         for (visit in scene.model.visits) {
@@ -57,7 +58,7 @@ internal class FilmGlLabels(private val scene: SceneGeometry, cities: List<Prepa
             paint.typeface = if (stop) serif else Typeface.DEFAULT
             paint.textSize = u * if (stop) 14f else 9.5f
             val half = paint.measureText(name)*.5f
-            val cy = y - (if (stop) 14f else 8f)*u
+            val cy = y - (if (stop && theme.styled) 51f else if (stop) 14f else 8f)*u
             val box = RectF(x-half-5*u,cy-10*u,x+half+5*u,cy+10*u)
             if (box.left < 12*u || box.right > w-12*u || box.top < 50*u ||
                 box.bottom > h-90*u || occupied.any { RectF.intersects(it,box) }) continue
@@ -65,11 +66,11 @@ internal class FilmGlLabels(private val scene: SceneGeometry, cities: List<Prepa
             val baseline = cy - (paint.ascent()+paint.descent())*.5f
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = 2.2f*u
-            paint.color = shot.light.land
+            paint.color = if (theme.styled) theme.land else shot.light.land
             paint.alpha = (opacity*187).toInt()
             c.drawText(name,x,baseline,paint)
             paint.style = Paint.Style.FILL
-            paint.color = shot.light.ink
+            paint.color = if (theme.styled) theme.ink else shot.light.ink
             paint.alpha = (opacity * if (stop) 249 else 174).toInt()
             c.drawText(name,x,baseline,paint)
             c.drawCircle(x,y,u * if (stop) 2.6f else 1.25f,paint)

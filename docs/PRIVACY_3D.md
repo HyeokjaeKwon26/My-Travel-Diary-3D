@@ -6,7 +6,7 @@ Timeline JSON, photo metadata, trip editing, playback and video encoding run on 
 
 Terrain preparation downloads public elevation tiles from `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/`. That provider receives the requested tile coordinates and your IP address; these can indicate the approximate journey area. Downloads start automatically on unmetered connections when a journey is opened. Mobile-data use requires the terrain dialog option. Pause stops the current journey’s background download. Previously saved terrain remains available without a connection.
 
-Street detail requests visible-area PNG tiles from `https://tile.openstreetmap.org/`. OpenStreetMap receives your IP address and tile coordinates, which reveal the approximate area currently viewed. Internet street detail is enabled by default on Wi-Fi and mobile data, and can be disabled in **Map settings**, opened with the gear beside the journey title. Requests stop when the scene is paused or closed. There is no route prefetch, background map pack or export-time download. The separate street cache is limited to 96 MiB and follows HTTP expiry/validation headers. Cached map detail may be evicted; unseen or missing areas use the bundled regional map. Source attribution remains on the map and exported video. See the [tile policy](https://operations.osmfoundation.org/policies/tiles/) and [OpenStreetMap copyright](https://www.openstreetmap.org/copyright).
+Street detail requests visible-area PNG tiles from `https://tile.openstreetmap.org/`. OpenStreetMap receives your IP address and tile coordinates, which reveal the approximate area currently viewed. Internet street detail is enabled by default on Wi-Fi and mobile data, and can be disabled in **Map settings**, opened with the gear beside the journey title. Requests stop when the scene is paused or closed. The app does not prefetch street tiles along a route or download them during export. The separate street cache is limited to 96 MiB and follows HTTP expiry/validation headers. Cached map detail may be evicted; unseen or missing areas use the bundled regional map. Source attribution remains on the map and exported video. See the [tile policy](https://operations.osmfoundation.org/policies/tiles/) and [OpenStreetMap copyright](https://www.openstreetmap.org/copyright).
 
 Photo feature descriptors (visual similarity, quality signals, broad scene labels) are stored in a bounded private cache, keyed by media identity and modification metadata. Deleting this cache triggers local analysis again; it never deletes original photos. Export preparation temporarily freezes up to 96 MiB of existing street tiles, without downloading new areas, and removes that snapshot after encoding.
 
@@ -23,3 +23,13 @@ Android backup is disabled for app data. Exports and backups are written only to
 ## 앱 내 업데이트 (New 2.1.0)
 
 앱 실행 또는 백그라운드에서 다시 열 때 기본으로 공식 GitHub의 공개 배포 정보를 확인하며, 업데이트 창에서 자동 확인을 끌 수 있습니다. GitHub에는 HTTP 연결에 필요한 IP 주소 등의 일반 연결 정보가 전달됩니다. 여행 기록·위치·사진·개인 식별자는 요청에 첨부하지 않습니다. APK는 사용자가 다운로드를 누르거나 선택형 Wi-Fi 자동 받기를 켰을 때 받아 앱의 캐시에 보관하며, 설치는 Android 확인 화면에서 승인해야 합니다. [동작과 배포 조건](IN_APP_UPDATES.md)
+
+## 테마용 환경 지도 · Regional scenery
+
+다섯 가지 지도 테마를 사용하면 재생이나 영상 제작을 준비할 때 [GitHub 지도 저장소](https://github.com/HyeokjaeKwon26/My-Travel-Diary-Maps)에서 파일 목록과 필요한 지역 자료를 받을 수 있습니다. 기본 설정은 데이터 요금이 없는 Wi-Fi입니다. GitHub와 파일 제공 서버는 IP 주소와 요청한 구역 번호를 받습니다. 각 구역은 위도와 경도 각각 10도 범위입니다. 사진, 타임라인 파일, 정확한 GPS 좌표는 이 요청에 포함하지 않습니다.
+
+지도 설정에서 **받지 않음**을 선택하거나 오프라인 모드를 사용하면 저장된 자료만 사용합니다. 환경 자료는 앱 내부에 최대 64 MiB까지 저장합니다. **상세 자료 삭제**는 자동 다운로드를 끄고 이 캐시를 지우며 여행 기록과 사진은 유지합니다.
+
+The five illustrated themes can fetch an index and regional files from GitHub Releases when preparing playback or video export. By default, these requests use unmetered Wi-Fi. GitHub and its file hosts receive the IP address and identifiers for the requested 10° by 10° regions. These requests contain no photos, Timeline files or exact GPS coordinates.
+
+Select **받지 않음** or use offline mode to rely on bundled and cached data. The private scenery cache holds up to 64 MiB. **상세 자료 삭제** clears it and disables automatic scenery downloads. It leaves trips and photos intact.

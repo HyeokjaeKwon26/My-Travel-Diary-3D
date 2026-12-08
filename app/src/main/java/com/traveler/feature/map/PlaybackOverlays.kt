@@ -32,12 +32,12 @@ internal fun PlaybackOverlays(state: TravelPlaybackState, timeline: TravelStoryT
     val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
         var headerHeight by remember { mutableStateOf(48.dp) }
-        val cardColor = Atlas.hud
+        val cardColor = mapHud
         Row(Modifier.align(Alignment.TopStart).padding(8.dp).fillMaxWidth()
             .onSizeChanged { headerHeight = with(density) { it.height.toDp() } },
             horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
             Column(Modifier.widthIn(max = 168.dp).weight(1f, fill = false).testTag("playback-info")
-                .background(cardColor, RoundedCornerShape(14.dp)).border(1.dp,Atlas.edge,RoundedCornerShape(14.dp)).padding(horizontal = 8.dp, vertical = 6.dp),
+                .background(cardColor, RoundedCornerShape(14.dp)).border(1.dp,mapEdge,RoundedCornerShape(14.dp)).padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     val (icon, mode) = when {
@@ -70,7 +70,7 @@ internal fun PlaybackOverlays(state: TravelPlaybackState, timeline: TravelStoryT
                 }
             }
             Spacer(Modifier.width(8.dp))
-            Column(Modifier.testTag("playback-date").background(cardColor, RoundedCornerShape(14.dp)).border(1.dp,Atlas.edge,RoundedCornerShape(14.dp))
+            Column(Modifier.testTag("playback-date").background(cardColor, RoundedCornerShape(14.dp)).border(1.dp,mapEdge,RoundedCornerShape(14.dp))
                 .padding(horizontal = 8.dp, vertical = 5.dp), horizontalAlignment = Alignment.End) {
                 Text(PlaybackOverlayContent.date(state, timeline), color = Color.White, fontSize = 13.sp, lineHeight = 16.sp,
                     fontWeight = FontWeight.SemiBold, maxLines = 1)

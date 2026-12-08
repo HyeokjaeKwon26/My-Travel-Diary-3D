@@ -23,7 +23,9 @@ fun Travel3DSurface(scene: SceneGeometry, state: TravelPlaybackState?, calm: Boo
     val readyCallback by rememberUpdatedState(onReady)
     val mapStatusCallback by rememberUpdatedState(onMapStatus)
     val qualityStatusCallback by rememberUpdatedState(onQualityStatus)
-    val bridge=remember(scene) { SceneBridge(context,scene) { message -> errorCallback(message) } }
+    val theme = com.traveler.feature.map.LocalMapTheme.current
+    val ecology = LocalEcology.current
+    val bridge=remember(scene) { SceneBridge(context,scene,theme) { message -> errorCallback(message) } }
     val surface=remember(scene) {
         GLSurfaceView(context).apply {
             setEGLContextClientVersion(2)
@@ -64,6 +66,8 @@ fun Travel3DSurface(scene: SceneGeometry, state: TravelPlaybackState?, calm: Boo
     DisposableEffect(frameRequest) { onDispose { frameRequest.cancel() } }
     key(surface) {
         AndroidView(factory={surface},modifier=modifier,update={
+            bridge.ecology=ecology
+            bridge.theme=theme
             bridge.motion=motion;bridge.speed=speed
             bridge.state=state;bridge.calm=calm;bridge.mapScale=mapScale;bridge.internetMaps=internetMaps;bridge.updateNetwork()
             frameRequest.request()
@@ -71,7 +75,8 @@ fun Travel3DSurface(scene: SceneGeometry, state: TravelPlaybackState?, calm: Boo
     }
 }
 
-private class SceneBridge(val context: android.content.Context,val scene: SceneGeometry,val onError:(String)->Unit): GLSurfaceView.Renderer {
+private class SceneBridge(val context: android.content.Context,val scene: SceneGeometry,@Volatile var theme: com.traveler.feature.map.JourneyTheme,val onError:(String)->Unit): GLSurfaceView.Renderer {
+    @Volatile var ecology: com.traveler.feature.map.environment.Ecology? = null
     @Volatile var detailWidth=1
     @Volatile var detailHeight=1
     var onReady:(Boolean)->Unit={}
@@ -99,7 +104,9 @@ private class SceneBridge(val context: android.content.Context,val scene: SceneG
     private var width=1;private var height=1
     private var renderer:TravelGlRenderer?=null
     private val main=android.os.Handler(android.os.Looper.getMainLooper())
-    override fun onSurfaceCreated(gl:GL10?,config:EGLConfig?) {
+    override fun onSurfaceCreated(gl:GL10?,config:EGLConfig?) = initializeScene(false)
+
+    private fun initializeScene(switching: Boolean) {
         try {
             firstFrame=true
             main.post { onReady(false) }
@@ -107,14 +114,17 @@ private class SceneBridge(val context: android.content.Context,val scene: SceneG
             streets?.close()
             val session=StreetMapSession(context,network=true) { main.post { mapChanged() } }
             streets=session;updateNetwork()
-            renderer=TravelGlRenderer(context,scene,session,asyncMaps=true,onMapReady={ main.post { if(resumed) refreshAction() } }).also { it.initialize() }
+            renderer=TravelGlRenderer(context,scene,session,asyncMaps=true,onMapReady={ main.post { if(resumed) refreshAction() } }).also { it.theme = theme; it.primeAtlas = switching || theme.styled; it.initialize() }
         }
         catch(e:Exception) { main.post { onError(e.message ?: "3D unavailable on this device") } }
     }
     override fun onSurfaceChanged(gl:GL10?,w:Int,h:Int) { width=w;height=h }
     override fun onDrawFrame(gl:GL10?) {
         try {
+            // Keep the last complete buffer on screen while preparing the new palette.
+            if (renderer?.theme != theme) initializeScene(true)
             val started=System.nanoTime()
+            renderer?.ecology=ecology
             renderer?.motionMode=motion
             renderer?.playbackRate=speed
             renderer?.render(width,height,state,calm,mapScale,maxOf(width,detailWidth),maxOf(height,detailHeight))

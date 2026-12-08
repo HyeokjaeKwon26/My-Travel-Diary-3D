@@ -387,6 +387,8 @@ class TravelMapRenderer(
         return prep
     }
 
+    internal var art: com.traveler.feature.map.MapArt? = null
+
     fun render(
         canvas: Canvas,
         width: Int,
@@ -474,6 +476,8 @@ class TravelMapRenderer(
             val insetsLeft = viewport.insets.left
             val insetsTop = viewport.insets.top
 
+            art?.prepare(vpMinX-insetsLeft/scaleX, vpMinY-insetsTop/scaleY,
+                viewport.contentW/viewport.spanX, minOf(width,height).toFloat())
             // 3A. Land & Lakes Polygons
             for (poly in activeBasemap.polygons) {
                 if (!poly.intersectsViewport(vpMinX, vpMaxX, vpMinY, vpMaxY)) continue
@@ -506,6 +510,7 @@ class TravelMapRenderer(
                     }
                     reusablePath.close()
                     canvas.drawPath(reusablePath, fillPaint)
+                    if (!poly.isLake) art?.paintLand(canvas,reusablePath)
                     canvas.drawPath(reusablePath, coastlinePaint)
                 }
             }
