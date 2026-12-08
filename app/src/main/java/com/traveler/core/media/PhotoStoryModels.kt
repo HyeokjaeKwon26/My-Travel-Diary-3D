@@ -72,7 +72,12 @@ data class PhotoStoryMoment(
     /** Story-domain start of the parent episode (seconds) */
     val parentEpisodeStoryStart: Float = 0.0f,
     /** Story-domain end of the parent episode (seconds) */
-    val parentEpisodeStoryEnd: Float = 0.0f
+    val parentEpisodeStoryEnd: Float = 0.0f,
+    /** Along-track distance on this movement, independent of the animation clock. */
+    val routeFraction: Double? = null,
+    val reasons: List<String> = emptyList(),
+    /** Brief map-only beat separating two manually saved photos at the very same point. */
+    val pauseAfterSeconds: Float = 0f
 )
 
 /**

@@ -21,8 +21,8 @@ android {
         targetSdk = 36
         // Optional device-specific distribution APK; CI/default keeps all supported ABIs.
         providers.gradleProperty("targetAbi").orNull?.let { ndk.abiFilters.add(it) }
-        versionCode = 10
-        versionName = "2.7.0"
+        versionCode = 11
+        versionName = "2.8.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -136,6 +136,7 @@ dependencies {
     androidTestImplementation("androidx.room:room-testing:$roomVersion")
 
     implementation("com.google.mlkit:image-labeling:17.0.9")
+    implementation("com.google.mlkit:face-detection:16.1.7")
 
     // Media & EXIF
     implementation("androidx.exifinterface:exifinterface:1.3.7")

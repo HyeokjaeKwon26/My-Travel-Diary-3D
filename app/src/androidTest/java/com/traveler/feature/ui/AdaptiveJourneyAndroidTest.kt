@@ -71,6 +71,7 @@ class AdaptiveJourneyAndroidTest {
         val first=analyzer.analyze(listOf(photo)).single()
         assertNotNull(first.visualFeatures)
         assertTrue("Bundled image model ran successfully",first.visualFeatures!!.labelsComputed)
+        assertTrue("Bundled face detector ran offline",first.visualFeatures!!.facesComputed)
         assertEquals(first.visualFeatures,analyzer.analyze(listOf(photo)).single().visualFeatures)
 
         val intent=android.content.Intent(context,VideoPlayerActivity::class.java).putExtra("videoPath",output.path)

@@ -128,6 +128,7 @@ class TravelStoryTimeline private constructor(
     private fun dayIndex(date: java.time.LocalDate): Int =
         (date.toEpochDay() - (firstDate ?: date).toEpochDay() + 1).coerceAtLeast(1).toInt()
 
+    private val PhotoStoryMoment.holdSeconds get() = durationStorySeconds + pauseAfterSeconds
     private val movementPhotos = photoMoments.groupBy { it.parentEpisodeIndex }
         .filterKeys { episodes.getOrNull(it) is StoryEpisode.MovementEpisode }
     private val allMovementPhotos = movementPhotos.values.flatten()
@@ -233,8 +234,8 @@ class TravelStoryTimeline private constructor(
         val routeClock = holds.firstOrNull { storyTimeSeconds >= it.displayStartStorySeconds && storyTimeSeconds < it.displayEndStorySeconds }
             ?.displayStartStorySeconds ?: storyTimeSeconds
         val heldSeconds = holds.sumOf { (routeClock - it.displayStartStorySeconds)
-            .coerceIn(0f, it.durationStorySeconds).toDouble() }.toFloat()
-        val travelDuration = activeEpisode.durationStorySeconds - holds.sumOf { it.durationStorySeconds.toDouble() }.toFloat()
+            .coerceIn(0f, it.holdSeconds).toDouble() }.toFloat()
+        val travelDuration = activeEpisode.durationStorySeconds - holds.sumOf { it.holdSeconds.toDouble() }.toFloat()
         val epProgress = if (travelDuration > 0f) {
             ((routeClock - epStart - heldSeconds) / travelDuration).coerceIn(0.0f, 1.0f)
         } else {
@@ -407,7 +408,7 @@ class TravelStoryTimeline private constructor(
                     currentAltitudeMeters = if (isSyntheticBridge) null else alt,
                     currentSpeedKmh = if (isSyntheticBridge || activePhoto != null) 0.0 else currentSpeed,
                     animationTimeSeconds = routeClock.toDouble() - allMovementPhotos.sumOf {
-                        (routeClock.toDouble() - it.displayStartStorySeconds).coerceIn(0.0, it.durationStorySeconds.toDouble())
+                        (routeClock.toDouble() - it.displayStartStorySeconds).coerceIn(0.0, it.holdSeconds.toDouble())
                     },
                     currentTraveledDistanceMeters = currentTraveledDist,
                     totalTripDistanceMeters = totalTripDistanceMeters
@@ -651,8 +652,8 @@ class TravelStoryTimeline private constructor(
                     is MovementSegment -> {
                         if (resolvedSegments.size <= 10 || item.id in keySegmentIds) {
                             val movement = buildMovementEpisode(item, durationMultiplier)
-                            val count = photoMoments.count { it.parentType == "MOVEMENT" && it.parentId == item.id }
-                            rawEpisodes.add(movement.copy(durationStorySeconds=maxOf(movement.durationStorySeconds,maxOf(count*2.6f+.6f, photoMoments.filter { it.parentType == "MOVEMENT" && it.parentId == item.id }.sumOf { desiredMediaDuration(it.photo).toDouble() + .1 }.toFloat() + .6f))))
+                            // Movement dwell is added once, after the unpaused route clock is built.
+                            rawEpisodes.add(movement)
                         }
                     }
                 }
@@ -814,6 +815,25 @@ class TravelStoryTimeline private constructor(
                     var prevEndStoryTime = epStart
 
                     for ((momentIndex,moment) in epMoments.withIndex()) {
+                        if (ep is StoryEpisode.MovementEpisode) {
+                            // Invert the marker's smoothstep so the hold occurs at the selected distance.
+                            val fraction = moment.routeFraction ?:
+                                (moment.effectiveStoryTimestampEpochMs-ep.startTimestampEpochMs).toDouble()/epRealDurationMs
+                            var lo = 0.0
+                            var hi = 1.0
+                            repeat(24) {
+                                val mid = (lo+hi)/2
+                                if (mid*mid*(3-2*mid) < fraction) lo=mid else hi=mid
+                            }
+                            scheduledPhotoMoments.add(moment.copy(
+                                scheduledStoryTimeSeconds=epStart+epDur*((lo+hi)/2).toFloat(),
+                                durationStorySeconds=desiredMediaDuration(moment.photo),
+                                pauseAfterSeconds=if (moment.routeFraction != null &&
+                                    epMoments.getOrNull(momentIndex+1)?.routeFraction == moment.routeFraction) .15f else 0f,
+                                parentEpisodeIndex=i, parentEpisodeStableId=ep.stableId
+                            ))
+                            continue
+                        }
                         val realFrac = ((moment.effectiveStoryTimestampEpochMs - ep.startTimestampEpochMs).toDouble() / epRealDurationMs.toDouble()).toFloat().coerceIn(0.05f, 0.95f)
 
                         val baseDisplayDuration = desiredMediaDuration(moment.photo)
@@ -824,7 +844,6 @@ class TravelStoryTimeline private constructor(
                         // P2-04 Arrival moment: settle destination visual before photo appears
                         val visitSettlingOffset = if (ep is StoryEpisode.VisitEpisode) minOf(0.35f, epDur * 0.12f) else 0f
                         val earliestStart = maxOf(epStart + visitSettlingOffset, prevEndStoryTime + 0.05f)
-                        val remaining = epMoments.size - momentIndex
                         val remainingDuration = epMoments.drop(momentIndex).sumOf { desiredMediaDuration(it.photo).toDouble() + .05 }.toFloat()
                         val latestStart = epStart + epDur - remainingDuration
                         val rawDisplayStart = maxOf(earliestStart, minOf(latestStart,targetCenterTime - displayDuration / 2.0f))
@@ -876,7 +895,7 @@ class TravelStoryTimeline private constructor(
                 val ep = monotonicEpisodes[i]
                 expandedStarts[i] += shift
                 val moments = scheduledPhotoMoments.filter { it.parentEpisodeIndex == i }.sortedBy { it.scheduledStoryTimeSeconds }
-                val added = if (ep is StoryEpisode.MovementEpisode) moments.sumOf { it.durationStorySeconds.toDouble() }.toFloat() else 0f
+                val added = if (ep is StoryEpisode.MovementEpisode) moments.sumOf { (it.durationStorySeconds+it.pauseAfterSeconds).toDouble() }.toFloat() else 0f
                 var priorHolds = 0f
                 for (moment in moments) {
                     val start = if (ep is StoryEpisode.MovementEpisode) moment.scheduledStoryTimeSeconds + shift + priorHolds
@@ -888,7 +907,7 @@ class TravelStoryTimeline private constructor(
                         parentEpisodeStoryStart = starts[i] + shift,
                         parentEpisodeStoryEnd = starts[i] + shift + ep.durationStorySeconds + added
                     ))
-                    if (ep is StoryEpisode.MovementEpisode) priorHolds += moment.durationStorySeconds
+                    if (ep is StoryEpisode.MovementEpisode) priorHolds += moment.durationStorySeconds + moment.pauseAfterSeconds
                 }
                 if (ep is StoryEpisode.MovementEpisode) expandedEpisodes[i] = ep.copy(durationStorySeconds = ep.durationStorySeconds + added)
                 shift += added

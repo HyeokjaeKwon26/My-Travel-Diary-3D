@@ -1,24 +1,28 @@
 # My Travel Diary 3D
 
-[한국어](README.md) · **English** · Android 8.0+ · **3D New 2.7.0**
+[한국어](README.md) · **English** · Android 8.0+ · **3D New 2.8.0**
 
 Turn your Google Maps Timeline and phone photos into a travel diary. Follow a little car around a canyon in 3D, then save the trip as a film or a photo book.
 
-**[Download APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v2.7.0/My-Travel-Diary-3D-New-2.7.0.apk)** · [2.7.0 release notes](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v2.7.0) · [Installation guide](docs/INSTALLATION_3D.en.md) · [Report an issue](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
+**[Download APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v2.8.0/My-Travel-Diary-3D-New-2.8.0.apk)** · [2.8.0 release notes](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v2.8.0) · [Installation guide](docs/INSTALLATION_3D.en.md) · [Report an issue](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
 
-<img src="docs/screenshots/2.7.0/playback.png" width="960" alt="Fullscreen 3D playback of the Grand Canyon demo with the car, distance and timeline" />
+<img src="docs/screenshots/2.8.0/playback.png" width="960" alt="Fullscreen 3D playback of the Grand Canyon demo with the car, distance and timeline" />
 
-*Live playback in 2.7.0. The orange line shows where the car has already traveled on the illustrative Grand Canyon route.*
+*Live playback in 2.8.0. The orange line shows where the car has already traveled on the illustrative Grand Canyon route.*
 
-## Three updated screens in 2.7.0
+## Photos along the route in 2.8.0
 
-Tap a day below the **diary map** to jump to its entries. Tap **여정 재생** (Play journey) on the map to follow the route and see photos along the way. To make a video, tap the **clapperboard** at the top right of the diary.
+Open **Boston & Niagara** and tap **AI 사진 큐레이션** (AI photo curation) below the map. The standard cut shows a flight photo between Boston and Niagara Falls. The app used the capture time to place it halfway along the flight.
 
-| Travel diary | Live playback | Video settings |
+| Travel diary | Why each photo was chosen | Video settings |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/2.7.0/diary.png" width="280" alt="3D map of Boston and Niagara with day shortcuts and trip totals" /> | <img src="docs/screenshots/2.7.0/portrait.png" width="280" alt="Portrait playback of the Grand Canyon route" /> | <img src="docs/screenshots/2.7.0/export-wide.png" width="280" alt="Landscape opening preview, duration choices and video button" /> |
+| <img src="docs/screenshots/2.8.0/diary.png" width="280" alt="3D map with the AI photo curation card below it" /> | <img src="docs/screenshots/2.8.0/curation.png" width="280" alt="Two stops and a flight photo halfway along the route" /> | <img src="docs/screenshots/2.8.0/export-wide.png" width="280" alt="Landscape preview and photo counts for each cut" /> |
 
-The diary and video settings show the **Boston & Niagara** sample. The middle screen shows the **Grand Canyon** demo. All three were captured on an Android emulator running 2.7.0.
+- **Where do the photos come from?** The app initially reserves about 40% of the available slots for photos taken in transit. It favors different points along a long route and gives unused slots to photos from stops.
+- **Why this photo?** Google ML Kit analyzes scenes and faces on your phone. The app also considers sharpness, composition, expressions and proximity to landmarks. It favors a different scene when several photos look alike.
+- **Can I choose my own?** Open a photo and tap **Use as Representative Photo**. The app prioritizes your picks and gives similar subjects a small boost within this trip. **사진 다시 고르기** (Choose photos again) keeps your manual choices.
+
+The first time you open an existing trip after updating, the app may take a while to analyze the photos again. These screenshots were captured on an Android emulator running 2.8.0.
 
 ## Choose a title and subtitle
 
@@ -26,7 +30,7 @@ Name the trip **Boston to Niagara Falls** to highlight the route, or **Summer in
 
 | English title suggestions | Photo book |
 | :---: | :---: |
-| <img src="docs/screenshots/2.7.0/title-en.png" width="300" alt="Summer in Niagara Falls and its suggested subtitle" /> | <img src="docs/screenshots/2.7.0/book-page.png" width="300" alt="The first page of the Boston Back Bay chapter" /> |
+| <img src="docs/screenshots/2.8.0/title-en.png" width="300" alt="Summer in Niagara Falls and its suggested subtitle" /> | <img src="docs/screenshots/2.8.0/book-page.png" width="300" alt="The first page of the Boston Back Bay chapter" /> |
 
 1. Leave the title suggestion checkbox on when importing a trip. For a saved trip, tap its title or **여행 제목 추천 · 부제 편집** below the map.
 2. Choose **한국어** or **English**. Tap **다른 추천 보기** to cycle through three sets of six suggestions per language. When a region is unknown, the app can use the dates and duration.
@@ -37,9 +41,9 @@ Name the trip **Boston to Niagara Falls** to highlight the route, or **Summer in
 
 | Opening | Route | Closing |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/2.7.0/opening.png" width="280" alt="Trip title, subtitle and date at dawn" /> | <img src="docs/screenshots/2.7.0/route.png" width="280" alt="The flight from Boston toward Toronto on the 3D map" /> | <img src="docs/screenshots/2.7.0/closing.png" width="280" alt="Night scene with the trip duration, distance and memory count" /> |
+| <img src="docs/screenshots/2.8.0/opening.png" width="280" alt="Opening of the New York to Lake Erie film" /> | <img src="docs/screenshots/2.8.0/route.png" width="280" alt="Car traveling from New York toward Lake Erie on the 3D map" /> | <img src="docs/screenshots/2.8.0/closing.png" width="280" alt="Final scene showing trip duration and distance" /> |
 
-These frames come from a **Boston & Niagara** highlights video exported as an MP4 in 2.7.0. The map colors follow local time. Only the camera moves across gaps in the recording.
+These frames come from a landscape MP4 exported in 2.8.0 using a test route from New York to Lake Erie. Map colors follow local time. Only the camera moves across gaps in the recording.
 
 Search across trips by place or note in **여행 서재** (Travel Shelf). Edit chapter titles and notes for a PDF photo book, or select up to 12 chapters across trips for an offline HTML exhibition.
 
@@ -79,16 +83,18 @@ Choose **+ New Travel Story → Choose Timeline JSON File**, optionally name the
 
 Open a trip and tap **여정 재생**. Travel mode and distance appear on the left, with the date and trip day on the right. Vertical ticks mark days and small dots mark photos. Drag the timeline to revisit a moment, change the playback speed or mute the music.
 
-Tap a photo to view it, then choose **Use as Representative Photo** to feature a favorite. Use **사진 다시 고르기** (“Choose photos again”) to refresh automatic selections.
+<img src="docs/screenshots/2.8.0/portrait.png" width="300" alt="Portrait playback of the Grand Canyon demo" />
+
+The vehicle pauses where each selected photo appears along the route. If GPS is missing or conflicts with the route, the app estimates the position using the trip log and capture time.
 
 ### 3. Export your video
 
 Tap the **clapperboard** at the top right of the diary to open **여행 영상 만들기** (Create travel video). Switch between portrait and landscape to see how the title and subtitle fit the opening frame.
 
-<img src="docs/screenshots/2.7.0/export.png" width="300" alt="1080p portrait opening with a 52-second standard cut" />
+<img src="docs/screenshots/2.8.0/export.png" width="300" alt="Portrait opening preview and video length settings" />
 
 1. Choose an orientation and resolution under **화면과 화질**. The app lists the options your device supports.
-2. Compare **하이라이트** (Highlights), **기본** (Standard) and **긴 이야기** (Extended). For this trip the estimates are 41 seconds, 52 seconds and 1 minute 6 seconds. Other trips will differ.
+2. Compare the duration and photo counts for stops and travel in **하이라이트** (Highlights), **기본** (Standard) and **긴 이야기** (Extended).
 3. Check **배경 음악** (Music) and **집 주소 간략히 표시** (Shorten home address). The latter changes place labels. Routes and photo contents remain visible.
 4. Tap **영상 만들기** (Create video). When the video is ready, choose **영상 재생** (Play), **사진첩에 저장** (Save to gallery) or **공유하기** (Share).
 

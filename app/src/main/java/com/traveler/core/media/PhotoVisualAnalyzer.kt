@@ -6,6 +6,9 @@ import android.net.Uri
 import android.provider.MediaStore
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.face.FaceDetection
+import com.google.mlkit.vision.face.FaceDetectorOptions
+import com.google.mlkit.vision.face.FaceLandmark
 import com.google.mlkit.vision.label.ImageLabeling
 import com.google.mlkit.vision.label.defaults.ImageLabelerOptions
 import com.traveler.core.model.MediaItem
@@ -17,10 +20,16 @@ import java.security.MessageDigest
 
 /** One thumbnail at a time. Results survive restarts; originals are never uploaded. */
 class PhotoVisualAnalyzer(private val context: Context, private val useCache: Boolean = true) {
-    private val directory=File(context.cacheDir,"photo_features_v1").apply { mkdirs() }
+    private val directory=File(context.cacheDir,"photo_features_v2").apply { mkdirs() }
     private val json=Json { ignoreUnknownKeys=true }
     suspend fun analyze(items: List<MediaItem>, progress: (Int,Int)->Unit = {_,_->}): List<MediaItem> = withContext(Dispatchers.IO) {
         val labeler by lazy { ImageLabeling.getClient(ImageLabelerOptions.DEFAULT_OPTIONS) }
+        val detector = lazy {
+            FaceDetection.getClient(FaceDetectorOptions.Builder()
+                .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
+                .setClassificationMode(FaceDetectorOptions.CLASSIFICATION_MODE_ALL)
+                .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL).build())
+        }
         var labelerUsed=false
         try {
             items.mapIndexed { index, item ->
@@ -32,8 +41,8 @@ class PhotoVisualAnalyzer(private val context: Context, private val useCache: Bo
                     val key=fingerprint(uri,item)
                     val cached=File(directory,"$key.json")
                     if(useCache && cached.isFile) runCatching { json.decodeFromString<PhotoVisualFeatures>(cached.readText()) }.getOrNull()
-                        ?.takeIf { it.labelsComputed }?.let { return@mapIndexed item.copy(visualFeatures=it) }
-                    val bitmap=MediaBitmapDecoder.decode(context,item,256,256) ?: return@mapIndexed item
+                        ?.takeIf { it.labelsComputed && it.facesComputed }?.let { return@mapIndexed item.copy(visualFeatures=it) }
+                    val bitmap=MediaBitmapDecoder.decode(context,item,512,512) ?: return@mapIndexed item
                     try {
                         val small=Bitmap.createScaledBitmap(bitmap,64,64,true)
                         val pixels=IntArray(64*64);small.getPixels(pixels,0,64,0,0,64,64)
@@ -46,7 +55,22 @@ class PhotoVisualAnalyzer(private val context: Context, private val useCache: Bo
                             Tasks.await(labeler.process(InputImage.fromBitmap(bitmap,0))).also { labelsComputed=true }
                                 .filter { it.confidence>=.65f }.sortedByDescending { it.confidence }.take(8).map { it.text.lowercase() }
                         } catch(_:Exception) { emptyList() }
+                        currentCoroutineContext().ensureActive()
+                        try {
+                            val faces = Tasks.await(detector.value.process(InputImage.fromBitmap(bitmap, 0)))
+                                .filter { it.boundingBox.width() >= bitmap.width * .12f }
+                            val scores = faces.filter { kotlin.math.abs(it.headEulerAngleY) <= 18f }.map { face ->
+                                val visible = listOf(FaceLandmark.LEFT_EYE, FaceLandmark.RIGHT_EYE, FaceLandmark.NOSE_BASE)
+                                    .count { face.getLandmark(it) != null }
+                                PhotoVisualMath.portraitScore(face.smilingProbability, face.leftEyeOpenProbability,
+                                    face.rightEyeOpenProbability, visible)
+                            }
+                            features = features.copy(faceCount=faces.size, facesComputed=true,
+                                portraitBonus=if (scores.isEmpty()) 0 else scores.average().toInt())
+                        } catch (e: CancellationException) { throw e }
+                        catch (_: Exception) { /* Keep labels and optical scores if detection is unavailable. */ }
                         val category=when {
+                            features.faceCount > 0 -> "people"
                             labels.any { it in setOf("person","people","selfie","portrait","baby","child") } -> "people"
                             labels.any { it in setOf("food","cuisine","meal","drink","dessert") } -> "food"
                             labels.any { it in setOf("sport","sports","vehicle","boat","bicycle","car","adventure") } -> "activity"
@@ -70,7 +94,10 @@ class PhotoVisualAnalyzer(private val context: Context, private val useCache: Bo
                 val files=directory.listFiles().orEmpty().sortedByDescending { it.lastModified() }
                 files.drop(20_000).forEach { it.delete() }
             }
-        } finally { if(labelerUsed) labeler.close() }
+        } finally {
+            if (detector.isInitialized()) detector.value.close()
+            if (labelerUsed) labeler.close()
+        }
     }
 
     private fun fingerprint(uri: Uri, item: MediaItem): String {
@@ -79,7 +106,7 @@ class PhotoVisualAnalyzer(private val context: Context, private val useCache: Bo
                 if(it.moveToFirst()) "${it.getLong(0)}:${it.getLong(1)}" else ""
             }
         }.getOrNull().orEmpty()
-        return MessageDigest.getInstance("SHA-256").digest("v1:$uri:$evidence:${item.timestampEpochMs}".toByteArray())
+        return MessageDigest.getInstance("SHA-256").digest("v2:$uri:$evidence:${item.timestampEpochMs}".toByteArray())
             .joinToString("") { "%02x".format(it) }
     }
 }

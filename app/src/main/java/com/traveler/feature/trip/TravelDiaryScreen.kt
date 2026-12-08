@@ -230,6 +230,7 @@ fun TravelDiaryScreen(
                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     DiaryIndex(trip) { targetRow = it }
                                     TripSummaryHeader(trip)
+                                    PhotoCurationPanel(trip) { viewModel.openPhotoDetail(it) }
                                     if (currentBook != null && currentBook.chapters.isNotEmpty()) {
                                         PhotoBookButton(currentBook) { bookOpen = true }
                                     }

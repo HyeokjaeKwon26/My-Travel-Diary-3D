@@ -42,7 +42,7 @@ class TripMemoryStore(
 
     private fun readSnapshot(target: File) = runCatching {
         json.decodeFromString<TripMemorySnapshot>(target.readText())
-    }.getOrNull()?.takeIf { it.version == 1 }
+    }.getOrNull()?.takeIf { it.version in 1..2 }
 
     // Browsing the whole library should never start photo analysis or modify the saved selection.
     internal fun withCachedFeatures(trip: Trip): Trip {
@@ -67,7 +67,9 @@ class TripMemoryStore(
                 }
                 inputModel.segments.sortedBy { it.id }.forEach { m ->
                     add(listOf(m.id,m.startTimestampEpochMs,m.endTimestampEpochMs,m.startPoint.latitude,m.startPoint.longitude,
-                        m.endPoint.latitude,m.endPoint.longitude,m.distanceMeters,m.effectiveMode).toString())
+                        m.endPoint.latitude,m.endPoint.longitude,m.distanceMeters,m.effectiveMode,m.startTimezoneId,m.geometryProvenance).toString())
+                    add(hash(json.encodeToString(m.rawPoints)))
+                    add(hash(json.encodeToString(m.simplifiedPoints)))
                 }
                 originals.forEach { p -> add(json.encodeToString(p.copy(visualFeatures=null,captureEvidence=MediaCaptureEvidence.UNKNOWN,
                     location=p.location?.let { com.traveler.core.common.geo.GeoPoint(it.latitude,it.longitude) }))) }
@@ -75,16 +77,17 @@ class TripMemoryStore(
             val key = hash(json.encodeToString(input))
             val target = file(trip.id)
             val saved = readSnapshot(target)
-            if (!refresh && saved?.inputKey == key) {
+            if (!refresh && saved?.version == 2 && saved.inputKey == key) {
                 return@withLock trip.withMemoryPhotos(originals.associate { p ->
                     p.id to p.copy(visualFeatures = saved.photos[p.id]?.features)
                 }).copy(memorySnapshot = saved)
             }
-            val needed = originals.filter { p -> refresh ||
+            val needed = originals.filter { p -> refresh || saved?.version == 1 ||
                 (saved?.photos?.get(p.id)?.sourceKey != sourceKey(p) && p.visualFeatures == null) }
             val updated = if (needed.isEmpty()) emptyMap() else analyze(needed, refresh, progress).associateBy { it.id }
             val features = originals.associate { p -> p.id to SavedPhotoFeatures(sourceKey(p),
-                if (p.id in updated) updated[p.id]?.visualFeatures
+                if (p.id in updated) updated[p.id]?.visualFeatures ?: saved?.photos?.get(p.id)
+                    ?.takeIf { it.sourceKey == sourceKey(p) }?.features
                 else if (saved?.photos?.get(p.id)?.sourceKey == sourceKey(p)) saved.photos[p.id]?.features
                 else p.visualFeatures) }
             val prepared = trip.withMemoryPhotos(originals.associate { p -> p.id to p.copy(visualFeatures = features[p.id]?.features) }).copy(memorySnapshot = null)
@@ -92,7 +95,7 @@ class TripMemoryStore(
             val selections = StoryDurationProfile.entries.associate { profile ->
                 profile.name to TravelStoryTimeline.selectPhotoMoments(model, profile)
             }
-            val snapshot = TripMemorySnapshot(inputKey = key, photos = features, selections = selections)
+            val snapshot = TripMemorySnapshot(version = 2, inputKey = key, photos = features, selections = selections)
             currentCoroutineContext().ensureActive()
             directory.mkdirs()
             val temp = File.createTempFile("memories-", ".tmp", directory)

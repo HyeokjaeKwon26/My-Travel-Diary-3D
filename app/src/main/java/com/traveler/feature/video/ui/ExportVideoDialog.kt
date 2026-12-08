@@ -139,7 +139,8 @@ fun ExportVideoDialog(
         value = withContext(Dispatchers.Default) {
             StoryDurationProfile.values().associateWith {
                 val story = TravelVideoExporter.buildExportTimeline(trip, renderModel, it)
-                Cut(story.totalStoryDurationSeconds, story.marks)
+                Cut(story.totalStoryDurationSeconds, story.marks, story.photoMoments.size,
+                    story.photoMoments.count { moment -> moment.routeFraction != null })
             }
         }
     }
@@ -232,7 +233,7 @@ fun ExportVideoDialog(
                                                         RadioButton(chosen, null, Modifier.size(22.dp))
                                                         Column(Modifier.weight(1f).padding(horizontal = 9.dp)) {
                                                             Text(name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                                                            Text(detail, fontSize = 12.sp, lineHeight = 17.sp, color = Atlas.secondary)
+                                                            Text(timings?.get(profile)?.let { "방문지 ${it.count-it.moving}개 · 이동 중 ${it.moving}개" } ?: detail, fontSize = 12.sp, lineHeight = 17.sp, color = Atlas.secondary)
                                                         }
                                                         Text(clockText(timings?.get(profile)?.seconds), color = Atlas.pine,
                                                             fontFamily = FontFamily.Monospace, fontSize = 14.sp)
@@ -307,7 +308,7 @@ fun ExportVideoDialog(
     }
 }
 
-private data class Cut(val seconds: Float, val marks: JourneyMarks)
+private data class Cut(val seconds: Float, val marks: JourneyMarks, val count: Int, val moving: Int)
 private fun clockText(seconds: Float?): String = seconds?.toInt()?.let {
     "%d:%02d".format(java.util.Locale.ROOT, it / 60, it % 60)
 } ?: "–:––"

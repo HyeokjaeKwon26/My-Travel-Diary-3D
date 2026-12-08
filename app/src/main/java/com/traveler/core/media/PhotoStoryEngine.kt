@@ -14,12 +14,10 @@ import kotlin.math.abs
  *    heading, or active episode.
  * 2. Stale Photos are Skipped: Photos with timestamps earlier than the current playback time are
  *    silently consumed/skipped and NEVER rewind the story timeline.
- * 3. Bounded Story Budget: Large photo libraries (1,000+ images) are clustered and reduced to 20-40
- *    representative cinematic moments in Standard playback (all original photos remain in the Diary).
+ * 3. Profile and local trip days bound automatic picks. All originals remain in the diary.
  */
 object PhotoStoryEngine {
 
-    private const val BURST_TIME_WINDOW_MS = 60_000L      // 60s for burst collapse
     private const val SESSION_TIME_WINDOW_MS = 180_000L   // 3 min for same photographic session
     private const val CLUSTER_DISTANCE_METERS = 300.0     // 300m spatial proximity
     private const val PARENT_CLAMP_TOLERANCE_MS = 300_000L // 5 min tolerance for clamping near boundaries
@@ -94,21 +92,22 @@ object PhotoStoryEngine {
             } else {
                 null
             }
-        }.sortedBy { it.third }
+        }.sortedWith(compareBy({ it.third }, { it.first.id }))
 
         if (eligiblePairs.isEmpty()) return emptyList()
 
         val rawClusters = mutableListOf<MutableList<Triple<MediaItem, PhotoStoryEligibility, Long>>>()
         for (item in eligiblePairs) {
             var matchedCluster: MutableList<Triple<MediaItem, PhotoStoryEligibility, Long>>? = null
-            for (cl in rawClusters) {
+            for (cl in rawClusters.asReversed()) {
                 val anchor = cl.first()
                 val timeDiff = abs(item.third - anchor.third)
+                if (timeDiff > SESSION_TIME_WINDOW_MS) break
                 val dist = if (item.first.location != null && anchor.first.location != null) {
                     GeodesicUtils.distanceMeters(item.first.location!!, anchor.first.location!!)
                 } else 0.0
 
-                // Burst collapse (< 60s) or session clustering (< 3 min and <= 300m)
+                // Only collapse visually similar neighbours in the same session.
                 if (!item.first.isRepresentative && !anchor.first.isRepresentative &&
                     timeDiff <= SESSION_TIME_WINDOW_MS && dist <= CLUSTER_DISTANCE_METERS &&
                     RepresentativeMediaSelector.visuallyDuplicate(item.first, anchor.first)) {
@@ -154,7 +153,16 @@ object PhotoStoryEngine {
         allPhotos: List<MediaItem>
     ): List<StoryAnchor> {
         val photosByVisit = allPhotos.filter { it.matchedVisitId != null }.groupBy { it.matchedVisitId!! }
-        val photosBySegment = allPhotos.filter { it.matchedSegmentId != null }.groupBy { it.matchedSegmentId!! }
+        val segmentIds = segments.map { it.id }.toSet()
+        val parts = segments.filter { "_part_" in it.id }.groupBy { it.id.substringBeforeLast("_part_") }
+        val photosBySegment = allPhotos.mapNotNull { photo ->
+            val parent = photo.matchedSegmentId ?: return@mapNotNull null
+            val id = if (parent in segmentIds) parent else parts[parent]?.firstOrNull {
+                val time = photo.timestampEpochMs ?: return@firstOrNull false
+                time in it.startTimestampEpochMs..it.endTimestampEpochMs
+            }?.id ?: return@mapNotNull null
+            id to photo
+        }.groupBy({ it.first }, { it.second })
 
         val anchors = mutableListOf<StoryAnchor>()
         val sortedSegments = segments.sortedBy { it.endTimestampEpochMs }
@@ -304,11 +312,7 @@ object PhotoStoryEngine {
      * Builds the complete, globally sorted, non-rewinding list of [PhotoStoryMoment]s using
      * Day-level weighted round-robin destination-aware coverage allocation (P1-01 ~ P1-15).
      *
-     * 4-pass allocation:
-     * - Pass A: One representative per major destination across ALL days
-     * - Pass B: Other Day anchors (fill remaining 1-per-anchor gaps)
-     * - Pass C: 2nd/3rd reps for important destinations (multi-cluster)
-     * - Pass D: Scenic movements / bonus
+     * Movement coverage is reserved before visits. Unused capacity flows in both directions.
      */
     fun buildGlobalPhotoStoryMoments(
         visits: List<Visit>,
@@ -347,153 +351,7 @@ object PhotoStoryEngine {
 
         if (candidateMomentsByCluster.isEmpty()) return emptyList()
 
-        val maxBudget = when (profile) {
-            StoryDurationProfile.SHORT -> 15
-            StoryDurationProfile.STANDARD -> 35
-            StoryDurationProfile.FULL_STORY -> 60
-        }
-
-        val selectedMoments = mutableListOf<PhotoStoryMoment>()
-        val selectedClusterIds = HashSet<String>()
-        // User choices outrank automatic budgets and never collapse into a neighbouring burst.
-        candidateMomentsByCluster.values.filter { it.photo.isRepresentative }.forEach {
-            selectedMoments.add(it);selectedClusterIds.add(it.clusterId)
-        }
-
-        // Group visit anchors by calendar day for Day-level fairness (P1-01)
-        val visitAnchors = anchors.filter { it.parentType == "VISIT" && it.clusters.isNotEmpty() }
-        val dayGroups = visitAnchors.groupBy { anchor ->
-            // Group by calendar date (UTC day boundary)
-            anchor.startTimestampEpochMs / (24 * 3600_000L)
-        }.toSortedMap()
-
-        // ---------------------------------------------------------------
-        // PASS A: One representative per MAJOR destination across ALL days
-        // Round-robin through days so later days get fair coverage (P1-04)
-        // ---------------------------------------------------------------
-        val dayQueues = dayGroups.mapValues { (_, dayAnchors) ->
-            dayAnchors.filter { it.isHighImportance }
-                .sortedByDescending { it.importanceScore }
-                .toMutableList()
-        }.toMutableMap()
-
-        var passAComplete = false
-        while (!passAComplete && selectedMoments.size < maxBudget) {
-            passAComplete = true
-            for ((_, queue) in dayQueues) {
-                val anchor = queue.firstOrNull { a ->
-                    a.clusters.any { it.clusterId in candidateMomentsByCluster && it.clusterId !in selectedClusterIds }
-                }
-                if (anchor != null) {
-                    passAComplete = false
-                    queue.remove(anchor)
-                    val bestCluster = anchor.clusters
-                        .filter { it.clusterId in candidateMomentsByCluster && it.clusterId !in selectedClusterIds }
-                        .maxByOrNull { scorePhotoForRepresentative(it.representativePhoto) }
-                    if (bestCluster != null) {
-                        val moment = candidateMomentsByCluster[bestCluster.clusterId]
-                        if (moment != null) {
-                            selectedMoments.add(moment)
-                            selectedClusterIds.add(bestCluster.clusterId)
-                        }
-                    }
-                }
-                if (selectedMoments.size >= maxBudget) break
-            }
-        }
-
-        // ---------------------------------------------------------------
-        // PASS B: Other Day anchors (fill remaining 1-per-anchor gaps) (P1-07)
-        // ---------------------------------------------------------------
-        if (selectedMoments.size < maxBudget) {
-            val remainingAnchors = visitAnchors
-                .filter { anchor ->
-                    anchor.clusters.any { it.clusterId in candidateMomentsByCluster && it.clusterId !in selectedClusterIds } &&
-                    selectedMoments.none { it.parentId == anchor.parentId }
-                }
-                .sortedByDescending { it.importanceScore }
-
-            for (anchor in remainingAnchors) {
-                val bestCluster = anchor.clusters
-                    .filter { it.clusterId in candidateMomentsByCluster && it.clusterId !in selectedClusterIds }
-                    .maxByOrNull { scorePhotoForRepresentative(it.representativePhoto) }
-                if (bestCluster != null) {
-                    val moment = candidateMomentsByCluster[bestCluster.clusterId]
-                    if (moment != null) {
-                        selectedMoments.add(moment)
-                        selectedClusterIds.add(bestCluster.clusterId)
-                    }
-                }
-                if (selectedMoments.size >= maxBudget) break
-            }
-        }
-
-        // ---------------------------------------------------------------
-        // PASS C: 2nd/3rd reps for important destinations (P1-04, P1-07)
-        // ---------------------------------------------------------------
-        if (selectedMoments.size < maxBudget && profile != StoryDurationProfile.SHORT) {
-            val depthAnchors = visitAnchors
-                .filter { it.isHighImportance && it.clusters.size >= 2 }
-                .sortedByDescending { it.importanceScore }
-
-            for (anchor in depthAnchors) {
-                val maxMomentsForThisAnchor = when {
-                    anchor.isHighImportance && anchor.clusters.size >= 3 -> 3
-                    anchor.clusters.size >= 2 -> 2
-                    else -> 1
-                }
-
-                val remainingClusters = anchor.clusters
-                    .filter { it.clusterId in candidateMomentsByCluster && it.clusterId !in selectedClusterIds }
-                    .sortedByDescending { cluster ->
-                        val category=cluster.representativePhoto.visualFeatures?.category
-                        val repeated=category!=null && category!="other" && selectedMoments.any {
-                            it.parentId==anchor.parentId && it.photo.visualFeatures?.category==category
-                        }
-                        scorePhotoForRepresentative(cluster.representativePhoto) - if(repeated) 180 else 0
-                    }
-
-                for (cl in remainingClusters) {
-                    val currentCountForAnchor = selectedMoments.count { it.parentId == anchor.parentId }
-                    if (currentCountForAnchor < maxMomentsForThisAnchor && selectedMoments.size < maxBudget) {
-                        val moment = candidateMomentsByCluster[cl.clusterId]
-                        if (moment != null) {
-                            selectedMoments.add(moment)
-                            selectedClusterIds.add(cl.clusterId)
-                        }
-                    }
-                }
-                if (selectedMoments.size >= maxBudget) break
-            }
-        }
-
-        // ---------------------------------------------------------------
-        // PASS D: Scenic Movement Photos (P1-07)
-        // ---------------------------------------------------------------
-        if (selectedMoments.size < maxBudget) {
-            val movementAnchors = anchors.filter { it.parentType == "MOVEMENT" && it.clusters.isNotEmpty() }
-                .sortedByDescending { it.importanceScore }
-
-            for (anchor in movementAnchors) {
-                val cl = anchor.clusters.filter { it.clusterId in candidateMomentsByCluster && it.clusterId !in selectedClusterIds }
-                    .maxByOrNull { scorePhotoForRepresentative(it.representativePhoto) }
-                if (cl != null) {
-                    val moment = candidateMomentsByCluster[cl.clusterId]
-                    if (moment != null) {
-                        selectedMoments.add(moment)
-                        selectedClusterIds.add(cl.clusterId)
-                    }
-                }
-                if (selectedMoments.size >= maxBudget) break
-            }
-        }
-
-        // Step 5: Globally sort selected moments strictly by authentic effective timestamp (P0-05)
-        return selectedMoments.sortedWith(
-            compareBy<PhotoStoryMoment> { it.effectiveStoryTimestampEpochMs }
-                .thenBy { it.captureTimestampEpochMs }
-                .thenBy { it.mediaId }
-        )
+        return JourneyPhotoCurator.select(anchors, candidateMomentsByCluster, visits, segments, profile)
     }
 
     /**
