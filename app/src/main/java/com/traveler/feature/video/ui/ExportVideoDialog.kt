@@ -64,6 +64,7 @@ fun ExportVideoDialog(
     val coroutineScope = rememberCoroutineScope()
 
     var selectedProfile by rememberSaveable(trip.id) { mutableStateOf(StoryDurationProfile.STANDARD) }
+    var prefer60 by rememberSaveable(trip.id) { mutableStateOf(false) }
     var resolution by rememberSaveable(trip.id) { mutableStateOf(VideoResolution.FULL_HD) }
     var includeMusic by rememberSaveable(trip.id) { mutableStateOf(true) }
     var generalizeHomeAddress by rememberSaveable(trip.id) { mutableStateOf(true) }
@@ -76,6 +77,7 @@ fun ExportVideoDialog(
     LaunchedEffect(activeTask?.id) {
         val task = activeTask ?: return@LaunchedEffect
         activeTaskId = task.id
+        prefer60 = task.options["fps"] == "60"
         VideoResolution.values().find { it.name == task.options["resolution"] }?.let { resolution = it }
         StoryDurationProfile.values().find { it.name == task.options["profile"] }?.let { selectedProfile = it }
         task.options["music"]?.toBooleanStrictOrNull()?.let { includeMusic = it }
@@ -131,6 +133,12 @@ fun ExportVideoDialog(
         }
     }
     val options = supported.orEmpty()
+    val smoothSizes by produceState<Set<VideoResolution>>(emptySet()) {
+        value = withContext(Dispatchers.Default) {
+            VideoResolution.entries.filter { runCatching { it.encoder(60) != null }.getOrDefault(false) }.toSet()
+        }
+    }
+    val fps = if (prefer60 && resolution in smoothSizes) 60 else 30
     LaunchedEffect(options, exportState == VideoExportState.Idle) {
         if (exportState == VideoExportState.Idle && options.isNotEmpty() && resolution !in options)
             resolution = options.firstOrNull { it.landscape == resolution.landscape } ?: options.first()
@@ -151,7 +159,7 @@ fun ExportVideoDialog(
         runCatching {
             activeTaskId = TravelTasks.enqueue(context, TravelTask(
                 kind = "VIDEO", label = "${trip.title} 영상 제작", trips = listOf(trip.id), options = mapOf(
-                    "profile" to selectedProfile.name, "resolution" to resolution.name,
+                    "profile" to selectedProfile.name, "resolution" to resolution.name, "fps" to fps.toString(),
                     "music" to includeMusic.toString(), "privacy" to generalizeHomeAddress.toString())))
         }.onFailure { exportState = VideoExportState.Error(it.message ?: "작업을 시작하지 못했습니다.") }
     }
@@ -179,7 +187,7 @@ fun ExportVideoDialog(
                 val wide = maxWidth >= 580.dp && maxHeight < 540.dp
                 val compact = maxHeight < 650.dp || androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
                 val preview: @Composable () -> Unit = {
-                    StudioPreview(cover, resolution, (state as? VideoExportState.Ready)?.durationSeconds ?: cut?.seconds,
+                    StudioPreview(cover, resolution, fps, (state as? VideoExportState.Ready)?.durationSeconds ?: cut?.seconds,
                         cut?.marks, if (wide) 188 else if (compact) 110 else 158)
                 }
                 Surface(Modifier.widthIn(max = if (wide) 860.dp else 560.dp).fillMaxWidth()
@@ -214,6 +222,15 @@ fun ExportVideoDialog(
                                                     }
                                                     Choices(options.filter { it.landscape == resolution.landscape }, resolution,
                                                         { it.label }) { resolution = it }
+                                                    if (resolution in smoothSizes) {
+                                                        Choices(listOf(30,60),fps,
+                                                            { if (it==60) "60 fps · 부드럽게" else "30 fps · 표준" }) { prefer60 = it==60 }
+                                                    }
+                                                    Text(when {
+                                                        fps==60 -> "빠른 이동과 확대를 더 부드럽게 저장합니다. 제작 시간과 파일 크기가 늘어납니다."
+                                                        resolution !in smoothSizes -> "이 해상도에서는 30 fps로 저장합니다."
+                                                        else -> "지도와 카메라의 움직임을 먼저 계산한 뒤 영상을 만듭니다."
+                                                    },fontSize=12.sp, lineHeight=16.sp, color=Atlas.deep)
                                                 }
                                             }
                                             Panel {
@@ -347,7 +364,7 @@ private fun StudioSwitch(name: String, hint: String, checked: Boolean, change: (
 }
 
 @Composable
-private fun StudioPreview(trip: Trip, resolution: VideoResolution, seconds: Float?, marks: JourneyMarks?, height: Int) {
+private fun StudioPreview(trip: Trip, resolution: VideoResolution, fps: Int, seconds: Float?, marks: JourneyMarks?, height: Int) {
     val film = remember { FilmTitles() }
     val dates = if (trip.startDateIso == trip.endDateIso) trip.startDateIso else "${trip.startDateIso} — ${trip.endDateIso}"
     val tagline = remember(trip) { trip.resolvedSubtitle() }
@@ -366,7 +383,7 @@ private fun StudioPreview(trip: Trip, resolution: VideoResolution, seconds: Floa
             Text(clockText(seconds), color = Atlas.card, fontWeight = FontWeight.Medium,
                 fontSize = if (resolution.landscape) 21.sp else 26.sp,
                 lineHeight = 30.sp, fontFamily = FontFamily.Monospace, maxLines = 1)
-            Text("${resolution.width} × ${resolution.height}", color = Atlas.paper, fontSize = 12.sp, lineHeight = 16.sp)
+            Text("${resolution.width} × ${resolution.height} · $fps fps", color = Atlas.paper, fontSize = 12.sp, lineHeight = 16.sp)
             if (marks != null) JourneyRule(1f, marks, Modifier.fillMaxWidth())
         }
     }

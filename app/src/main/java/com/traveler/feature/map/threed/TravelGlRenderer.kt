@@ -22,6 +22,10 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
                        private val asyncMaps:Boolean=false,private val onMapReady:()->Unit={}) {
     // Set only by the offline encoder. Interactive map rendering keeps its own style.
     internal var filmExport = false
+    internal var flight: FilmFlight? = null
+    internal var flightIndex = 0
+    private var plannedRun: FilmFlight.Run? = null
+    private var plannedTiles = StreetTilePlan(emptyList(),0)
     internal var filmShot: com.traveler.feature.video.FilmShot? = null
     private var filmEye = Vec3(0.0,0.0,0.0)
     private val filmNames by lazy { FilmGlLabels(scene, BundledBasemapCache.load(context).first.places) }
@@ -225,7 +229,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         atlasPainter=MapAtlasPainter(context,streets,filmExport,if (asyncMaps && lowRam) 1024 else 2048)
         if(asyncMaps) atlasWorker=MapAtlasWorker(atlasPainter::prepare,
             { atlasPainter.recycle(it.bitmap) },atlasPainter::close,onMapReady)
-        if (asyncMaps) {
+        if (asyncMaps || filmExport) {
             GL.glGenTextures(1,ids,0);spareTexture=ids[0]
             GL.glBindTexture(GL.GL_TEXTURE_2D,spareTexture)
             GL.glTexParameteri(GL.GL_TEXTURE_2D,GL.GL_TEXTURE_MIN_FILTER,GL.GL_LINEAR)
@@ -268,7 +272,8 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         GL.glEnable(GL.GL_BLEND); GL.glBlendFunc(GL.GL_SRC_ALPHA,GL.GL_ONE_MINUS_SRC_ALPHA)
         val routeIndex=scene.routes.indexOfFirst { it.episodeIndex==state?.episodeIndex && it.id==state.currentSegment?.id }
         val motion=state?.let { scene.motion(it) }
-        val camera = scene.camera.frame(state,width,height)
+        val camera = flight?.camera(flightIndex) ?: if (asyncMaps) scene.camera.live(state,width,height)
+            else scene.camera.frame(state,width,height)
         val focus=camera.focus
         val up=focus.unit()
         val centerPoint=GeoPoint(Math.toDegrees(asin(up.y)),Math.toDegrees(atan2(-up.z,up.x)))
@@ -294,14 +299,15 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
             if(floor!=null && (eye.length()-1)*EarthGeometry.R<floor+200) eye=radial*(1+(floor+200)/EarthGeometry.R)
         }
         filmEye = eye
-        val lead = if (shot != null && motion != null && state?.currentSegment != null && !state.isRecordingGap)
+        val lead = flight?.lead(flightIndex)?.times(distance) ?: if (shot != null && motion != null && state?.currentSegment != null && !state.isRecordingGap)
             motion.forward * (.075 * sin(PI*shot.phase) * distance) else Vec3(0.0,0.0,0.0)
         val target=focus+forward*(distance*if(shot == null) .10 else .045)+lead
         Matrix.setLookAtM(view,0,eye.x.toFloat(),eye.y.toFloat(),eye.z.toFloat(),target.x.toFloat(),target.y.toFloat(),target.z.toFloat(),up.x.toFloat(),up.y.toFloat(),up.z.toFloat())
         Matrix.perspectiveM(projection,0,42f,width.toFloat()/max(1,height),max(.000001,distance/8).toFloat(),(if(distance<.1) max(.03,distance*8) else distance+3).toFloat())
         if (shot != null) {
-            if (width > height) projection[8] += shot.media * .59f
-            else projection[9] += shot.media * .47f
+            val framing = flight?.framing(flightIndex) ?: shot.media
+            if (width > height) projection[8] += framing * .59f
+            else projection[9] += framing * .47f
         }
         Matrix.multiplyMM(matrix,0,projection,0,view,0)
         GL.glUseProgram(program); GL.glUniformMatrix4fv(matrixUniform,1,false,matrix,0)
@@ -319,7 +325,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         GL.glActiveTexture(GL.GL_TEXTURE0); GL.glBindTexture(GL.GL_TEXTURE_2D,texture); GL.glUniform1i(textureUniform,0)
         val center = centerPoint
         blending=false
-        val regional = !filmExport && distance >= .1 && distance < .65 && abs(center.latitude) < 78
+        val regional = distance >= .1 && distance < .65 && abs(center.latitude) < 78
         if (distance>=.65) GL.glUniform4f(overviewBounds,0f,0f,0f,0f)
         if (regional) updateMap(center,distance,detailWidth,detailHeight,calm,offlineOnly = true)
         world?.let { draw(it, GL.GL_TRIANGLES, 1f, if (regional && mapWindow != null) 3 else 1) }
@@ -519,17 +525,25 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         val extra=if (!asyncMaps) 1.0 else 1.0 + (1.0-motionMode.scale(speed))*.55
         val wanted=mapDrape.window(center.latitude,center.longitude,distance*padding*extra,aspect)
         val p=WebMercator.project(center)
-        val requestWindow=requestedWindow?.takeIf { it.containsCenter(p.x,p.y,wanted.span) }
+        val run = flight?.run(flightIndex)
+        val requestWindow=run?.window ?: requestedWindow?.takeIf { it.containsCenter(p.x,p.y,wanted.span) }
             ?: forecast?.takeIf { it.containsCenter(p.x,p.y,wanted.span) }
             ?: wanted
         requestedWindow=requestWindow
-        val footprint=visibleFootprint(requestWindow,1+scene.surface(center)/EarthGeometry.R)
+        val footprint=if (run == null) visibleFootprint(requestWindow,1+scene.surface(center)/EarthGeometry.R) else null
         val plan=when {
             offlineOnly -> StreetTilePlan(emptyList(),0)
-            asyncMaps -> stableZoom.plan(footprint,width,height,motionMode,speed,now)
-            else -> StreetTilePlan.visible(footprint,width,height)
+            run != null -> {
+                if (plannedRun !== run) {
+                    plannedTiles = streets.cached(run.plan())
+                    plannedRun = run
+                }
+                plannedTiles
+            }
+            asyncMaps -> stableZoom.plan(requireNotNull(footprint),width,height,motionMode,speed,now)
+            else -> StreetTilePlan.visible(requireNotNull(footprint),width,height)
         }
-        streets.request(plan)
+        if (run == null) streets.request(plan)
         // A changing visible tile list alone does not change the pixels. Avoid full uploads
         // as the viewport moves over uncached streets, or while the device is offline.
         val content=if (asyncMaps) streets.visibleContent(plan) else plan.tiles.toSet()
@@ -538,12 +552,18 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
             lastWindow=requestWindow
             // A prepared reference atlas is already final until a visible cached tile arrives.
             val tiles=if (asyncMaps && content.isEmpty()) emptySet() else plan.tiles.toSet()
-            lastRequest=AtlasRequest(requestWindow,tiles,streets.version)
+            // Reading a frozen PNG into the LRU cannot invalidate the already painted film atlas.
+            lastRequest=AtlasRequest(requestWindow,tiles,if (run != null) 0L else streets.version)
         }
         val request=lastRequest!!
         val changed=mapWindow!=requestWindow || mapRevision!=request.revision || paintedTiles!=request.tiles
         val duration=motionMode.fadeMs(speed)
-        var mix=if (asyncMaps && previousWindow!=null) mixProgress(now-transitionStart,duration) else 1f
+        var mix = when {
+            previousWindow == null -> 1f
+            run != null -> flight!!.blend(flightIndex)
+            asyncMaps -> mixProgress(now-transitionStart,duration)
+            else -> 1f
+        }
         val atlas=if(asyncMaps) {
             atlasWorker!!.request(request)
             // Coalesce rapid tile arrivals during a dissolve. A seek outside coverage wins immediately.
@@ -554,12 +574,12 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         if (atlas!=null) {
             try {
                 val old=mapWindow
-                if (asyncMaps && old!=null) {
+                if ((asyncMaps || run != null) && old!=null) {
                     val id=mapTexture;mapTexture=spareTexture;spareTexture=id
                     val allocated=textureAllocated;textureAllocated=spareAllocated;spareAllocated=allocated
                     previousWindow=old.takeIf { it.overlaps(atlas.request.window) }
                     transitionStart=now
-                    mix=if (previousWindow==null) 1f else 0f
+                    mix=if (previousWindow==null) 1f else flight?.blend(flightIndex) ?: 0f
                 }
                 GL.glBindTexture(GL.GL_TEXTURE_2D,mapTexture)
                 if(!textureAllocated) {
@@ -599,8 +619,9 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
                 (overview.y+overview.span*.5).toFloat(),(1/overview.span).toFloat(),0f)
         }
         // Dismiss an atlas before it can shrink to a floating rectangle in the new view.
-        val coverage=if (w==null || !asyncMaps) 1f else w.visibilityAt(wanted.span)
-        GL.glUniform2f(coverageUniform,coverage,if (asyncMaps) 1f else 0f)
+        val edge = ((.65-distance)/.17).coerceIn(0.0,1.0)
+        val coverage = (w?.visibilityAt(wanted.span) ?: 1f) * (edge*edge*(3-2*edge)).toFloat()
+        GL.glUniform2f(coverageUniform,coverage,if (asyncMaps || filmExport) 1f else 0f)
         GL.glUniform1i(mapTextureUniform,1)
         val previous=previousWindow
         blending=w!=null && previous!=null && mix<1f

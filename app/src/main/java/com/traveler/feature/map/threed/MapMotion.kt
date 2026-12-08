@@ -2,7 +2,7 @@ package com.traveler.feature.map.threed
 
 import kotlin.math.*
 
-/** Applies only to interactive maps. The exporter always uses its original fixed camera and cache. */
+/** Applies only to interactive maps. Export has its own frame clock and immutable local cache. */
 enum class MapMotion(val label: String, val hint: String) {
     SMOOTH("부드러운 재생", "빠른 이동에서는 넓은 범위를 유지하고 지도 교체를 줄입니다."),
     BALANCED("균형", "재생 속도에 맞춰 지도의 선명도와 전환 속도를 조절합니다."),
@@ -38,7 +38,10 @@ internal class StableZoom {
     private var candidate = -1
     private var since = 0L
     fun plan(f: MapFootprint, w: Int, h: Int, mode: MapMotion, speed: Float, now: Long): StreetTilePlan {
-        val target = StreetTilePlan.visible(f,w,h,scale=mode.scale(speed))
+        val raw = StreetTilePlan.visible(f,w,h,scale=mode.scale(speed))
+        // Pick a level that fits even at the next tile boundary, before applying hysteresis.
+        val safe = if (raw.tiles.size <= 19) raw.zoom else StreetTilePlan.ceiling(f,24,raw.zoom)
+        val target = if (safe == raw.zoom) raw else StreetTilePlan.visible(f,w,h,fixedZoom=safe)
         if (level < 0 || abs(level-target.zoom)>1) {
             candidate=-1
             level=target.zoom

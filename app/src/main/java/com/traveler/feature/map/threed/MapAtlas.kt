@@ -37,7 +37,15 @@ internal class MapAtlasPainter(context: Context, private val streets: StreetMapS
         try {
             val canvas = Canvas(bitmap)
             canvas.drawBitmap(reference!!, 0f, 0f, null)
-            streets.paint(canvas, request.window, bitmap.width, StreetTilePlan(request.tiles.toList(), 0))
+            if (film) {
+                // Decode, draw and release in bounded batches. A late batch cannot evict
+                // an earlier tile before its pixels have been copied into the atlas.
+                for (batch in request.tiles.chunked(24)) {
+                    val plan = StreetTilePlan(batch,batch.first().z)
+                    streets.request(plan)
+                    streets.paint(canvas,request.window,bitmap.width,plan)
+                }
+            } else streets.paint(canvas, request.window, bitmap.width, StreetTilePlan(request.tiles.toList(), 0))
             return MapAtlas(request, bitmap, base!!)
         } catch (e: Throwable) { recycle(bitmap); throw e }
     }

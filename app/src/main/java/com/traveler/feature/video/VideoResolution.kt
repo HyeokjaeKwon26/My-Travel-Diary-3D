@@ -10,15 +10,34 @@ enum class VideoResolution(val width:Int,val height:Int,val label:String) {
     fun oriented(landscape: Boolean): VideoResolution = if (width == 1080 || width == 1920) {
         if (landscape) LANDSCAPE_FULL_HD else FULL_HD
     } else if (landscape) LANDSCAPE_HD else HD
-    fun supportedOrFallback():VideoResolution {
-        fun supported(option:VideoResolution)=MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { info ->
-            info.isEncoder && info.supportedTypes.any { it.equals(MediaFormat.MIMETYPE_VIDEO_AVC,true) } &&
-                runCatching { info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC).videoCapabilities
-                    ?.areSizeAndRateSupported(option.width,option.height,30.0)==true }.getOrDefault(false)
+    fun supportedOrFallback(): VideoResolution = select(30).resolution
+
+    /** Only advertise AVC encoders accepting an EGL input surface at this size and rate. */
+    internal fun encoder(fps: Int): EncodeSpec? {
+        require(fps == 30 || fps == 60)
+        val target = (if (maxOf(width,height) >= 1920) 12_000_000 else 6_000_000) * (if (fps==60) 2 else 1)
+        for (info in MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos) {
+            if (!info.isEncoder || info.supportedTypes.none { it.equals(MediaFormat.MIMETYPE_VIDEO_AVC,true) }) continue
+            val caps = runCatching { info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC) }.getOrNull() ?: continue
+            if (android.media.MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface !in caps.colorFormats) continue
+            val video = caps.videoCapabilities ?: continue
+            if (!video.areSizeAndRateSupported(width,height,fps.toDouble())) continue
+            val rate = video.bitrateRange.clamp(target)
+            val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC,width,height).apply {
+                setInteger(MediaFormat.KEY_FRAME_RATE,fps)
+                setInteger(MediaFormat.KEY_BIT_RATE,rate)
+                setInteger(MediaFormat.KEY_COLOR_FORMAT,android.media.MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+            }
+            if (caps.isFormatSupported(format)) return EncodeSpec(this,fps,rate,info.name)
         }
-        if(supported(this)) return this
-        val fallback = if(landscape) LANDSCAPE_HD else HD
-        if(this!=fallback && supported(fallback)) return fallback
-        error("This device cannot encode the selected size. Try 720p or another device.")
+        return null
+    }
+
+    internal fun select(fps: Int): EncodeSpec {
+        val hd = if (landscape) LANDSCAPE_HD else HD
+        return encoder(fps) ?: encoder(30) ?: hd.encoder(30)
+            ?: error("이 기기에서 지원하는 영상 해상도가 없습니다.")
     }
 }
+
+internal data class EncodeSpec(val resolution: VideoResolution, val fps: Int, val bitrate: Int, val name: String)

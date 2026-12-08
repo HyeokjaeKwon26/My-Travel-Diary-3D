@@ -176,6 +176,7 @@ class TravelTaskService : Service() {
                 val file = TravelVideoExporter.exportVideo(this, resolved, model,
                     StoryDurationProfile.valueOf(task.options.getValue("profile")), task.options["music"] != "false",
                     VideoResolution.valueOf(task.options.getValue("resolution")), task.options["privacy"] != "false",
+                    fps = if (task.options["fps"] == "60") 60 else 30,
                     onProgress = { progress(task.id, it, "영상 제작 · ${(it * 100).toInt()}%") }) ?: error("영상을 만들지 못했습니다.")
                 val destination = File(File(filesDir, "finished_videos").apply { mkdirs() }, "${task.id}.mp4")
                 check(file.renameTo(destination)) { "완성 영상을 저장하지 못했습니다." }

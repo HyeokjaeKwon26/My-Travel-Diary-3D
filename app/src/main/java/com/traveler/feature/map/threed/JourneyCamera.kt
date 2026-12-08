@@ -30,6 +30,29 @@ class JourneyCamera(private val scene: SceneGeometry) {
         return JourneyFrame(position,exp(ln(a.distance)*(1-f)+ln(b.distance)*f))
     }
 
+    private val spline = com.traveler.feature.video.LiveCamera<JourneyFrame>()
+    internal fun live(state: TravelPlaybackState?,width: Int,height: Int): JourneyFrame {
+        val raw = frame(state,width,height)
+        if (state == null || state.isTitleCardActive || state.isEndCardActive) return raw
+        val timeline = scene.timeline
+        val start = timeline.titleCard?.durationSeconds ?: 0f
+        val end = max(start,timeline.totalStoryDurationSeconds-(timeline.endCard?.durationSeconds ?: 0f)-.001f)
+        var pos = Vec3(0.0,0.0,0.0)
+        var scale = 0.0
+        spline.sample(width,height,state.progress*timeline.totalStoryDurationSeconds,{ t ->
+            frame(timeline.evaluateAtStoryTime(t.coerceIn(start,end)),width,height)
+        }) { knot,weight ->
+            pos += knot.focus*weight
+            scale += ln(knot.distance)*weight
+        }
+        val delta = pos-raw.focus
+        val distance = exp(scale)
+        val length = delta.length()
+        val shift = com.traveler.feature.video.CameraRail.correction(length,distance*.075)
+        val center = (raw.focus+delta*(shift/max(1e-14,length))).unit()*raw.focus.length()
+        return JourneyFrame(center,distance)
+    }
+
     fun frame(state: TravelPlaybackState?, width: Int, height: Int): JourneyFrame {
         // Reserve top/bottom space for transport, photos and playback controls.
         val aspect = max(1,width).toDouble()/max(1,height)

@@ -73,15 +73,23 @@ class TravelVideoEncoder(
         val pendingSamples = mutableListOf<QueuedSample>()
 
         try {
+            val encodingJob = coroutineContext
+            renderer.prepareFrames(width,height,fps,totalFrames) { index ->
+                encodingJob.ensureActive()
+                if (isCancelled.get()) throw InterruptedException("Video encoding cancelled by user")
+                if (index % 256 == 0) onProgress?.invoke(.05f*index/totalFrames)
+            }
+            val spec = VideoResolution.entries.firstOrNull { it.width==width && it.height==height }?.encoder(fps)
             // 1. Configure Video Encoder (H.264 / AVC)
             val videoFormat = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
                 setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-                setInteger(MediaFormat.KEY_BIT_RATE, 6_000_000) // 6 Mbps
+                setInteger(MediaFormat.KEY_BIT_RATE, spec?.bitrate ?: 6_000_000)
                 setInteger(MediaFormat.KEY_FRAME_RATE, fps)
                 setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1) // 1 second keyframe interval
             }
 
-            videoEncoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+            videoEncoder = if (spec != null) MediaCodec.createByCodecName(spec.name)
+                else MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
             videoEncoder.configure(videoFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             inputSurface = videoEncoder.createInputSurface()
             codecInputSurface = CodecInputSurface(inputSurface, width, height)
@@ -276,7 +284,7 @@ class TravelVideoEncoder(
                     vOutIdx = videoEncoder.dequeueOutputBuffer(vBufferInfo, 0L)
                 }
 
-                onProgress?.invoke((frameIndex + 1).toFloat() / totalFrames.toFloat())
+                onProgress?.invoke(.05f+.95f*(frameIndex + 1)/totalFrames)
             }
 
             // 5. Signal End-of-Stream to Video Encoder & Drain EOS

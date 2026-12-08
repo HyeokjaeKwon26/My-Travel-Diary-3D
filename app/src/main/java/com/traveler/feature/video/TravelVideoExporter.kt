@@ -97,6 +97,7 @@ object TravelVideoExporter {
         includeMusic: Boolean = true,
         resolution: VideoResolution = VideoResolution.FULL_HD,
         generalizeHomeAddress: Boolean = true,
+        fps: Int = 30,
         encoderRef: ((TravelVideoEncoder) -> Unit)? = null,
         onProgress: ((Float) -> Unit)? = null
     ): File? = withContext(Dispatchers.IO) {
@@ -104,6 +105,7 @@ object TravelVideoExporter {
         val safeTrip = titleForExport(trip, generalizeHomeAddress)
         val timeline = buildExportTimeline(safeTrip, safeModel, profile)
         val terrain = com.traveler.core.terrain.JourneyTerrain.load(context,renderModel)
+        val spec = resolution.select(fps)
         val frozenMaps=ExportMapSnapshot.create(context) { onProgress?.invoke(it*.03f) }
         try {
         val basemapStream = context.assets.open("basemap_world.json")
@@ -128,12 +130,12 @@ object TravelVideoExporter {
         )
         encoderRef?.invoke(encoder)
 
-        val actualResolution=resolution.supportedOrFallback()
+        val actualResolution = spec.resolution
         val success = encoder.encodeToMp4(
             outputFile = tempFile,
             width = actualResolution.width,
             height = actualResolution.height,
-            fps = 30,
+            fps = spec.fps,
             includeMusic = includeMusic,
             onProgress = { onProgress?.invoke(.03f+it*.96f) }
         )

@@ -12,8 +12,9 @@ import java.io.Closeable
 import java.nio.ByteOrder
 import kotlin.math.*
 
-/** One bounded video frame and one retriever; adjacent output frames reuse a 15 fps source frame. */
+/** One bounded video frame and one retriever; sample each output interval without inventing source frames. */
 class ClipFrameReader(private val context: Context) : Closeable {
+    internal var outputRate = 30
     private var uri: String? = null
     private var retriever: MediaMetadataRetriever? = null
     private var frame: Bitmap? = null
@@ -26,7 +27,7 @@ class ClipFrameReader(private val context: Context) : Closeable {
             retriever = MediaMetadataRetriever().also { it.setDataSource(context, Uri.parse(uri)) }
         }
         val at = clip.startMs + (elapsedSeconds.coerceAtLeast(0f) * 1000).toLong().coerceAtMost((clip.durationMs - 1).coerceAtLeast(0))
-        val bucket = at / 66
+        val bucket = (at * outputRate + 500) / 1000
         if (key == bucket && frame != null) return frame
         val next = if (Build.VERSION.SDK_INT >= 27) retriever!!.getScaledFrameAtTime(at * 1000, MediaMetadataRetriever.OPTION_CLOSEST, width.coerceAtLeast(1), height.coerceAtLeast(1))
             else retriever!!.getFrameAtTime(at * 1000, MediaMetadataRetriever.OPTION_CLOSEST)

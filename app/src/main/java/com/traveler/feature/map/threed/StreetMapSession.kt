@@ -139,6 +139,15 @@ class StreetMapSession(context:Context,private val network:Boolean=false,
         if(!enabled) cancelConnection()
         diskQueue.trySend(Unit)
     }
+    internal fun cached(plan: StreetTilePlan): StreetTilePlan {
+        check(!network)
+        val keys = snapshot ?: return StreetTilePlan(emptyList(), plan.zoom)
+        if (keys.isEmpty()) return StreetTilePlan(emptyList(), plan.zoom)
+        return StreetTilePlan(plan.tiles.filter { t ->
+            (0..minOf(3,t.z)).any { d -> StreetTile(t.z-d,t.x shr d,t.y shr d).key in keys }
+        },plan.zoom)
+    }
+
     fun request(plan:StreetTilePlan) {
         if (closed || (network && wanted == plan)) return
         wanted=plan
@@ -315,7 +324,7 @@ class StreetMapSession(context:Context,private val network:Boolean=false,
                     else (255*mixProgress(now-arrival, fadeMs)).roundToInt()
                 if (alpha<255) {
                     var parent=tile
-                    while(parent.z>0) {
+                    while(parent.z>0 && (network || tile.z-parent.z<3)) {
                         parent=StreetTile(parent.z-1,parent.x/2,parent.y/2)
                         if (parent in bitmaps) { draw(parent,tile); break }
                     }

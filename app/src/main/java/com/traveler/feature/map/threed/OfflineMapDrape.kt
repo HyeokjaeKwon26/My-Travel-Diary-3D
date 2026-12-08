@@ -33,14 +33,8 @@ class OfflineMapDrape(context: Context) {
         }
     }
 
-    fun window(latitude: Double, longitude: Double, distance: Double, aspect: Double): Window {
-        val p = WebMercator.project(latitude, longitude)
-        // The oblique chase camera sees farther ahead and to the side than a
-        // straight rear view. Cover that frustum before falling back to the globe.
-        val span = (distance * 3.5 * max(1.0, aspect) /
-            (2 * PI * cos(Math.toRadians(latitude)).coerceAtLeast(.08))).coerceIn(.0002, .45)
-        return Window(p.x - span / 2, p.y - span / 2, span)
-    }
+    fun window(latitude: Double, longitude: Double, distance: Double, aspect: Double): Window =
+        frameWindow(latitude,longitude,distance,aspect)
 
     fun rasterize(w: Window, size: Int = 2048, film: Boolean = false): Bitmap {
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
@@ -127,6 +121,15 @@ class OfflineMapDrape(context: Context) {
     }
 
     companion object {
+        internal fun frameWindow(latitude: Double, longitude: Double, distance: Double, aspect: Double): Window {
+            val p = WebMercator.project(latitude, longitude)
+            // The oblique chase camera sees farther ahead and to the side than a
+            // straight rear view. Cover that frustum before falling back to the globe.
+            val span = (distance * 3.5 * max(1.0, aspect) /
+                (2 * PI * cos(Math.toRadians(latitude)).coerceAtLeast(.08))).coerceIn(.0002, .45)
+            return Window(p.x - span / 2, p.y - span / 2, span)
+        }
+
         val LAND = Color.rgb(221,229,201)
         val WATER = Color.rgb(123,184,207)
         val URBAN = Color.rgb(228,226,213)

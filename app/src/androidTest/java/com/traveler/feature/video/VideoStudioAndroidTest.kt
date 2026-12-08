@@ -32,6 +32,10 @@ class VideoStudioAndroidTest {
             val bounds = compose.onNodeWithTag("studio.opening").fetchSemanticsNode().boundsInRoot
             assertEquals(if (landscape) 16f/9 else 9f/16, bounds.width / bounds.height, .025f)
         }
+        if (supported.lastOrNull()?.encoder(60) != null) {
+            compose.onNodeWithText("60 fps · 부드럽게").performScrollTo().performClick().assertIsSelected()
+            compose.onNodeWithText("30 fps · 표준").performScrollTo().performClick().assertIsSelected()
+        }
         compose.onNodeWithText("하이라이트").performScrollTo().performClick().assertIsSelected()
         compose.onNodeWithText("배경 음악").performScrollTo().assertIsOn().performClick().assertIsOff()
         compose.onNodeWithText("집 주소 간략히 표시").performScrollTo().assertIsOn()

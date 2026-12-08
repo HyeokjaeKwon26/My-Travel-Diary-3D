@@ -47,6 +47,13 @@ class TravelVideoRenderer(
     private val calmCamera = true
     private val mapScale=1.0
 
+    private var flight: com.traveler.feature.map.threed.FilmFlight? = null
+
+    internal fun prepareFrames(w: Int, h: Int, fps: Int, count: Int, check: (Int) -> Unit) {
+        clips.outputRate = fps
+        flight = com.traveler.feature.map.threed.FilmFlight(sceneGeometry,w,h,fps,count,::mapState,direction::shot,check)
+    }
+
     fun renderGlFrame(surface: CodecInputSurface, bitmap: Bitmap, canvas: Canvas, width: Int, height: Int,
                       storySeconds: Float, ptsNs: Long) {
         surface.makeCurrent()
@@ -55,6 +62,8 @@ class TravelVideoRenderer(
             .also { it.filmExport = true; it.initialize(); glRenderer = it }
         val state = mapState(storySeconds)
         val shot = direction.shot(state, storySeconds)
+        gl.flight = flight
+        gl.flightIndex = flight?.index(storySeconds) ?: 0
         gl.filmShot = shot
         gl.render(width, height, state, calmCamera, mapScale)
         canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
@@ -143,6 +152,7 @@ class TravelVideoRenderer(
         clips.close()
         photoBitmapCache.evictAll()
         glRenderer?.release()
+        flight = null
         glRenderer = null
     }
 }
