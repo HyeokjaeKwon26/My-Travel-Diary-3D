@@ -145,15 +145,17 @@ Name the trip **Boston to Niagara Falls** to highlight the route, or **Summer in
 
 Close journey playback with **X** and start again to hear the soundtrack from the beginning. Pause and resume to continue where you left off. If you muted the music, it stays muted when you restart playback in the same diary.
 
-In **여행 사진책 → 사진전 상영** (Photo book → Exhibition), turn on **배경음악**. Tap **미리듣기** to compare the new default, **창가의 여행** (The Window Seat, 2:23), with **빛이 머문 자리** (the original piano piece, 1:20). Tap **사진전 열기 → 자동 상영** to begin. The music continues as photos change.
+Open **여행 사진책 → 사진전 상영 → 사진전 열기** (Photo book → Exhibition → Open), then tap **자동 상영** (Play). **창가의 여행** (The Window Seat, 2:23) starts with the slideshow and keeps playing across photos. The same track plays in exhibitions combining several trips.
+
+The app keeps the screen on during autoplay, even when muted. Your usual screen timeout applies when you pause, open the overview, finish the show or leave the app. Saved HTML exhibitions can keep the screen on only if the browser allows it.
 
 We created The Window Seat with Gemini using a [text prompt](docs/GEMINI_WINDOW_SEAT.txt). It plays offline. Your photos and travel records stay on your device.
 
 | Exhibition settings | Slideshow in progress |
 | :---: | :---: |
-| <img src="docs/screenshots/3.4.0/gallery-options.png" width="300" alt="The Window Seat, original piano track and preview controls" /> | <img src="docs/screenshots/3.4.0/gallery-playing.png" width="300" alt="A running slideshow with the music note and pause controls" /> |
+| <img src="docs/screenshots/3.4.0/gallery-options.png" width="300" alt="Exhibition settings for text, places and dates" /> | <img src="docs/screenshots/3.4.0/gallery-playing.png" width="300" alt="A running slideshow with the music note and pause controls" /> |
 
-Use the **music note** to mute or unmute the current show. Saved HTML files can play the embedded music offline. To **share without music**, deselect the soundtrack in the exhibition settings and save again.
+Saved and shared HTML files always include the music for offline playback. Use the **music note** to mute or unmute the current show. Muting does not change the saved file.
 
 ## Smoother travel videos
 

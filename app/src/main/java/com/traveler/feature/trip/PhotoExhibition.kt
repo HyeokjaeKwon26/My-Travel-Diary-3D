@@ -62,14 +62,8 @@ internal object PhotoExhibition {
     internal fun htmlText(value: String) = value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
         .replace("\"", "&quot;").replace("'", "&#39;")
 
-    enum class Score(val title: String, val raw: Int) {
-        WINDOW("창가의 여행", R.raw.gallery_window),
-        LIGHT("빛이 머문 자리", R.raw.gallery_light)
-    }
-
-    // Only re-encoded pictures, selected text and the optional bundled score leave the app.
-    suspend fun render(context: Context, frames: List<ExhibitionFrame>, music: Boolean,
-                       score: Score = Score.WINDOW, progress: (Int) -> Unit): File {
+    // All exhibitions carry the same offline track, including collections and saved HTML.
+    suspend fun render(context: Context, frames: List<ExhibitionFrame>, progress: (Int) -> Unit): File {
         val root = File(context.cacheDir, "exports/exhibitions").apply { mkdirs() }
         val expiry = System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000
         root.listFiles()?.filter { it.isDirectory && it.lastModified() < expiry }?.forEach { it.deleteRecursively() }
@@ -77,7 +71,6 @@ internal object PhotoExhibition {
         val file = File(dir, "여행-사진전.html")
         try {
             val template = context.assets.open("photo_exhibition.html").bufferedReader().use { it.readText() }
-                .replace("<!--SCORE-->", htmlText(score.title))
             check(SLOT in template)
             file.outputStream().buffered().use { out ->
                 fun put(s: String) = out.write(s.toByteArray(Charsets.UTF_8))
@@ -105,16 +98,14 @@ internal object PhotoExhibition {
                     if (frame.caption.isNotBlank()) put("<p class=\"caption\">${htmlText(frame.caption)}</p>")
                     put("</div></article>\n")
                 }
-                if (music) {
-                    currentCoroutineContext().ensureActive()
-                    put("<audio id=\"score\" loop preload=\"none\" src=\"data:audio/mp4;base64,")
-                    context.resources.openRawResource(score.raw).use { source ->
-                        Base64OutputStream(out, Base64.NO_WRAP or Base64.NO_CLOSE).use { encoded ->
-                            source.copyTo(encoded)
-                        }
+                currentCoroutineContext().ensureActive()
+                put("<audio id=\"score\" loop preload=\"none\" src=\"data:audio/mp4;base64,")
+                context.resources.openRawResource(R.raw.gallery_window).use { source ->
+                    Base64OutputStream(out, Base64.NO_WRAP or Base64.NO_CLOSE).use { encoded ->
+                        source.copyTo(encoded)
                     }
-                    put("\"></audio>")
                 }
+                put("\"></audio>")
                 put(template.substringAfter(SLOT))
             }
             currentCoroutineContext().ensureActive()

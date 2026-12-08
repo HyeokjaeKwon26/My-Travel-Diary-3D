@@ -53,9 +53,6 @@ internal fun ExhibitionDialog(source: List<BookChapter>, index: Int, tripIds: Li
     var writing by rememberSaveable { mutableStateOf(true) }
     var dates by rememberSaveable { mutableStateOf(false) }
     var places by rememberSaveable { mutableStateOf(false) }
-    var music by rememberSaveable { mutableStateOf(true) }
-    var selectedScore by rememberSaveable { mutableStateOf(PhotoExhibition.Score.WINDOW.name) }
-    val score = PhotoExhibition.Score.valueOf(selectedScore)
     var viewing by rememberSaveable { mutableStateOf(false) }
     var cached by rememberSaveable { mutableStateOf<String?>(null) }
     var error by rememberSaveable { mutableStateOf("") }
@@ -79,7 +76,7 @@ internal fun ExhibitionDialog(source: List<BookChapter>, index: Int, tripIds: Li
         try {
             progress = 0
             val prepared = withContext(Dispatchers.IO) {
-                PhotoExhibition.render(context, frames, music, score) { progress = it }
+                PhotoExhibition.render(context, frames) { progress = it }
             }
             cached = prepared.absolutePath
         } catch (e: CancellationException) { throw e }
@@ -104,12 +101,8 @@ internal fun ExhibitionDialog(source: List<BookChapter>, index: Int, tripIds: Li
                 ExhibitionOption(if (book == null) "모음집 제목·직접 쓴 글" else "사진책 제목·직접 쓴 글", writing) { writing = it }
                 ExhibitionOption("방문 장소명", places) { places = it }
                 ExhibitionOption("촬영 일정 날짜", dates) { dates = it }
-                ExhibitionOption("배경음악", music) { music = it }
-                if (music) {
-                    ScorePicker(score) { selectedScore = it.name }
-                    Text("자동 상영을 누르면 음악이 시작됩니다. 저장한 HTML에도 선택한 한 곡이 포함됩니다.",
-                        style = MaterialTheme.typography.bodySmall)
-                }
+                Text("자동 상영을 시작하면 ‘창가의 여행’이 흐릅니다. 저장한 HTML에도 음악이 포함됩니다.",
+                    style = MaterialTheme.typography.bodySmall)
                 Text("표지 포함 ${frames.size}개 장면 · 미리본 그대로 HTML 파일 한 개에 저장합니다.",
                     style = MaterialTheme.typography.bodySmall)
                 if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
@@ -149,53 +142,6 @@ internal fun ExhibitionDialog(source: List<BookChapter>, index: Int, tripIds: Li
 }
 
 @Composable
-private fun ScorePicker(score: PhotoExhibition.Score, select: (PhotoExhibition.Score) -> Unit) {
-    val context = LocalContext.current
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    var playing by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
-    DisposableEffect(playing, score, lifecycle) {
-        val player = if (playing) runCatching { android.media.MediaPlayer.create(context, score.raw) }.getOrNull() else null
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE) playing = false
-        }
-        if (playing) {
-            lifecycle.addObserver(observer)
-            if (player == null) { failed = true; playing = false }
-            else {
-                player.setOnCompletionListener { playing = false }
-                player.setOnErrorListener { _, _, _ -> failed = true; playing = false; true }
-                player.setVolume(.55f, .55f)
-                player.start()
-            }
-        }
-        onDispose {
-            lifecycle.removeObserver(observer)
-            player?.release()
-        }
-    }
-    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface, MaterialTheme.shapes.medium).padding(10.dp)) {
-        PhotoExhibition.Score.entries.forEach { item ->
-            Row(Modifier.fillMaxWidth().toggleable(score == item, role = Role.RadioButton) {
-                failed = false
-                select(item)
-            }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                RadioButton(score == item, onClick = null)
-                Column(Modifier.padding(start = 10.dp)) {
-                    Text(item.title, style = MaterialTheme.typography.titleSmall)
-                    Text(if (item == PhotoExhibition.Score.WINDOW) "Gemini 연주곡 · 2분 23초" else "피아노 · 1분 20초",
-                        style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        }
-        TextButton(onClick = { failed = false; playing = !playing }) {
-            Text(if (playing) "미리듣기 정지" else "미리듣기")
-        }
-        if (failed) Text("음악을 재생할 수 없습니다.", color = MaterialTheme.colorScheme.error)
-    }
-}
-
-@Composable
 private fun ExhibitionOption(label: String, selected: Boolean, change: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().toggleable(selected, role = Role.Checkbox, onValueChange = change)
         .heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -208,22 +154,27 @@ private fun ExhibitionOption(label: String, selected: Boolean, change: (Boolean)
 internal fun ExhibitionViewer(file: File, modifier: Modifier) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val web = remember(context, file) { galleryView(context, file) }
+    val web = remember(context, file, lifecycle) { galleryView(context, file, lifecycle) }
     DisposableEffect(web, lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_PAUSE) {
+                web.keepScreenOn = false
                 web.evaluateJavascript("window.dispatchEvent(new Event('pagehide'))", null)
                 web.onPause()
             } else if (event == Lifecycle.Event.ON_RESUME) web.onResume()
         }
         lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer) }
+        onDispose { web.keepScreenOn = false; lifecycle.removeObserver(observer) }
     }
-    AndroidView(factory = { web }, modifier = modifier, onRelease = { it.destroy() }, update = {})
+    AndroidView(factory = { web }, modifier = modifier, onRelease = {
+        it.keepScreenOn = false
+        it.removeJavascriptInterface("ExhibitionScreen")
+        it.destroy()
+    }, update = {})
 }
 
 @Suppress("SetJavaScriptEnabled")
-private fun galleryView(context: Context, file: File): WebView = WebView(context).apply {
+private fun galleryView(context: Context, file: File, lifecycle: Lifecycle): WebView = WebView(context).apply {
     val document = "https://appassets.androidplatform.net/exhibition"
     setBackgroundColor(android.graphics.Color.rgb(20, 33, 29))
     settings.javaScriptEnabled = true
@@ -231,6 +182,17 @@ private fun galleryView(context: Context, file: File): WebView = WebView(context
     settings.allowFileAccess = false
     settings.allowContentAccess = false
     settings.blockNetworkLoads = true
+    // The viewer serves one local, escaped document and blocks all other requests.
+    // Scope screen retention to its own window, independently of the audio mute state.
+    addJavascriptInterface(object {
+        @android.webkit.JavascriptInterface
+        fun showing(active: Boolean) {
+            post {
+                keepScreenOn = active && isAttachedToWindow &&
+                    lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+            }
+        }
+    }, "ExhibitionScreen")
     webViewClient = object : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse =

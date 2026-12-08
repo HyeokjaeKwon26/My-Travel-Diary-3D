@@ -42,6 +42,14 @@ class GalleryAudioAndroidTest {
         return result
     }
 
+    private fun expectScreenOn(expected: Boolean) {
+        compose.waitUntil(5000) {
+            var on: Boolean? = null
+            compose.activityRule.scenario.onActivity { on = find(it.window.decorView)?.keepScreenOn }
+            on == expected
+        }
+    }
+
     private fun click(id: String) {
         val box = JSONArray(js("""(() => {
             const b = document.getElementById('$id').getBoundingClientRect()
@@ -52,24 +60,37 @@ class GalleryAudioAndroidTest {
         assertTrue(device.click(origin[0]+box.getInt(0), origin[1]+box.getInt(1)))
     }
 
-    @Test fun originalScoreRemainsSelectable() {
+    @Test fun finalFrameReleasesScreenWithoutUserInput() {
         val context = compose.activity
-        val file = runBlocking { PhotoExhibition.render(context, frames, true, PhotoExhibition.Score.LIGHT) {} }
+        val file = runBlocking { PhotoExhibition.render(context, frames.take(1)) {} }
         try {
-            val html = file.readText()
-            assertTrue(html.contains("배경음악 · 빛이 머문 자리"))
-            val audio = html.substringAfter("data:audio/mp4;base64,").substringBefore('"')
-            assertArrayEquals(context.resources.openRawResource(R.raw.gallery_light).use { it.readBytes() },
-                android.util.Base64.decode(audio, android.util.Base64.DEFAULT))
-        } finally { file.parentFile?.deleteRecursively() }
+            compose.activityRule.scenario.onActivity { it.setContent { ExhibitionViewer(file, Modifier.fillMaxSize()) } }
+            compose.waitForIdle()
+            compose.waitUntil(15000) { js("document.documentElement.classList.contains('js')") == "true" }
+            click("play")
+            expectScreenOn(true)
+            compose.waitUntil(11000) { js("document.getElementById('play').getAttribute('aria-pressed') === 'false'") == "true" }
+            expectScreenOn(false)
+        } finally { file.delete() }
     }
 
-    @Test fun savedGalleryCanOmitAudioOrPlayOffline() {
+    @Test fun everyExhibitionIncludesExactlyOneScore() {
         val context = compose.activity
-        val silent = runBlocking { PhotoExhibition.render(context, frames, false) {} }
-        val file = runBlocking { PhotoExhibition.render(context, frames, true) {} }
+        for (contents in listOf(frames.take(1), frames)) {
+            val file = runBlocking { PhotoExhibition.render(context, contents) {} }
+            try {
+                val html = file.readText()
+                assertTrue(html.contains("배경음악 · 창가의 여행"))
+                assertEquals(1, Regex("<audio ").findAll(html).count())
+                assertTrue(html.contains("data:audio/mp4;base64,"))
+            } finally { file.delete() }
+        }
+    }
+
+    @Test fun savedGalleryPlaysAutomaticallyAndCanBeMutedOffline() {
+        val context = compose.activity
+        val file = runBlocking { PhotoExhibition.render(context, frames) {} }
         try {
-            assertFalse(silent.readText().contains("<audio"))
             val encoded = file.readText().substringAfter("data:audio/mp4;base64,").substringBefore('"')
             assertArrayEquals(context.resources.openRawResource(R.raw.gallery_window).use { it.readBytes() },
                 android.util.Base64.decode(encoded, android.util.Base64.DEFAULT))
@@ -81,28 +102,34 @@ class GalleryAudioAndroidTest {
                 compose.waitUntil(6000) { js(condition) == "true" }
             }
             expect("$score.paused && $score.currentTime === 0")
+            expectScreenOn(false)
             click("play")
             expect("!$score.paused && $score.currentTime > 0.3")
+            expectScreenOn(true)
             val position = js("$score.currentTime").toDouble()
             click("next")
             expect("document.getElementById('progress').value === 2 && $score.currentTime > $position")
             click("music")
             expect("$score.paused")
+            expectScreenOn(true)
             click("music")
             expect("!$score.paused")
             click("play")
             expect("$score.paused")
+            expectScreenOn(false)
             click("play")
             expect("!$score.paused")
             click("browse")
             expect("$score.paused")
+            expectScreenOn(false)
             click("browse")
             click("play")
             expect("!$score.paused")
+            expectScreenOn(true)
             js("window.dispatchEvent(new Event('pagehide'))")
+            expectScreenOn(false)
             expect("$score.paused && document.getElementById('play').getAttribute('aria-pressed') === 'false'")
         } finally {
-            silent.delete()
             file.delete()
         }
     }
