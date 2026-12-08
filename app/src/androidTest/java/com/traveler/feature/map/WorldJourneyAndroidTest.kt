@@ -93,7 +93,14 @@ class WorldJourneyAndroidTest {
             TripDayItem.MovementItem(leg), TripDayItem.VisitItem(b)), totalDistanceMeters = distance)
         val trip = Trip("world-${s.id}", "${s.title} · 예시", s.date, s.date, distance,
             days = listOf(day), createdAtEpochMs = start)
-        return trip to TravelMapRenderModel(listOf(a, b), listOf(leg))
+        // Optional local test image, never part of the app or instrumentation package.
+        val fixture = File(context.getExternalFilesDir(null), "photo-stage.jpg")
+        val images = if (InstrumentationRegistry.getArguments().getString("photoStage") == "true" && fixture.exists()) {
+            listOf(MediaItem("stage", android.net.Uri.fromFile(fixture).toString(), fixture.name,"image/jpeg",
+                a.startTimestampEpochMs + 300000, TimestampConfidence.EXIF_EXACT, s.zone, a.location,
+                LocationConfidenceLevel.GPS_EXACT,1f,matchedVisitId=a.id,isRepresentative=true,assignedDayIso=s.date))
+        } else emptyList()
+        return trip to TravelMapRenderModel(listOf(a, b), listOf(leg), images)
     }
 
     private fun screenshot(file: File) {
@@ -152,6 +159,19 @@ class WorldJourneyAndroidTest {
         }
     }
 
+    @Test fun offlinePlaceNamesRespectGeographyAndPrivacy() {
+        val gazetteer = JourneyPlaces.load(context)
+        assertTrue(gazetteer.at(GeoPoint(37.75,128.45)).orEmpty().contains("강원"))
+        assertTrue(gazetteer.at(GeoPoint(37.5665,126.978)).orEmpty().contains("서울"))
+        assertTrue(gazetteer.at(GeoPoint(35.68,139.72)).orEmpty().contains("도쿄"))
+        assertTrue(gazetteer.at(GeoPoint(-3.1,-60.02)).orEmpty().contains("아마조나스"))
+        assertNull(gazetteer.at(GeoPoint(0.0,-150.0)))
+        val model = journey(forest).second
+        val state = TravelStoryTimeline.build(model).evaluate(.5f)
+        assertNull(gazetteer.label(state.copy(currentVisit=model.visits.first().copy(placeName="Private place"))))
+        assertNull(gazetteer.label(state.copy(isTitleCardActive=true)))
+    }
+
     @Test fun captureWorldJourneys() {
         val args = InstrumentationRegistry.getArguments()
         assumeTrue(args.getString("captureWorld") == "true")
@@ -172,10 +192,13 @@ class WorldJourneyAndroidTest {
                 assertEquals(s.id, s.cover, cover.at(s.lat, s.lon))
                 val timeline = TravelStoryTimeline.build(model, StoryDurationProfile.STANDARD,
                     titleCard = StoryTitleCard("", ""), endCard = StoryEndCard("", "", "", ""))
-                val progress = (1..99).map { it / 100f }.minBy {
+                val cruise = (1..99).map { it / 100f }.minBy {
                     kotlin.math.abs((timeline.evaluate(it).routeFraction ?: -1.0) - .5)
                 }
-                assertNotNull(timeline.evaluate(progress).currentSegment)
+                assertNotNull(timeline.evaluate(cruise).currentSegment)
+                val progress = if (model.photos.isEmpty()) cruise else timeline.photoMoments.first().let {
+                    (it.displayStartStorySeconds + it.displayEndStorySeconds) / (2f * timeline.totalStoryDurationSeconds)
+                }
                 ThemeTarget.PLAYBACK.save(context, s.theme)
                 compose.activityRule.scenario.onActivity { activity ->
                     WindowCompat.getInsetsController(activity.window, activity.window.decorView)
@@ -183,7 +206,7 @@ class WorldJourneyAndroidTest {
                     activity.setContent {
                         key(s.id) {
                             MaterialTheme {
-                                TravelMapView(model.visits, model.segments, initialPlaybackProgress = progress,
+                                TravelMapView(model.visits, model.segments, photos = model.photos, initialPlaybackProgress = progress,
                                     tripStartDateIso = trip.startDateIso, modifier = Modifier.fillMaxSize(),
                                     fullscreen = true, onToggleFullscreen = {})
                             }
@@ -192,6 +215,9 @@ class WorldJourneyAndroidTest {
                 }
                 compose.waitForIdle()
                 assertEquals(s.theme, ThemeTarget.PLAYBACK.read(context))
+                if (s.id == "realm") compose.waitUntil(12000) {
+                    compose.onAllNodesWithText("강원",substring = true).fetchSemanticsNodes().isNotEmpty()
+                }
                 screenshot(File(dir, "world-${s.id}.png"))
                 // Dispose the live renderer before allocating the offscreen movie renderer.
                 compose.activityRule.scenario.onActivity { it.setContent {} }

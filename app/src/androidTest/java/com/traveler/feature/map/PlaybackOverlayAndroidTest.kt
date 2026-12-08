@@ -10,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.Density
@@ -52,6 +53,51 @@ class PlaybackOverlayAndroidTest {
             LocationConfidenceLevel.GPS_EXACT,1f,matchedVisitId=visit.id,isRepresentative=true,assignedDayIso="2026-08-20")
     }
 
+    @Test fun smallDiaryKeepsPhotoClearOfBothControlRows() {
+        val photo = photo(1600,900)
+        val timeline = TravelStoryTimeline.build(TravelMapRenderModel(listOf(visit),emptyList(),listOf(photo)))
+        val state = timeline.evaluate(.5f).copy(activePhoto=photo,currentVisit=visit,episodeIndex=0,storyTimeMs=start)
+        compose.activityRule.scenario.onActivity { activity -> activity.setContent {
+            CompositionLocalProvider(LocalMapTheme provides JourneyTheme.REALM) {
+                MaterialTheme { Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+                    Box(Modifier.size(350.dp,285.dp).testTag("small-stage")) { PlaybackOverlays(state,timeline,null,96.dp) }
+                } }
+            }
+        } }
+        val bounds = compose.onNodeWithTag("small-stage").fetchSemanticsNode().boundsInRoot
+        val image = compose.onNodeWithTag("playback-photo",useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue(image.top > compose.onNodeWithTag("playback-date").fetchSemanticsNode().boundsInRoot.bottom)
+        assertTrue(image.bottom < bounds.top+bounds.height*.51f)
+        assertTrue(image.height > bounds.height*.33f)
+    }
+
+    @Test fun themedPhotosFillTheStageAndOpenWithoutMovingThePlayhead() {
+        val photo = photo(1600,900)
+        val timeline = TravelStoryTimeline.build(TravelMapRenderModel(listOf(visit),emptyList(),listOf(photo)))
+        val state = timeline.evaluate(.5f).copy(activePhoto=photo,currentVisit=visit,episodeIndex=0,storyTimeMs=start)
+        val pauses = java.util.concurrent.atomic.AtomicInteger()
+        compose.activityRule.scenario.onActivity { activity -> activity.setContent {
+            CompositionLocalProvider(LocalMapTheme provides JourneyTheme.REALM) {
+                MaterialTheme { Box(Modifier.fillMaxSize().safeDrawingPadding().testTag("stage")) {
+                    PlaybackOverlays(state,timeline,null) { pauses.incrementAndGet() }
+                } }
+            }
+        } }
+        compose.waitUntil(10000) {
+            val image = compose.onNodeWithTag("playback-photo",useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            kotlin.math.abs(image.width/image.height - 16f/9f) < .02f
+        }
+        val stage = compose.onNodeWithTag("stage").fetchSemanticsNode().boundsInRoot
+        val image = compose.onNodeWithTag("playback-photo",useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue(image.width > stage.width*.85f)
+        assertTrue(kotlin.math.abs(image.center.x-stage.center.x) < 3f)
+        compose.onNodeWithTag("playback-photo-card").performClick()
+        compose.onNodeWithTag("photo-fullscreen",useUnmergedTree = true).assertIsDisplayed()
+        assertEquals(1,pauses.get())
+        UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).pressBack()
+        compose.onNodeWithTag("playback-photo-card").assertIsDisplayed()
+    }
+
     @Test fun portraitPhotoFitsBelowPersistentDateAndCompactHeaderAtLargeFont() {
         val photo = photo(300,400)
         val timeline = TravelStoryTimeline.build(TravelMapRenderModel(listOf(visit),emptyList(),listOf(photo)))
@@ -68,12 +114,12 @@ class PlaybackOverlayAndroidTest {
         compose.onNodeWithText("2026.08.20").assertIsDisplayed()
         compose.onNodeWithText("Day 5").assertIsDisplayed()
         compose.waitUntil(10_000) {
-            val bounds=compose.onNodeWithTag("playback-photo").fetchSemanticsNode().boundsInRoot
+            val bounds=compose.onNodeWithTag("playback-photo",useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
             kotlin.math.abs(bounds.width/bounds.height-.75f)<.02f
         }
         val info=compose.onNodeWithTag("playback-info").fetchSemanticsNode().boundsInRoot
         val date=compose.onNodeWithTag("playback-date").fetchSemanticsNode().boundsInRoot
-        val image=compose.onNodeWithTag("playback-photo").fetchSemanticsNode().boundsInRoot
+        val image=compose.onNodeWithTag("playback-photo",useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         assertTrue("Date overlaps info",info.right <= date.left)
         assertTrue("Photo overlaps header",image.top > maxOf(info.bottom,date.bottom))
         val density=context.resources.displayMetrics.density

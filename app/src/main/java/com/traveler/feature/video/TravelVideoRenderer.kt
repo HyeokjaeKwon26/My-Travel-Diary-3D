@@ -81,6 +81,7 @@ class TravelVideoRenderer(
 
     private val filmTitles = FilmTitles()
     private val direction = FilmDirection(timeline, tripStartDateIso)
+    private val regions = if (mapTheme.styled) com.traveler.feature.map.JourneyPlaces.load(context) else null
     private val overlay = FilmOverlay()
 
     fun renderFrame(canvas: Canvas, width: Int, height: Int, storyTimeSeconds: Float, renderMap: Boolean = true) {
@@ -109,13 +110,13 @@ class TravelVideoRenderer(
             if (storyTimeSeconds >= (timeline.titleCard?.durationSeconds ?: 0f) &&
                 storyTimeSeconds < totalSec - (timeline.endCard?.durationSeconds ?: 0f)) {
                 fun decode(photo: MediaItem): Bitmap? {
-                    val w = (width * if (width > height) .56f else .89f).toInt()
-                    val h = (height * if (width > height) .74f else .58f).toInt()
+                    val w = (width * .94f).toInt()
+                    val h = (height * .89f).toInt()
                     return getOrDecodePhotoBitmap(photo,w,h)
                 }
                 val media = shot.photo?.let(::decode)
                 val prior = if (shot.crossfade < 1f) shot.previousPhoto?.let(::decode) else null
-                overlay.draw(canvas,width,height,shot,media,prior,false)
+                overlay.draw(canvas,width,height,shot,media,prior,false,regions?.label(state))
             }
         }
         // Keep the attribution on every map frame, including the dissolves.

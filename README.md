@@ -1,16 +1,28 @@
 # My Travel Diary 3D
 
-**한국어** · [English](README.en.md) · Android 8.0+ · **3D 3.3.0**
+**한국어** · [English](README.en.md) · Android 8.0+ · **3D 3.4.0**
 
 Google 지도 타임라인과 휴대폰 사진을 불러와 입체 지형 위에서 지나온 길을 다시 달려 보세요. 여정은 MP4로, 하루하루의 사진과 이야기는 사진책으로 남길 수 있습니다.
 
-**[Android APK 다운로드](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v3.3.0/My-Travel-Diary-3D-3.3.0.apk)** · [3.3.0 변경 사항](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v3.3.0) · [설치와 사용법](docs/INSTALLATION_3D.md) · [문제 신고](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
+**[Android APK 다운로드](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v3.4.0/My-Travel-Diary-3D-3.4.0.apk)** · [3.4.0 변경 사항](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v3.4.0) · [설치와 사용법](docs/INSTALLATION_3D.md) · [문제 신고](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
 
-<img src="docs/screenshots/3.3.0/realm.png" width="960" alt="문명 대륙 테마로 강원도 봄 숲과 성채 사이를 달리는 자동차" />
+<img src="docs/screenshots/3.4.0/realm.png" width="960" alt="문명 대륙 테마로 강원도 봄 숲과 성채 사이를 달리는 자동차" />
 
 *강원도에 배치한 26.8km 예시 경로를 3D 앱에서 재생한 화면입니다.*
 
-## 3.3.0에서 문명 대륙으로 여행하기
+## 3.4.0에서 여행 사진 크게 보기
+
+여정 재생 중 사진을 누르면 재생이 멈추고 사진이 화면 가득 열립니다. 사진을 다시 누르면 같은 지점으로 돌아옵니다. 이어서 보려면 재생 버튼을 누르세요. 세로·가로 영상에서도 사진의 가장자리를 자르지 않고 원본 비율을 유지합니다.
+
+| 여정 재생 | 내보낸 MP4 |
+| :---: | :---: |
+| <img src="docs/screenshots/3.4.0/photo.png" width="455" alt="가운데 크게 띄운 사진과 오른쪽 위 강원도 표시" /> | <img src="docs/screenshots/3.4.0/region.png" width="455" alt="내보낸 영상에 표시된 강원도와 이동 구간" /> |
+
+다섯 가지 테마에서 현재 지역을 확인할 수 있습니다. 여정 재생 중에는 오른쪽 위에, MP4에서는 화면 아래에 표시됩니다. 앱에 넣어 둔 [Natural Earth 지명 자료](https://www.naturalearthdata.com/downloads/10m-cultural-vectors/)를 사용하므로 인터넷 없이도 동작합니다. 가까운 도시는 **인근**으로 구분합니다. 행정구역 경계에서는 오차가 있을 수 있고 바다나 기록이 끊긴 구간에서는 지역명이 생략될 수 있습니다.
+
+*사진 크기를 보여주기 위해 강원도 예시 경로에 [Unsplash 예시 사진](https://images.unsplash.com/photo-1464822759023-fed622ff2c3b)을 넣었습니다. 사진의 실제 촬영지는 경로와 다릅니다.*
+
+## 여정과 영상에 어울리는 지도 고르기
 
 **문명 대륙**에서는 방문지가 깃발을 단 성채로 표시됩니다. 자동차가 지나온 길은 금색이고, 앞으로 갈 길은 점선입니다. 육각형은 지형에만 그려져 이동 경로는 기록된 좌표를 따릅니다.
 
@@ -21,17 +33,17 @@ Google 지도 타임라인과 휴대폰 사진을 불러와 입체 지형 위에
 
 | 문명 대륙 · 도쿄 | 삼국지 산수화 · 강원도 가을 |
 | :---: | :---: |
-| <img src="docs/screenshots/3.3.0/capital.png" width="440" alt="문명 대륙 · 도쿄" /> | <img src="docs/screenshots/3.3.0/forest.png" width="440" alt="삼국지 산수화 · 강원도 가을" /> |
+| <img src="docs/screenshots/3.4.0/capital.png" width="440" alt="문명 대륙 · 도쿄" /> | <img src="docs/screenshots/3.4.0/forest.png" width="440" alt="삼국지 산수화 · 강원도 가을" /> |
 
 | 삼국지 산수화 · 같은 경로의 겨울 | 미니어처 어드벤처 · 아마존 |
 | :---: | :---: |
-| <img src="docs/screenshots/3.3.0/winter.png" width="440" alt="삼국지 산수화 · 같은 경로의 겨울" /> | <img src="docs/screenshots/3.3.0/amazon.png" width="440" alt="미니어처 어드벤처 · 아마존" /> |
+| <img src="docs/screenshots/3.4.0/winter.png" width="440" alt="삼국지 산수화 · 같은 경로의 겨울" /> | <img src="docs/screenshots/3.4.0/amazon.png" width="440" alt="미니어처 어드벤처 · 아마존" /> |
 
 | 픽셀 RPG · 사하라 | 국립공원 여행 지도 · 도쿄 |
 | :---: | :---: |
-| <img src="docs/screenshots/3.3.0/sahara.png" width="440" alt="픽셀 RPG · 사하라" /> | <img src="docs/screenshots/3.3.0/city.png" width="440" alt="국립공원 여행 지도 · 도쿄" /> |
+| <img src="docs/screenshots/3.4.0/sahara.png" width="440" alt="픽셀 RPG · 사하라" /> | <img src="docs/screenshots/3.4.0/city.png" width="440" alt="국립공원 여행 지도 · 도쿄" /> |
 
-예시 화면은 Android 에뮬레이터에서 3.3.0으로 촬영했습니다. 지역별로 같은 모양의 예시 경로를 사용했습니다. 나무와 성채, 건물은 지역 풍경을 표현한 삽화입니다.
+예시 화면은 Android 에뮬레이터에서 3.4.0으로 촬영했습니다. 지역별로 같은 모양의 예시 경로를 사용했습니다. 나무와 성채, 건물은 지역 풍경을 표현한 삽화입니다.
 
 ## 여행 날짜와 지역에 따라 달라지는 풍경
 
@@ -39,7 +51,7 @@ Google 지도 타임라인과 휴대폰 사진을 불러와 입체 지형 위에
 
 | 여정 지도 테마 선택 | 환경 자료 다운로드 설정 |
 | :---: | :---: |
-| <img src="docs/screenshots/3.3.0/themes.png" width="300" alt="여정 지도 테마 선택" /> | <img src="docs/screenshots/3.3.0/environment.png" width="300" alt="환경 자료 다운로드 설정" /> |
+| <img src="docs/screenshots/3.4.0/themes.png" width="300" alt="여정 지도 테마 선택" /> | <img src="docs/screenshots/3.4.0/environment.png" width="300" alt="환경 자료 다운로드 설정" /> |
 
 기본 환경 지도는 앱에 들어 있습니다. 기본 설정에서는 데이터 요금이 없는 Wi-Fi에 연결하면 [GitHub 지도 저장소](https://github.com/HyeokjaeKwon26/My-Travel-Diary-Maps)에서 경로 주변의 상세 자료를 받습니다. **받지 않음**을 선택하면 내장 자료와 이미 받은 자료만 사용합니다. **모든 연결**은 모바일 데이터도 사용합니다. 다운로드할 때 GitHub에 IP 주소와 요청 구역이 전달됩니다.
 
@@ -53,7 +65,7 @@ Google 지도 타임라인과 휴대폰 사진을 불러와 입체 지형 위에
 
 | 홈 화면 | 앱 정보 |
 | :---: | :---: |
-| <img src="docs/screenshots/3.3.0/home.png" width="300" alt="My Travel Diary 3D 홈 화면의 앱 이름과 정보 아이콘" /> | <img src="docs/screenshots/3.3.0/about.png" width="300" alt="My Travel Diary 3D 버전 3.3.0, 빌드 18, 제작자와 업데이트 확인 버튼" /> |
+| <img src="docs/screenshots/3.4.0/home.png" width="300" alt="My Travel Diary 3D 홈 화면의 앱 이름과 정보 아이콘" /> | <img src="docs/screenshots/3.4.0/about.png" width="300" alt="My Travel Diary 3D 버전 3.4.0, 빌드 18, 제작자와 업데이트 확인 버튼" /> |
 
 **My Travel Diary 3D New** 또는 **My Travel Diary 3D**를 쓰고 있다면 기존 앱을 그대로 두고 3D APK를 설치하세요. 업데이트하면 여행 기록과 앱에 보관한 사진을 계속 사용할 수 있습니다.
 
@@ -108,13 +120,13 @@ Google 지도 타임라인에서 내보낸 **JSON 파일**과 여행 중 찍은 
 
 | 여행 일기 | 사진을 고른 이유 | 여행 영상 만들기 |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/3.3.0/diary.png" width="280" alt="3D 지도 아래의 AI 사진 큐레이션 카드" /> | <img src="docs/screenshots/3.3.0/curation.png" width="280" alt="방문지 두 장면과 이동 구간 50%에서 고른 사진의 선정 이유" /> | <img src="docs/screenshots/3.3.0/export-wide.png" width="280" alt="720p 60 fps 가로 영상의 하이라이트 설정" /> |
+| <img src="docs/screenshots/3.4.0/diary.png" width="280" alt="3D 지도 아래의 AI 사진 큐레이션 카드" /> | <img src="docs/screenshots/3.4.0/curation.png" width="280" alt="방문지 두 장면과 이동 구간 50%에서 고른 사진의 선정 이유" /> | <img src="docs/screenshots/3.4.0/export-wide.png" width="280" alt="720p 60 fps 가로 영상의 하이라이트 설정" /> |
 
 - **어디에서 골랐나요?** 이동 사진에 전체 자리의 약 40%를 먼저 배정합니다. 긴 구간에서는 이미 고른 지점과 거리가 먼 사진을 우선합니다. 이동 사진이 적으면 남는 자리에 방문지 사진을 넣습니다.
 - **왜 이 사진인가요?** 기기에서 Google ML Kit로 장면과 얼굴을 분석합니다. 선명도와 구도, 표정, 명소와의 거리도 살피고 비슷한 장면이 반복되면 다른 사진에 우선순위를 줍니다.
 - **내가 고른 사진은요?** 사진을 열고 **Use as Representative Photo**를 누르세요. 직접 고른 대표 사진을 우선하고 같은 여행에서 비슷한 주제의 사진에 가산점을 줍니다. **사진 다시 고르기**를 눌러도 직접 지정한 사진은 유지됩니다.
 
-사진을 처음 분석할 때는 여행을 여는 데 시간이 걸릴 수 있습니다. 이 문서의 앱 화면은 Android 에뮬레이터에서 3.3.0 버전으로 촬영했습니다.
+사진을 처음 분석할 때는 여행을 여는 데 시간이 걸릴 수 있습니다. 이 문서의 앱 화면은 Android 에뮬레이터에서 3.4.0 버전으로 촬영했습니다.
 
 ## 여행 제목과 부제 고르기
 
@@ -122,7 +134,7 @@ Google 지도 타임라인에서 내보낸 **JSON 파일**과 여행 중 찍은 
 
 | 한국어 제목 추천 | 여행 사진책 |
 | :---: | :---: |
-| <img src="docs/screenshots/3.3.0/title-ko.png" width="300" alt="나이아가라 폭포의 여름과 자동 부제를 선택한 제목 편집 화면" /> | <img src="docs/screenshots/3.3.0/book-page.png" width="300" alt="여행 부제와 보스턴에서 보낸 첫날의 사진책" /> |
+| <img src="docs/screenshots/3.4.0/title-ko.png" width="300" alt="나이아가라 폭포의 여름과 자동 부제를 선택한 제목 편집 화면" /> | <img src="docs/screenshots/3.4.0/book-page.png" width="300" alt="여행 부제와 보스턴에서 보낸 첫날의 사진책" /> |
 
 1. 새 여행을 만들 때 **가져온 뒤 지역별 제목과 자동 부제 확인하기**를 켜 두세요. 기존 여행은 일기에서 제목을 누르거나 **여행 제목 추천 · 부제 편집**을 선택하세요.
 2. **한국어** 또는 **English**를 선택하세요. 한 번에 6개씩, **다른 추천 보기**로 언어별 세 묶음을 살펴볼 수 있습니다. 방문 지역을 특정하기 어려우면 날짜와 기간을 활용합니다.
@@ -133,11 +145,13 @@ Google 지도 타임라인에서 내보낸 **JSON 파일**과 여행 중 찍은 
 
 **여정 재생**을 X로 닫고 다시 시작하면 음악도 처음부터 나옵니다. 일시정지했다가 재생하면 듣던 부분부터 이어집니다. 음표 버튼으로 소리를 껐다면 같은 일기에서 재생을 다시 시작해도 음소거가 유지됩니다.
 
-**여행 사진책 → 사진전 상영**에서 **배경음악 · 빛이 머문 자리**를 선택하고 **사진전 열기 → 자동 상영**을 누르세요. 사진을 넘겨도 80초 길이의 피아노곡이 이어집니다. 여러 여행을 모아 만든 사진전에서도 들을 수 있습니다.
+**여행 사진책 → 사진전 상영**에서 **배경음악**을 켜고 **미리듣기**로 두 곡을 들어 보세요. 새 기본곡은 **창가의 여행**(2분 23초)입니다. 기존 피아노곡 **빛이 머문 자리**(1분 20초)도 고를 수 있습니다. **사진전 열기 → 자동 상영**을 누르면 사진이 넘어가도 음악이 이어집니다.
+
+**창가의 여행**은 [글로 쓴 프롬프트](docs/GEMINI_WINDOW_SEAT.txt)로 Gemini에서 만든 연주곡입니다. 음악은 앱에 들어 있으며 재생할 때 사진이나 여행 기록을 Gemini에 보내지 않습니다.
 
 | 사진전 설정 | 자동 상영 중 |
 | :---: | :---: |
-| <img src="docs/screenshots/3.3.0/gallery-options.png" width="300" alt="여행 사진전 설정에서 배경음악 빛이 머문 자리를 선택한 화면" /> | <img src="docs/screenshots/3.3.0/gallery-playing.png" width="300" alt="사진전 아래에 음표 버튼과 일시정지 버튼이 표시된 상영 화면" /> |
+| <img src="docs/screenshots/3.4.0/gallery-options.png" width="300" alt="창가의 여행과 빛이 머문 자리를 고르는 사진전 미리듣기 화면" /> | <img src="docs/screenshots/3.4.0/gallery-playing.png" width="300" alt="사진전 아래에 음표 버튼과 일시정지 버튼이 표시된 상영 화면" /> |
 
 상영 중에는 **음표 버튼**으로 소리를 끄고 켤 수 있습니다. 음악을 포함해 저장한 HTML은 오프라인에서도 곡을 재생합니다. **음악 없이 공유하려면** 사진전 설정에서 배경음악을 해제하고 다시 저장하세요.
 
@@ -149,19 +163,19 @@ Google 지도 타임라인에서 내보낸 **JSON 파일**과 여행 중 찍은 
 
 | 1080p · 30 fps | 720p · 60 fps |
 | :---: | :---: |
-| <img src="docs/screenshots/3.3.0/export.png" width="300" alt="세로 1080p 영상, 초당 30프레임으로 설정한 오프닝 미리보기" /> | <img src="docs/screenshots/3.3.0/export-60.png" width="300" alt="가로 720p 영상에서 60 fps 부드럽게를 선택한 미리보기" /> |
+| <img src="docs/screenshots/3.4.0/export.png" width="300" alt="세로 1080p 영상, 초당 30프레임으로 설정한 오프닝 미리보기" /> | <img src="docs/screenshots/3.4.0/export-60.png" width="300" alt="가로 720p 영상에서 60 fps 부드럽게를 선택한 미리보기" /> |
 
 **60 fps가 보이지 않나요?** 기기가 선택한 방향과 해상도에서 60 fps로 영상을 만들 수 있을 때만 버튼이 나타납니다. 1080p에서 보이지 않으면 720p를 선택해 보세요. 제작 시간과 파일 크기를 줄이려면 30 fps를 사용하세요.
 
 ## 저장한 영상 미리보기
 
-<img src="docs/screenshots/3.3.0/replay.gif" width="672" alt="문명 대륙으로 내보낸 강원도 여행 영상 일부" />
+<img src="docs/screenshots/3.4.0/replay.gif" width="672" alt="문명 대륙으로 내보낸 강원도 여행 영상 일부" />
 
-*위 애니메이션은 강원도 예시 여행을 가로 720p MP4로 내보낸 뒤 4초를 잘라 만든 GIF입니다.*
+*가로 720p로 내보낸 MP4에서 여행 사진이 사라지고 경로가 나타나는 4초를 GIF로 만들었습니다.*
 
-| 오프닝 | 경로 | 엔딩 |
+| 오프닝 | 여행 사진 | 엔딩 |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/3.3.0/opening.png" width="290" alt="대륙의 봄 오프닝" /> | <img src="docs/screenshots/3.3.0/route.png" width="290" alt="성채 사이를 달리는 자동차" /> | <img src="docs/screenshots/3.3.0/closing.png" width="290" alt="여행 거리와 기간을 보여 주는 엔딩" /> |
+| <img src="docs/screenshots/3.4.0/opening.png" width="290" alt="대륙의 봄 오프닝" /> | <img src="docs/screenshots/3.4.0/route.png" width="290" alt="사진 아래에 강원도와 출발점을 표시한 MP4 화면" /> | <img src="docs/screenshots/3.4.0/closing.png" width="290" alt="밤 풍경 위에 여행 제목이 나타나는 엔딩" /> |
 
 ## 자주 묻는 질문
 

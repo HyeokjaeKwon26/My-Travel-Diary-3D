@@ -47,7 +47,7 @@ internal class FilmOverlay {
         c.drawText(fitted,0,fitted.length,x,y,text)
     }
 
-    fun draw(canvas: Canvas, width: Int, height: Int, shot: FilmShot, media: Bitmap?, previous: Bitmap?, flat: Boolean) {
+    fun draw(canvas: Canvas, width: Int, height: Int, shot: FilmShot, media: Bitmap?, previous: Bitmap?, flat: Boolean, region: String? = null) {
         val u = min(width,height)/360f
         val w = width/u
         val h = height/u
@@ -69,12 +69,12 @@ internal class FilmOverlay {
         if (amount > 0 && media != null) {
             canvas.drawRect(0f,0f,w,h,fill(navy,amount*.35f))
             fun printImage(image: Bitmap, phase: Float, alpha: Float) {
-                val room = if (wide) w*.555f else w*.885f
-                val fitted = PlaybackOverlayContent.fitPhoto(image.width.toFloat(),image.height.toFloat(),
-                    room,if (wide) h-95 else h*.58f)
-                val zoom = .96f + .04f*easeFilm(phase)
-                val x = if (wide) w-room*.5f-17f else w*.5f
-                val y = (if (wide) h*.504f else h*.464f) + 7f*(1f-amount)
+                val base = 43f
+                val safeHeight = h - base - 57f
+                val fitted = PlaybackOverlayContent.printSize(image.width.toFloat()/image.height, w, safeHeight)
+                val zoom = .976f + .024f*easeFilm(phase)
+                val x = w*.5f
+                val y = base + safeHeight*.5f
                 val dx = fitted.width*zoom*.5f
                 val dy = fitted.height*zoom*.5f
                 val rect = RectF(x-dx,y-dy,x+dx,y+dy)
@@ -104,9 +104,14 @@ internal class FilmOverlay {
         }
 
         val reveal = easeFilm(shot.elapsed/.28f) * easeFilm((1f-shot.phase)/.072f)
-        val titleWidth = if (wide) w - 36 - amount*w*.59f else w-36
-        canvas.drawRect(18f,h-77f,18+32*reveal,h-75.7f,fill(amber,reveal))
-        title(canvas,shot.title,17f,h-43f+(1-reveal)*7f,titleWidth,if (wide) 25f else 22f,reveal,serif,.012f)
+        val titleWidth = w-36f
+        val caption = if (region == null) shot.title else if (shot.title == region || shot.title == "Stop")
+            region else "$region  ·  ${shot.title}"
+        val lower = h-43f+10f*amount
+        val opacity = if (region != null) 1f else max(reveal, amount)
+        canvas.drawRect(18f,lower-31f+11f*amount,18+32*opacity,lower-29.7f+11f*amount,fill(amber,opacity))
+        val size = (if (wide) 25f else 22f) * (1f-.34f*amount)
+        title(canvas,caption,17f,lower+(1-opacity)*7f,titleWidth,size,opacity,serif,.012f)
         canvas.restoreToCount(save)
     }
 

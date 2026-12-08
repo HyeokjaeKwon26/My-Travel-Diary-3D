@@ -47,6 +47,10 @@ object PlaybackOverlayContent {
         return "${km(state.currentTraveledDistanceMeters)} / ${km(state.totalTripDistanceMeters)} km"
     }
 
+    // Units are dp on the live canvas and short-edge-normalized points in the film.
+    fun printSize(aspect: Float, width: Float, safeHeight: Float): PhotoSize =
+        fitPhoto(aspect, 1f, (width * .94f - 6f).coerceAtLeast(0f), (safeHeight - 6f).coerceAtLeast(0f))
+
     data class PhotoSize(val width: Float, val height: Float)
 
     /** Contain, never crop. Dimensions must describe the upright, EXIF-corrected image. */

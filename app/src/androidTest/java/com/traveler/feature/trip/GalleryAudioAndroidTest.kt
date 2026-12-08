@@ -52,6 +52,18 @@ class GalleryAudioAndroidTest {
         assertTrue(device.click(origin[0]+box.getInt(0), origin[1]+box.getInt(1)))
     }
 
+    @Test fun originalScoreRemainsSelectable() {
+        val context = compose.activity
+        val file = runBlocking { PhotoExhibition.render(context, frames, true, PhotoExhibition.Score.LIGHT) {} }
+        try {
+            val html = file.readText()
+            assertTrue(html.contains("배경음악 · 빛이 머문 자리"))
+            val audio = html.substringAfter("data:audio/mp4;base64,").substringBefore('"')
+            assertArrayEquals(context.resources.openRawResource(R.raw.gallery_light).use { it.readBytes() },
+                android.util.Base64.decode(audio, android.util.Base64.DEFAULT))
+        } finally { file.parentFile?.deleteRecursively() }
+    }
+
     @Test fun savedGalleryCanOmitAudioOrPlayOffline() {
         val context = compose.activity
         val silent = runBlocking { PhotoExhibition.render(context, frames, false) {} }
@@ -59,7 +71,7 @@ class GalleryAudioAndroidTest {
         try {
             assertFalse(silent.readText().contains("<audio"))
             val encoded = file.readText().substringAfter("data:audio/mp4;base64,").substringBefore('"')
-            assertArrayEquals(context.resources.openRawResource(R.raw.gallery_light).use { it.readBytes() },
+            assertArrayEquals(context.resources.openRawResource(R.raw.gallery_window).use { it.readBytes() },
                 android.util.Base64.decode(encoded, android.util.Base64.DEFAULT))
             compose.activityRule.scenario.onActivity { it.setContent { ExhibitionViewer(file, Modifier.fillMaxSize()) } }
             compose.waitForIdle()
