@@ -261,6 +261,8 @@ class TravelMapRenderer(
         }
     }
 
+    internal var diary: com.traveler.feature.map.DiaryJourney? = null
+
     fun setPreparedRegionalBasemap(prepared: PreparedBasemap) {
         preparedRegionalBasemap = prepared
     }
@@ -449,6 +451,11 @@ class TravelMapRenderer(
                 insets = insets,
                 ref = prepared.viewportRef
             )
+        }
+
+        if (playbackState == null && width > 0 && height > 0) diary?.project { point ->
+            viewport.toScreen(point.latitude, point.longitude, reusableCoords)
+            androidx.compose.ui.geometry.Offset(reusableCoords[0] / width, reusableCoords[1] / height)
         }
 
         // P1-14: Artificial grid removed for clean geographic map

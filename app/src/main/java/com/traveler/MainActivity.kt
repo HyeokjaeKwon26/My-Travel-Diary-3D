@@ -19,7 +19,6 @@ import com.traveler.feature.home.HomeViewModel
 import com.traveler.feature.importtrip.ImportTripScreen
 import com.traveler.feature.importtrip.ImportTripViewModel
 import com.traveler.feature.trip.TravelDiaryScreen
-import com.traveler.feature.trip.TravelDiaryViewModel
 
 class MainActivity : ComponentActivity() {
 
@@ -32,12 +31,11 @@ class MainActivity : ComponentActivity() {
 
     private val homeViewModel by viewModels<HomeViewModel>()
     private val importViewModel by viewModels<ImportTripViewModel>()
-    private val travelDiaryViewModel by viewModels<TravelDiaryViewModel>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme {
+            MaterialTheme(colorScheme = com.traveler.feature.map.Atlas.palette) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
@@ -45,7 +43,6 @@ class MainActivity : ComponentActivity() {
                     TravelerAppNavigation(
                         homeViewModel = homeViewModel,
                         importViewModel = importViewModel,
-                        travelDiaryViewModel = travelDiaryViewModel,
                         updateViewModel = updateViewModel
                     )
                     com.traveler.feature.update.UpdateNotifications(updateViewModel)
@@ -59,7 +56,6 @@ class MainActivity : ComponentActivity() {
 fun TravelerAppNavigation(
     homeViewModel: HomeViewModel,
     importViewModel: ImportTripViewModel,
-    travelDiaryViewModel: TravelDiaryViewModel,
     updateViewModel: com.traveler.feature.update.UpdateViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
 ) {
     val navController = rememberNavController()
@@ -69,6 +65,9 @@ fun TravelerAppNavigation(
             HomeScreen(
                 viewModel = homeViewModel,
                 updateViewModel = updateViewModel,
+                onLaunch = { id, action ->
+                    navController.navigate("trip_detail/${android.net.Uri.encode(id)}?action=$action")
+                },
                 onOpenChapter = { tripId, day ->
                     navController.navigate("trip_detail/${android.net.Uri.encode(tripId)}?chapter=${android.net.Uri.encode(day)}")
                 },
@@ -90,15 +89,18 @@ fun TravelerAppNavigation(
         }
 
         composable(
-            route = "trip_detail/{tripId}?chapter={chapter}",
+            route = "trip_detail/{tripId}?chapter={chapter}&action={action}",
             arguments = listOf(navArgument("tripId") { type = NavType.StringType },
+                navArgument("action") { type = NavType.StringType; nullable = true; defaultValue = null },
                 navArgument("chapter") { type = NavType.StringType; nullable = true; defaultValue = null })
         ) { backStackEntry ->
             val tripId = backStackEntry.arguments?.getString("tripId") ?: ""
+            // Each navigation entry owns its diary. A previous trip must never consume
+            // the new entry's resume/day shortcut while fresh data is loading.
             TravelDiaryScreen(
                 tripId = tripId,
+                initialAction = backStackEntry.arguments?.getString("action"),
                 initialChapter = backStackEntry.arguments?.getString("chapter"),
-                viewModel = travelDiaryViewModel,
                 onNavigateBack = { navController.popBackStack() }
             )
         }

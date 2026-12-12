@@ -51,6 +51,12 @@ fun ImportTripScreen(
 
     var mediaCapabilities by remember { mutableStateOf(MediaAccessCapabilities.checkCapabilities(context)) }
 
+    var photoOptions by rememberSaveable { mutableStateOf(false) }
+    var fallback by rememberSaveable { mutableStateOf("") }
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) viewModel.fromPhotos(uris, runCatching { LocalDate.parse(fallback) }.getOrNull(), tripTitle)
+    }
+
     // SAF File Picker
     val filePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -145,7 +151,7 @@ fun ImportTripScreen(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text("New Travel Story", fontWeight = FontWeight.Bold) },
+                title = { Text("새 여행", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -169,6 +175,31 @@ fun ImportTripScreen(
                     .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
+                val style = com.traveler.feature.map.Atlas
+                Surface(color = style.deep, shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("사진으로 여행 만들기", fontSize = 20.sp, color = style.paper, fontWeight = FontWeight.Bold)
+                        Text("타임라인 없이 촬영일별로 정리합니다. 위치가 있는 사진은 지도에 표시하고 촬영 지점을 추정 경로로 잇습니다.",
+                            color = style.tint, fontSize = 14.sp)
+                        if (photoOptions) {
+                            Text("선택한 원본은 앱에 복사합니다. 촬영일이 없으면 아래 날짜를 쓰고, 비워 두면 날짜 미확인으로 보관합니다.",
+                                color = style.paper, fontSize = 13.sp)
+                            TextField(fallback, { fallback = it.take(10) }, label = { Text("날짜가 없는 사진용 · YYYY-MM-DD") },
+                                modifier = Modifier.fillMaxWidth(), singleLine = true,
+                                isError = fallback.isNotBlank() && runCatching { LocalDate.parse(fallback) }.isFailure)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            FilledTonalButton({
+                                if (!photoOptions) photoOptions = true else photoPicker.launch(arrayOf("image/*"))
+                            }, enabled = uiState !is ImportUiState.Loading && (!photoOptions || fallback.isBlank() ||
+                                runCatching { LocalDate.parse(fallback) }.isSuccess)) {
+                                Text(if (photoOptions) "사진 선택 후 만들기" else "사진만 불러오기")
+                            }
+                            if (photoOptions) TextButton({ photoOptions = false }) { Text("접기", color = style.brass) }
+                        }
+                    }
+                }
+                Text("Google 지도 타임라인으로 만들기", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 // Media Permission Banner (P1-06, P1-12 & P1-15)
                 when {
                     mediaCapabilities.isQualifiedFullWithoutLocation -> {

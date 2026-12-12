@@ -25,6 +25,8 @@ fun Travel3DSurface(scene: SceneGeometry, state: TravelPlaybackState?, calm: Boo
     val qualityStatusCallback by rememberUpdatedState(onQualityStatus)
     val theme = com.traveler.feature.map.LocalMapTheme.current
     val ecology = LocalEcology.current
+    val diary = com.traveler.feature.map.LocalDiaryJourney.current
+    val sources = com.traveler.feature.map.LocalMapSources.current
     val bridge=remember(scene) { SceneBridge(context,scene,theme) { message -> errorCallback(message) } }
     val surface=remember(scene) {
         GLSurfaceView(context).apply {
@@ -67,6 +69,8 @@ fun Travel3DSurface(scene: SceneGeometry, state: TravelPlaybackState?, calm: Boo
     key(surface) {
         AndroidView(factory={surface},modifier=modifier,update={
             bridge.ecology=ecology
+            bridge.diary=diary
+            bridge.sources=sources
             bridge.theme=theme
             bridge.motion=motion;bridge.speed=speed
             bridge.state=state;bridge.calm=calm;bridge.mapScale=mapScale;bridge.internetMaps=internetMaps;bridge.updateNetwork()
@@ -76,6 +80,8 @@ fun Travel3DSurface(scene: SceneGeometry, state: TravelPlaybackState?, calm: Boo
 }
 
 private class SceneBridge(val context: android.content.Context,val scene: SceneGeometry,@Volatile var theme: com.traveler.feature.map.JourneyTheme,val onError:(String)->Unit): GLSurfaceView.Renderer {
+    @Volatile var sources: com.traveler.feature.map.MapSources? = null
+    @Volatile var diary: com.traveler.feature.map.DiaryJourney? = null
     @Volatile var ecology: com.traveler.feature.map.environment.Ecology? = null
     @Volatile var detailWidth=1
     @Volatile var detailHeight=1
@@ -125,6 +131,8 @@ private class SceneBridge(val context: android.content.Context,val scene: SceneG
             if (renderer?.theme != theme) initializeScene(true)
             val started=System.nanoTime()
             renderer?.ecology=ecology
+            renderer?.diary=diary
+            renderer?.sources=sources
             renderer?.motionMode=motion
             renderer?.playbackRate=speed
             renderer?.render(width,height,state,calm,mapScale,maxOf(width,detailWidth),maxOf(height,detailHeight))

@@ -45,7 +45,8 @@ import androidx.compose.ui.window.DialogProperties
 import com.traveler.core.media.StoryDurationProfile
 import com.traveler.core.model.Trip
 import com.traveler.feature.map.renderer.TravelMapRenderModel
-import com.traveler.feature.video.TravelVideoExporter
+import com.traveler.feature.video.*
+import com.traveler.core.model.MediaItem
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -66,6 +67,10 @@ fun ExportVideoDialog(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
+    var privateEdition by rememberSaveable(trip.id) { mutableStateOf(false) }
+    val drafts = remember(trip.id) { FilmDrafts(context, trip.id) }
+    var edits by remember(trip.id) { mutableStateOf(StoryDurationProfile.entries.associateWith(drafts::load)) }
+    var editing by rememberSaveable(trip.id) { mutableStateOf(false) }
     var selectedProfile by rememberSaveable(trip.id) { mutableStateOf(StoryDurationProfile.STANDARD) }
     var movieTheme by rememberSaveable(trip.id) { mutableStateOf(ThemeTarget.EXPORT.read(context)) }
     var prefer60 by rememberSaveable(trip.id) { mutableStateOf(false) }
@@ -148,12 +153,21 @@ fun ExportVideoDialog(
         if (exportState == VideoExportState.Idle && options.isNotEmpty() && resolution !in options)
             resolution = options.firstOrNull { it.landscape == resolution.landscape } ?: options.first()
     }
-    val timings by produceState<Map<StoryDurationProfile, Cut>?>(null, trip, renderModel) {
-        value = withContext(Dispatchers.Default) {
-            StoryDurationProfile.values().associateWith {
-                val story = TravelVideoExporter.buildExportTimeline(trip, renderModel, it)
-                Cut(story.totalStoryDurationSeconds, story.marks, story.photoMoments.size,
-                    story.photoMoments.count { moment -> moment.routeFraction != null })
+    // Discard old timings immediately when a cut changes; never queue a stale selection.
+    val timings by key(trip, renderModel, edits, generalizeHomeAddress) {
+        produceState<Map<StoryDurationProfile, Cut>?>(null) {
+            value = withContext(Dispatchers.Default) {
+                val candidates by lazy { movieCandidates(renderModel) }
+                StoryDurationProfile.entries.associateWith { profile ->
+                    try {
+                        val edit = edits[profile]
+                        val plan = planFilm(trip, renderModel, profile, generalizeHomeAddress, edit,
+                            if (edit != null) candidates else null)
+                        Cut(plan.seconds, plan.timeline.marks, plan.photos.size,
+                            plan.photos.count { it.routeFraction != null }, plan.photos.take(5).map { it.photo })
+                    } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (e: Exception) { Cut(error = e.message ?: "편집 내용을 확인해 주세요.") }
+                }
             }
         }
     }
@@ -165,7 +179,8 @@ fun ExportVideoDialog(
             activeTaskId = TravelTasks.enqueue(context, TravelTask(
                 kind = "VIDEO", label = "${trip.title} 영상 제작", trips = listOf(trip.id), options = mapOf(
                     "mapTheme" to movieTheme.id, "profile" to selectedProfile.name, "resolution" to resolution.name, "fps" to fps.toString(),
-                    "music" to includeMusic.toString(), "privacy" to generalizeHomeAddress.toString())))
+                    "music" to includeMusic.toString(), "privacy" to generalizeHomeAddress.toString()) +
+                    (edits[selectedProfile]?.let { mapOf("filmEdit" to it.encode()) } ?: emptyMap())))
         }.onFailure { exportState = VideoExportState.Error(it.message ?: "작업을 시작하지 못했습니다.") }
     }
     fun reset() { activeTaskId = null; exportState = VideoExportState.Idle }
@@ -184,8 +199,24 @@ fun ExportVideoDialog(
     val usableHeight = with(density) {
         (host.rootView.height - (bars?.top ?: 0) - (bars?.bottom ?: 0)).coerceAtLeast(1).toDp()
     }
+    if (privateEdition) {
+        com.traveler.feature.atlas.PrivateEdition(trip) { privateEdition=false }
+        return
+    }
     MaterialTheme(colorScheme = Atlas.palette) {
         Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            if (editing && state == VideoExportState.Idle) {
+                Surface(Modifier.heightIn(max = usableHeight).fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)), color = Atlas.paper) {
+                    FilmStudio(trip, renderModel, selectedProfile, movieTheme, resolution.landscape,
+                        generalizeHomeAddress, includeMusic, edits[selectedProfile], close = { editing = false }) { edit ->
+                        drafts.save(selectedProfile, edit)
+                        edits = edits + (selectedProfile to edit)
+                        editing = false
+                    }
+                }
+                return@Dialog
+            }
             BoxWithConstraints(Modifier.heightIn(max = usableHeight).fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
                 contentAlignment = Alignment.BottomCenter) {
@@ -215,6 +246,8 @@ fun ExportVideoDialog(
                                     if (!wide && compact) preview()
                                     when (state) {
                                         VideoExportState.Idle -> {
+                                            SceneEntry(cut, edits[selectedProfile] != null) { editing = true }
+                                            if (cut?.error != null) Text(cut.error, color = MaterialTheme.colorScheme.error)
                                             Panel {
                                                 ThemePicker(movieTheme, true) {
                                                     movieTheme = it
@@ -271,6 +304,9 @@ fun ExportVideoDialog(
                                                 StudioSwitch("배경 음악", "여정에 맞춰 음악을 넣습니다.", includeMusic) { includeMusic = it }
                                                 HorizontalDivider(color = Atlas.rule)
                                                 StudioSwitch("집 주소 간략히 표시", "장소 이름만 줄입니다. 경로와 사진은 그대로 보입니다.", generalizeHomeAddress) { generalizeHomeAddress = it }
+                                                OutlinedButton({ privateEdition=true }, Modifier.fillMaxWidth()) {
+                                                    Text("위치 없이 공유 · 사진만 선택")
+                                                }
                                             }
                                             Text("이 기기에 저장된 지형과 지도만 사용합니다. 상세 지도가 없는 구간은 기본 지도로 표시합니다.", color = Atlas.secondary, fontSize = 12.sp, lineHeight = 18.sp)
                                             TextButton(onClick = { backup.launch("journey-${trip.startDateIso}.travel.json") }) { Text("여행 기록 백업 · 사진 제외") }
@@ -308,7 +344,7 @@ fun ExportVideoDialog(
                         Button(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)
                             .fillMaxWidth().heightIn(min = 50.dp)
                             .testTag("studio.action"), shape = RoundedCornerShape(16.dp),
-                            enabled = state != VideoExportState.Idle || (cut != null && resolution in options),
+                            enabled = state != VideoExportState.Idle || (cut != null && cut.error == null && resolution in options),
                             onClick = {
                                 when (state) {
                                     VideoExportState.Idle -> create()
@@ -335,8 +371,10 @@ fun ExportVideoDialog(
     }
 }
 
-private data class Cut(val seconds: Float, val marks: JourneyMarks, val count: Int, val moving: Int)
-private fun clockText(seconds: Float?): String = seconds?.toInt()?.let {
+internal data class Cut(val seconds: Float = 0f, val marks: JourneyMarks = JourneyMarks(),
+                        val count: Int = 0, val moving: Int = 0, val frames: List<MediaItem> = emptyList(),
+                        val error: String? = null)
+internal fun clockText(seconds: Float?): String = seconds?.toInt()?.let {
     "%d:%02d".format(java.util.Locale.ROOT, it / 60, it % 60)
 } ?: "–:––"
 

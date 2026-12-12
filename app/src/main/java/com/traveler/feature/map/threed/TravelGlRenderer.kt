@@ -23,6 +23,10 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
                        val streets:StreetMapSession=StreetMapSession(context),
                        private val asyncMaps:Boolean=false,private val onMapReady:()->Unit={}) {
     // Set only by the offline encoder. Interactive map rendering keeps its own style.
+    internal var sources: com.traveler.feature.map.MapSources? = null
+    private var previousStreets = false
+    private var overviewStreets = false
+    internal var diary: com.traveler.feature.map.DiaryJourney? = null
     internal var ecology: com.traveler.feature.map.environment.Ecology? = null
     private var paintedEcology: com.traveler.feature.map.environment.Ecology? = null
     internal var primeAtlas = false
@@ -358,6 +362,13 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
             else projection[9] += framing * .47f
         }
         Matrix.multiplyMM(matrix,0,projection,0,view,0)
+        if (state == null) diary?.project { point ->
+            val p = EarthGeometry.position(point, scene.surface(point))
+            fun row(i: Int) = matrix[i]*p.x + matrix[i+4]*p.y + matrix[i+8]*p.z + matrix[i+12]
+            val w = row(3)
+            if (w <= 0 || p.dot(eye - p) <= 0) null else androidx.compose.ui.geometry.Offset(
+                (.5 + .5 * row(0) / w).toFloat(), (.5 - .5 * row(1) / w).toFloat())
+        }
         GL.glUseProgram(program); GL.glUniformMatrix4fv(matrixUniform,1,false,matrix,0)
         val light = shot?.light ?: state?.takeUnless { it.isTitleCardActive || it.isEndCardActive }?.let {
             com.traveler.feature.video.FilmLight.at(it.storyTimeMs, it.currentPosition.latitude, it.currentPosition.longitude)
@@ -398,6 +409,8 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
             streets.request(StreetTilePlan(emptyList(),0))
             mapFrameReady=true
         }
+        sources?.streets?.value = (regional || distance < .1) && mapWindow != null &&
+            (paintedTiles.isNotEmpty() || (blending && previousStreets) || (overviewWindow != null && overviewStreets))
         if (theme.styled && distance<.15 && mapWindow!=null) ecology?.let { layer ->
             val vegetation = grove ?: UprightGrove(scene,theme).also { grove=it }
             vegetation.render(layer,matrix,center,eye,distance,width,height) { data,n ->
@@ -708,6 +721,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
                 if ((asyncMaps || run != null) && old!=null) {
                     val id=mapTexture;mapTexture=spareTexture;spareTexture=id
                     val allocated=textureAllocated;textureAllocated=spareAllocated;spareAllocated=allocated
+                    previousStreets = paintedTiles.isNotEmpty()
                     previousWindow=old.takeIf { it.overlaps(atlas.request.window) }
                     transitionStart=now
                     mix=if (previousWindow==null) 1f else flight?.blend(flightIndex) ?: 0f
@@ -730,6 +744,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
                     GL.glTexParameteri(GL.GL_TEXTURE_2D,GL.GL_TEXTURE_WRAP_S,GL.GL_CLAMP_TO_EDGE)
                     GL.glTexParameteri(GL.GL_TEXTURE_2D,GL.GL_TEXTURE_WRAP_T,GL.GL_CLAMP_TO_EDGE)
                     GLUtils.texImage2D(GL.GL_TEXTURE_2D,0,atlas.bitmap,0)
+                    overviewStreets = atlas.request.tiles.isNotEmpty()
                     overviewWindow=atlas.request.window
                     GL.glActiveTexture(GL.GL_TEXTURE1)
                 }

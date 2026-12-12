@@ -139,7 +139,7 @@ class PlaybackOverlayAndroidTest {
     }
 
     @Test fun dateConfirmationStaysAboveSystemNavigationAndRemainsClickable() {
-        compose.onNodeWithText("New Travel Story",useUnmergedTree=true).performClick()
+        compose.onNodeWithContentDescription("New Trip",useUnmergedTree=true).performClick()
         compose.onNodeWithText("Select dates",substring=true).performScrollTo().performClick()
         compose.onNodeWithText("Use dates").assertIsDisplayed().assertIsEnabled()
         val button=compose.onNodeWithText("Use dates").fetchSemanticsNode().boundsInWindow

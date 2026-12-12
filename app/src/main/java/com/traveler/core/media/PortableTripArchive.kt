@@ -1,6 +1,8 @@
 package com.traveler.core.media
 
 import android.content.Context
+import com.traveler.feature.video.FilmDrafts
+import com.traveler.feature.video.FilmEdit
 import android.net.Uri
 import com.traveler.core.database.TravelerDatabase
 import com.traveler.core.model.*
@@ -22,7 +24,10 @@ import java.util.zip.ZipOutputStream
 internal data class PackedMedia(val id: String, val path: String, val bytes: Long, val sha256: String)
 @Serializable
 internal data class PortableManifest(val format: String = "MyTravelDiaryMedia", val version: Int = 2,
-    val trip: Trip, val media: List<PackedMedia>)
+    val trip: Trip, val media: List<PackedMedia>,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val movieDrafts: Map<String, FilmEdit> = emptyMap())
 
 /** Shared format for 2D and 3D. No network access, gallery permissions or source-device URIs on restore. */
 object PortableTripArchive {
@@ -64,7 +69,8 @@ object PortableTripArchive {
                     }
                     val paths = packed.associateBy { it.id }
                     val portable = source.mapMedia { it.copy(contentUriString = "content://travel-backup/${paths.getValue(it.id).path}") }
-                    val bytes = json.encodeToString(PortableManifest(trip = portable, media = packed)).toByteArray()
+                    val bytes = json.encodeToString(PortableManifest(trip = portable, media = packed,
+                        movieDrafts = FilmDrafts(context, trip.id).snapshot())).toByteArray()
                     require(bytes.size <= MAX_MANIFEST) { "Journey metadata exceeds 32 MB" }
                     zip.putNextEntry(ZipEntry("manifest.json")); zip.write(bytes); zip.closeEntry()
                 }
@@ -149,8 +155,10 @@ object PortableTripArchive {
                     File(target, TripMediaFiles.name(it)))) }
                 // Once database commit starts, cancellation must not delete files referenced by committed rows.
                 withContext(NonCancellable) {
-                    TripRepositoryImpl(TravelerDatabase.getDatabase(context)).saveTrip(local)
-                    committed = true
+                    FilmDrafts(context, newId).restoreWith(doc.movieDrafts) {
+                        TripRepositoryImpl(TravelerDatabase.getDatabase(context)).saveTrip(local)
+                        committed = true
+                    }
                 }
                 newId
             } finally {

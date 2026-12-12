@@ -104,7 +104,7 @@ internal class FilmTitles {
                 return StaticLayout.Builder.obtain(text, 0, text.length, titlePaint, textWidth)
                     .setAlignment(if (wide) Layout.Alignment.ALIGN_NORMAL else Layout.Alignment.ALIGN_CENTER)
                     .setIncludePad(false).setMaxLines(maxLines).setEllipsize(TextUtils.TruncateAt.END)
-                    .setBreakStrategy(Layout.BREAK_STRATEGY_BALANCED).setLineSpacing(0f, 1.02f).build()
+                    .setBreakStrategy(android.graphics.text.LineBreaker.BREAK_STRATEGY_BALANCED).setLineSpacing(0f, 1.02f).build()
             }
             var size = if (wide) 43f else 38f
             var candidate = layout(size)

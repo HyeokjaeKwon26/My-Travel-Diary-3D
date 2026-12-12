@@ -155,6 +155,7 @@ class TravelDiaryViewModel(application: Application) : AndroidViewModel(applicat
         val newRep = !photo.isRepresentative
         viewModelScope.launch {
             repository.setRepresentativeMedia(tripId, photo.id, newRep)
+            com.traveler.core.media.PhotoTaste.vote(getApplication(), tripId, photo, newRep)
             loadTrip(tripId)
             _selectedPhoto.value = _selectedPhoto.value?.copy(isRepresentative = newRep)
         }

@@ -3,8 +3,6 @@ package com.traveler.feature.home
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -23,7 +21,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.traveler.core.model.Trip
-import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -32,13 +29,19 @@ fun HomeScreen(
     onNavigateToNewTrip: () -> Unit,
     onNavigateToTripDetail: (String) -> Unit,
     updateViewModel: com.traveler.feature.update.UpdateViewModel = androidx.lifecycle.viewmodel.compose.viewModel(),
-    onOpenChapter: (String, String) -> Unit = { id, _ -> onNavigateToTripDetail(id) }
+    onOpenChapter: (String, String) -> Unit = { id, _ -> onNavigateToTripDetail(id) },
+    onLaunch: (String, String) -> Unit = { id, _ -> onNavigateToTripDetail(id) }
 ) {
     val trips by viewModel.trips.collectAsState()
     val sort by viewModel.sort.collectAsState()
     val ascending by viewModel.ascending.collectAsState()
     var showLibrary by remember { mutableStateOf(false) }
     var shelfOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var atlasOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    if (atlasOpen) {
+        com.traveler.feature.atlas.AtlasScreen(viewModel, trips, { atlasOpen=false }) { id, day -> onLaunch(id, "day-$day") }
+        return
+    }
     if (shelfOpen) {
         TravelShelfScreen(viewModel, trips, close = { shelfOpen = false }, open = onOpenChapter)
         return
@@ -56,12 +59,12 @@ fun HomeScreen(
                 )
             )
         },
-        bottomBar = { MigrationButton(enabled = true, onImport = { showLibrary = true }) },
+        bottomBar = { if (trips.isEmpty()) MigrationButton(enabled = true, onImport = { showLibrary = true }) },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
+            if (trips.isNotEmpty()) ExtendedFloatingActionButton(
                 onClick = onNavigateToNewTrip,
                 icon = { Icon(Icons.Default.Add, contentDescription = "New Trip") },
-                text = { Text("New Travel Story") }
+                text = { Text("새 여행") }
             )
         }
     ) { paddingValues ->
@@ -75,42 +78,8 @@ fun HomeScreen(
             if (trips.isEmpty()) {
                 EmptyStateView(onNavigateToNewTrip)
             } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 100.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    item(key = "sort-controls") {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            FilledTonalButton(onClick = { shelfOpen = true }, contentPadding = PaddingValues(horizontal = 12.dp)) {
-                                Icon(Icons.Default.PhotoLibrary, null, Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("여행 서재")
-                            }
-                            var expanded by remember { mutableStateOf(false) }
-                            Box(Modifier.weight(1f)) {
-                                TextButton(onClick = { expanded = true }) { Text("정렬: ${sort.label} ▾") }
-                                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                                    TripSort.entries.forEach { option ->
-                                        DropdownMenuItem(text = { Text(option.label) }, onClick = {
-                                            viewModel.setSort(option); expanded = false
-                                        })
-                                    }
-                                }
-                            }
-                            TextButton(onClick = { viewModel.setSort(sort, !ascending) }) {
-                                Text(if (ascending) "↑ 오름차순" else "↓ 내림차순")
-                            }
-                        }
-                    }
-                    items(trips, key = { it.id }) { trip ->
-                        TripCard(
-                            trip = trip,
-                            onClick = { onNavigateToTripDetail(trip.id) },
-                            onDelete = { tripPendingDelete = trip }
-                        )
-                    }
-                }
+                AlbumLibrary(viewModel, trips, sort, ascending, onNavigateToTripDetail, onLaunch,
+                    atlas = { atlasOpen = true }, shelf = { shelfOpen = true }, remove = { tripPendingDelete = it }, migration = { showLibrary = true })
             }
 
             // P0-01: Delete confirmation dialog for personal travel data privacy
@@ -118,9 +87,9 @@ fun HomeScreen(
             if (tripToDelete != null) {
                 AlertDialog(
                     onDismissRequest = { tripPendingDelete = null },
-                    title = { Text("Delete \"${tripToDelete.title}\"?") },
+                    title = { Text("‘${tripToDelete.title}’ 여행을 휴지통에 넣을까요?") },
                     text = {
-                        Text("This removes the saved travel story and its locally stored timeline/media references from My Travel Diary 3D. Original gallery photos are not deleted.")
+                        Text("휴지통으로 이동합니다. 여행과 앱 보관 사진은 유지되며 백업·복원·휴지통 화면에서 되살릴 수 있습니다.")
                     },
                     confirmButton = {
                         TextButton(
@@ -134,7 +103,7 @@ fun HomeScreen(
                     },
                     dismissButton = {
                         TextButton(onClick = { tripPendingDelete = null }) {
-                            Text("Cancel")
+                            Text("취소")
                         }
                     }
                 )
@@ -265,22 +234,22 @@ private fun EmptyStateView(onNewTrip: () -> Unit) {
         )
         Spacer(modifier = Modifier.height(16.dp))
         Text(
-            text = "No Travel Stories Yet",
+            text = "첫 여행을 기록해 보세요",
             fontWeight = FontWeight.Bold,
             fontSize = 20.sp
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = "Combine your Google Maps Timeline history with gallery photos to generate interactive travel diaries with routes, transport detection, and memories.",
+            text = "사진만 고르거나 Google 지도 타임라인을 함께 불러와 첫 여행 일기를 만들어 보세요.",
             fontSize = 14.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
         Spacer(modifier = Modifier.height(24.dp))
         Button(onClick = onNewTrip) {
-            Icon(Icons.Default.Add, contentDescription = null)
+            Icon(Icons.Default.Add, contentDescription = "New Trip")
             Spacer(modifier = Modifier.width(8.dp))
-            Text("Create Your First Story")
+            Text("여행 만들기")
         }
     }
 }

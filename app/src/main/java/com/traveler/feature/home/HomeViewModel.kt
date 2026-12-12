@@ -6,7 +6,13 @@ import androidx.lifecycle.viewModelScope
 import com.traveler.core.database.TravelerDatabase
 import com.traveler.core.model.Trip
 import com.traveler.data.repository.TripRepositoryImpl
-import com.traveler.domain.repository.TripRepository
+import com.traveler.core.media.TripMediaFiles
+import com.traveler.core.media.tripMemoryStore
+import com.traveler.core.model.MediaItem
+import com.traveler.feature.trip.PhotoBook
+import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -16,9 +22,41 @@ import kotlinx.coroutines.launch
 
 class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val repository: TripRepository = TripRepositoryImpl(
+    private val repository = TripRepositoryImpl(
         TravelerDatabase.getDatabase(application)
     )
+
+    // Only visible cards request a book. Limit parallel deserialization of long trips.
+    private val slots = Semaphore(2)
+    internal val albumRevision = MutableStateFlow(0)
+
+    internal suspend fun album(id: String): Album? = slots.withPermit {
+        withContext(Dispatchers.IO) {
+            try {
+                val trip = repository.getTripById(id) ?: return@withContext null
+                val book = PhotoBook.from(tripMemoryStore(getApplication(), id).withCachedFeatures(trip))
+                fun resolve(media: MediaItem?) = media?.let { TripMediaFiles.resolveMedia(getApplication(), id, it) }
+                Album(resolve(book.cover), book.chapters.mapNotNull { chapter ->
+                    val day = chapter.dayNumber ?: return@mapNotNull null
+                    DayTile(chapter.key, day, chapter.heading, resolve(chapter.spread.firstOrNull()))
+                }, photosOnly = trip.totalMediaCount > 0 && trip.days.none { day -> day.items.any {
+                    it is com.traveler.core.model.TripDayItem.VisitItem || it is com.traveler.core.model.TripDayItem.MovementItem
+                } })
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { null } // Keep the trip accessible if its cover is unavailable.
+        }
+    }
+
+    internal suspend fun coverChoices(id: String) = withContext(Dispatchers.IO) {
+        val trip = requireNotNull(repository.getTripById(id))
+        val book = PhotoBook.from(TripMediaFiles.resolve(getApplication(), trip))
+        trip.bookEdits.coverId to book.chapters.flatMap { it.media }
+    }
+
+    internal suspend fun saveCover(id: String, chosen: String?) {
+        withContext(Dispatchers.IO) { repository.editBook(id) { it.copy(coverId = chosen) } }
+        albumRevision.value++
+    }
 
     private val preferences = application.getSharedPreferences("home_sort", 0)
     val sort = MutableStateFlow(TripSort.entries.firstOrNull { it.name == preferences.getString("sort", null) } ?: TripSort.CREATED)
@@ -30,6 +68,9 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         sort.sorted(trips.filterNot { it.id in trash }, ascending)
     }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    internal suspend fun archive(trips: List<Trip>, progress: (Int) -> Unit) =
+        com.traveler.feature.atlas.TravelArchive.load(getApplication(), repository, trips, progress)
 
     internal suspend fun shelf(trips: List<Trip>, progress: (Int) -> Unit) =
         ShelfIndex.load(getApplication(), repository, trips, progress)

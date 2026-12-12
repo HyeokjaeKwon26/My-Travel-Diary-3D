@@ -59,6 +59,16 @@ class TravelVideoRenderer(
     fun renderGlFrame(surface: CodecInputSurface, bitmap: Bitmap, canvas: Canvas, width: Int, height: Int,
                       storySeconds: Float, ptsNs: Long) {
         surface.makeCurrent()
+        renderScene(canvas, width, height, storySeconds, null)
+        surface.drawFrame(bitmap, ptsNs, clear = false)
+    }
+
+    internal fun previewFrame(image: Bitmap, storySeconds: Float, surface: OffscreenFilm) {
+        renderScene(Canvas(image), image.width, image.height, storySeconds, surface to image)
+    }
+
+    private fun renderScene(canvas: Canvas, width: Int, height: Int, storySeconds: Float,
+                            preview: Pair<OffscreenFilm, Bitmap>?) {
         val gl = glRenderer ?: com.traveler.feature.map.threed.TravelGlRenderer(context, sceneGeometry,
             com.traveler.feature.map.threed.StreetMapSession(context,cacheDirectory=streetCacheDirectory ?: java.io.File(context.cacheDir,"street_maps_v1")))
             .also { it.filmExport = true; it.theme = mapTheme; it.initialize(); glRenderer = it }
@@ -69,10 +79,10 @@ class TravelVideoRenderer(
         gl.flightIndex = flight?.index(storySeconds) ?: 0
         gl.filmShot = shot
         gl.render(width, height, state, calmCamera, mapScale)
-        canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
+        if (preview == null) canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
+        else preview.first.capture(preview.second)
         gl.annotate(canvas,state)
         composite(canvas, width, height, storySeconds, false, state, shot)
-        surface.drawFrame(bitmap, ptsNs, clear = false)
     }
 
     fun loadRegionalBasemap(stream: InputStream) {

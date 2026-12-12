@@ -112,12 +112,17 @@ internal object ClipPcm {
     }
 }
 
-class ClipAudioMixer(private val context: Context, timeline: TravelStoryTimeline, includeMusic: Boolean, private val checkActive: () -> Unit = {}) : Closeable {
+class ClipAudioMixer(private val context: Context, timeline: TravelStoryTimeline?, includeMusic: Boolean, private val checkActive: () -> Unit = {}) : Closeable {
     private val music = if (includeMusic) StreamingSoundtrack(context) else null
-    private val moments = timeline.photoMoments.filter { it.photo.isVideo && it.photo.videoClip?.enabled == true }.sortedBy { it.displayStartStorySeconds }
+    private val moments = timeline?.photoMoments.orEmpty().filter { it.photo.isVideo && it.photo.videoClip?.enabled == true }.sortedBy { it.displayStartStorySeconds }
     private var cursor = 0
     private var cachedId: String? = null
     private var cached = ShortArray(0)
+    internal fun seek(firstSample: Long) {
+        require(firstSample >= 0)
+        music?.seek(firstSample)
+        cursor = 0
+    }
     fun read(bytes: ByteArray, firstSample: Long) {
         if (music != null) music.read(bytes) else bytes.fill(0)
         val samples = java.nio.ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()

@@ -70,6 +70,7 @@ import java.util.Date
             previews.forEach { preview -> Row {
                 Checkbox(checked = preview.uri in restoreSelected, onCheckedChange = { restoreSelected = if (it) restoreSelected + preview.uri else restoreSelected - preview.uri })
                 Column(Modifier.weight(1f)) {
+                    if (preview.movieDrafts > 0) Text("저장한 영상 편집본 ${preview.movieDrafts}개 포함")
                     Text(preview.title); Text("${preview.start} ~ ${preview.end}\n미디어 ${preview.photos}개 · ${if (preview.containsMedia) "사진 포함" else "기록만 포함"}")
                     if (preview.similar || BackupCatalog.recordedImport(context, preview.digest) != null) Text("같거나 비슷한 여행이 있습니다.", color = MaterialTheme.colorScheme.error)
                 }
@@ -91,7 +92,10 @@ import java.util.Date
         } }, confirmButton = { TextButton(onClick = onDismiss) { Text("닫기") } })
     deleting?.let { id -> AlertDialog(onDismissRequest = { deleting = null }, title = { Text("영구 삭제할까요?") }, text = { Text("이 여행과 앱에 보관한 사진을 복구할 수 없습니다. 갤러리 원본과 외부 백업은 유지됩니다.") },
         confirmButton = { TextButton(onClick = { deleting = null; scope.launch {
-            try { repo.deleteTrip(id); TripMediaFiles.delete(context, id); tripMemoryStore(context).delete(id); TripTrash.restore(context, id); trash = TripTrash.ids(context) }
+            try { repo.deleteTrip(id); TripMediaFiles.delete(context, id); tripMemoryStore(context).delete(id)
+                com.traveler.core.media.PhotoTaste.forget(context, id)
+                com.traveler.feature.video.FilmDrafts(context, id).clear()
+                TripTrash.restore(context, id); trash = TripTrash.ids(context) }
             catch (e: Exception) { message = e.message ?: "삭제하지 못했습니다." }
         } }) { Text("영구 삭제") } }, dismissButton = { TextButton(onClick = { deleting = null }) { Text("취소") } }) }
 }

@@ -9,7 +9,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.ensureActive
 import java.io.File
 import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -24,11 +23,16 @@ import java.util.concurrent.atomic.AtomicBoolean
  * 3. Deterministic Frame Timestamps: Monotonic frame PTS advances at exact frame intervals.
  * 4. Clean Cancellation: Stopping or cancelling immediately cleans up partial files.
  */
-class TravelVideoEncoder(
+class TravelVideoEncoder private constructor(
     private val context: Context,
-    private val timeline: TravelStoryTimeline,
-    private val renderer: TravelVideoRenderer
+    private val timeline: TravelStoryTimeline?,
+    private val renderer: TravelVideoRenderer?,
+    private val reel: com.traveler.feature.atlas.ImageReel?
 ) {
+    constructor(context: Context, timeline: TravelStoryTimeline, renderer: TravelVideoRenderer) :
+        this(context, timeline, renderer, null)
+    internal constructor(context: Context, reel: com.traveler.feature.atlas.ImageReel) :
+        this(context, null, null, reel)
     private val isCancelled = AtomicBoolean(false)
 
     fun cancel() {
@@ -56,7 +60,7 @@ class TravelVideoEncoder(
             outputFile.delete()
         }
 
-        val totalDurationSeconds = timeline.totalStoryDurationSeconds
+        val totalDurationSeconds = timeline?.totalStoryDurationSeconds ?: requireNotNull(reel).seconds
         val totalFrames = maxOf(30, (totalDurationSeconds * fps).toInt())
 
         var videoEncoder: MediaCodec? = null
@@ -74,7 +78,7 @@ class TravelVideoEncoder(
 
         try {
             val encodingJob = coroutineContext
-            renderer.prepareFrames(width,height,fps,totalFrames) { index ->
+            renderer?.prepareFrames(width,height,fps,totalFrames) { index ->
                 encodingJob.ensureActive()
                 if (isCancelled.get()) throw InterruptedException("Video encoding cancelled by user")
                 if (index % 256 == 0) onProgress?.invoke(.05f*index/totalFrames)
@@ -98,7 +102,7 @@ class TravelVideoEncoder(
             videoEncoder.start()
 
             // 2. Configure Audio Encoder (AAC) if includeMusic is true
-            if (includeMusic || timeline.photoMoments.any { it.photo.videoClip?.let { c -> c.enabled && c.originalVolume > 0f } == true }) {
+            if (includeMusic || timeline?.photoMoments.orEmpty().any { it.photo.videoClip?.let { c -> c.enabled && c.originalVolume > 0f } == true }) {
                 val encodingContext = coroutineContext
                 soundtrack=ClipAudioMixer(context, timeline, includeMusic) { encodingContext.ensureActive(); if (isCancelled.get()) throw kotlinx.coroutines.CancellationException("Video cancelled") }
                 val audioFormat=MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC,44100,2).apply {
@@ -118,7 +122,6 @@ class TravelVideoEncoder(
             val aBufferInfo = MediaCodec.BufferInfo()
 
             val totalAudioSamples = (totalDurationSeconds * 44100.0).toLong()
-            val fadeOutStartSample = maxOf(0L, totalAudioSamples - (2.0 * 44100).toLong())
             var audioSamplesFed = 0L
             var isAudioEosSignaled = (audioEncoder == null)
             var audioOutputEnded = (audioEncoder == null)
@@ -196,23 +199,9 @@ class TravelVideoEncoder(
                     val maxChunkBytes = minOf(inputBuf.capacity(), 4096, ((totalAudioSamples - audioSamplesFed) * 4).coerceAtMost(4096L).toInt())
                     val chunkBytes = ByteArray(maxChunkBytes)
                     pcm.read(chunkBytes, audioSamplesFed)
-                    val filled=chunkBytes.size
-
-                    val samplesInChunk = filled / 4 // 16-bit stereo = 4 bytes per sample
-                    val chunkShorts = ShortArray(filled / 2)
-                    ByteBuffer.wrap(chunkBytes, 0, filled).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(chunkShorts)
-
-                    // Apply smooth fade-out over the final 2 seconds
-                    for (i in 0 until samplesInChunk) {
-                        val currentSampleIdx = audioSamplesFed + i
-                        if (currentSampleIdx >= fadeOutStartSample) {
-                            val fadeFactor = ((totalAudioSamples - currentSampleIdx).toFloat() / (totalAudioSamples - fadeOutStartSample).toFloat()).coerceIn(0f, 1f)
-                            chunkShorts[i * 2] = (chunkShorts[i * 2] * fadeFactor).toInt().toShort()
-                            chunkShorts[i * 2 + 1] = (chunkShorts[i * 2 + 1] * fadeFactor).toInt().toShort()
-                        }
-                    }
-
-                    ByteBuffer.wrap(chunkBytes, 0, filled).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().put(chunkShorts)
+                    val filled = chunkBytes.size
+                    val samplesInChunk = filled / FilmPcm.FRAME
+                    FilmPcm.fade(chunkBytes, audioSamplesFed, totalAudioSamples)
                     inputBuf.put(chunkBytes, 0, filled)
 
                     val ptsUs = (audioSamplesFed * 1_000_000L) / 44100L
@@ -240,7 +229,12 @@ class TravelVideoEncoder(
                 val framePtsNs = frameIndex.toLong() * 1_000_000_000L / fps.toLong()
 
                 // Render into reusable canvas/bitmap and submit via EGL with explicit PTS
-                renderer.renderGlFrame(codecInputSurface, reusableBitmap, reusableCanvas, width, height, storyTimeSeconds, framePtsNs)
+                if (reel == null) {
+                    requireNotNull(renderer).renderGlFrame(codecInputSurface, reusableBitmap, reusableCanvas, width, height, storyTimeSeconds, framePtsNs)
+                } else {
+                    reel.draw(reusableCanvas, storyTimeSeconds)
+                    codecInputSurface.drawFrame(reusableBitmap,framePtsNs)
+                }
 
                 // Feed and drain audio
                 if (audioEncoder != null) {
@@ -375,7 +369,8 @@ class TravelVideoEncoder(
             } catch (_: Exception) {}
 
             try {
-                renderer.release()
+                renderer?.release()
+                reel?.close()
                 codecInputSurface?.release()
             } catch (_: Exception) {}
 

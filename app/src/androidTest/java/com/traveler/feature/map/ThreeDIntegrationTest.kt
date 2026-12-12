@@ -46,7 +46,7 @@ class ThreeDIntegrationTest {
     }
 
     @Test fun demoCanBeOpenedThroughNormalAppAndTerrainOptions() {
-        compose.onNodeWithText("New Travel Story",useUnmergedTree=true).performClick()
+        compose.onNodeWithContentDescription("New Trip",useUnmergedTree=true).performClick()
         compose.onNodeWithText("Try Grand Canyon 3D • illustrative route").performScrollTo().performClick()
         compose.waitUntil(30_000) { compose.onAllNodesWithContentDescription("Map settings").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("Map settings").performClick()

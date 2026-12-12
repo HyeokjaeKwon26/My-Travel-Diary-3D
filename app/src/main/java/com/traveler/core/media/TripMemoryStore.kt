@@ -31,6 +31,7 @@ data class SavedPhotoFeatures(val sourceKey: String, val features: PhotoVisualFe
 /** Durable journey data, deliberately outside cacheDir. A normal open never queries MediaStore. */
 class TripMemoryStore(
     private val directory: File,
+    private val preferences: () -> Map<String, Int> = { emptyMap() },
     private val analyze: suspend (List<MediaItem>, Boolean, (Int, Int) -> Unit) -> List<MediaItem>
 ) {
     companion object { private val lock = Mutex() }
@@ -60,7 +61,9 @@ class TripMemoryStore(
             // Saved metadata detects additions, removal, overrides, and changed route/visit membership.
             // Image edits in the phone gallery are intentionally picked up only by explicit refresh.
             val inputModel = trip.memoryRenderModel()
+            val taste = preferences().toSortedMap()
             val input = buildList {
+                if (taste.isNotEmpty()) add(taste.toString())
                 add(trip.startDateIso); add(trip.endDateIso)
                 inputModel.visits.sortedBy { it.id }.forEach { v ->
                     add(listOf(v.id,v.startTimestampEpochMs,v.endTimestampEpochMs,v.location.latitude,v.location.longitude,v.placeName,v.isUserOverride).toString())
@@ -93,7 +96,7 @@ class TripMemoryStore(
             val prepared = trip.withMemoryPhotos(originals.associate { p -> p.id to p.copy(visualFeatures = features[p.id]?.features) }).copy(memorySnapshot = null)
             val model = prepared.memoryRenderModel()
             val selections = StoryDurationProfile.entries.associate { profile ->
-                profile.name to TravelStoryTimeline.selectPhotoMoments(model, profile)
+                profile.name to TravelStoryTimeline.selectPhotoMoments(model, profile, taste)
             }
             val snapshot = TripMemorySnapshot(version = 2, inputKey = key, photos = features, selections = selections)
             currentCoroutineContext().ensureActive()

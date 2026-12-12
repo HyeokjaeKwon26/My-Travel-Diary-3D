@@ -27,7 +27,7 @@ internal val LocalEcology = androidx.compose.runtime.compositionLocalOf<com.trav
 @Composable
 fun Map3DLayer(model:TravelMapRenderModel,timeline:TravelStoryTimeline,state:TravelPlaybackState?, playing:Boolean=false,
                showOptions:Boolean=false, onDismissOptions:()->Unit={}, controlsBottomInset:Dp=112.dp,
-               playbackSpeed:Float=1f, fallback:@Composable ()->Unit) {
+               playbackSpeed:Float=1f, onSceneReady:(Boolean)->Unit={}, fallback:@Composable ()->Unit) {
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
     var sceneReady by remember { mutableStateOf(false) }
@@ -44,6 +44,7 @@ fun Map3DLayer(model:TravelMapRenderModel,timeline:TravelStoryTimeline,state:Tra
     val mapScale = 1.0
     var internetMaps by remember { mutableStateOf(preferences.getBoolean("internetMaps",true)) }
     var mapStatus by remember { mutableStateOf("Reference map · loading street detail") }
+    val sources = com.traveler.feature.map.LocalMapSources.current
     val uriHandler=androidx.compose.ui.platform.LocalUriHandler.current
     var credits by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -99,24 +100,27 @@ fun Map3DLayer(model:TravelMapRenderModel,timeline:TravelStoryTimeline,state:Tra
             CircularProgressIndicator()
             Text("지도를 준비하고 있습니다",Modifier.padding(8.dp))
         }
-        if (use3D) Column(Modifier.align(Alignment.BottomStart)
-            .padding(start = 10.dp, end = if (state == null) 130.dp else 10.dp,
-                bottom = if (state != null) controlsBottomInset else 10.dp)
-            .background(Color(0xDE101A22), RoundedCornerShape(9.dp)).padding(horizontal = 8.dp, vertical = 4.dp)) {
-            val info = buildList {
-                if (state?.isRecordingGap == false && state.currentSegment?.geometryProvenance ==
-                    com.traveler.core.model.GeometryProvenance.CONTINUITY_ESTIMATE) add("추정 경로")
-                if (scene?.uncertain(state) == true) add("추정 고도")
-                if (!playing) when {
-                    mapStatus.startsWith("Street detail") -> add("상세 지도 " + mapStatus.substringAfter("detail ").substringBefore(" ·"))
-                    mapStatus.contains("oading") -> add("상세 지도 불러오는 중")
-                    mapStatus.startsWith("Reference map") -> add("기본 지도")
-                }
-            }
-            if (info.isNotEmpty()) Text(info.joinToString(" · "),color=Color(0xFFF4B860),fontSize=11.sp,lineHeight=14.sp)
-            Text("N ↑ · © OpenStreetMap contributors · Natural Earth" + if (com.traveler.feature.map.LocalMapTheme.current.styled) " · GeoNames · Mapzen / USGS" else "",color=Color.White,fontSize=10.sp,lineHeight=13.sp,
-                modifier=Modifier.clickable { uriHandler.openUri("https://www.openstreetmap.org/copyright") }.padding(vertical=2.dp))
+        val details = when {
+            !use3D -> "기본 지도"
+            mapStatus.startsWith("Street detail") -> "상세 지도 " + mapStatus.substringAfter("detail ").substringBefore(" ·")
+            mapStatus.contains("oading") -> "상세 지도를 불러오는 중입니다."
+            else -> "기본 지도"
         }
+        SideEffect {
+            onSceneReady(!use3D || sceneReady)
+            sources?.status = details
+            if (!use3D) sources?.streets?.value = false
+        }
+        // Uncertainty applies to the displayed journey, independent of data licences.
+        val estimates = buildList {
+            if (state?.isRecordingGap == false && state.currentSegment?.geometryProvenance ==
+                com.traveler.core.model.GeometryProvenance.CONTINUITY_ESTIMATE) add("추정 경로")
+            if (scene?.uncertain(state) == true && use3D) add("추정 고도")
+        }
+        if (estimates.isNotEmpty()) Text(estimates.joinToString(" · "), color = Color(0xFFF4B860),
+            fontSize = 11.sp, lineHeight = 14.sp, modifier = Modifier.align(Alignment.BottomStart)
+                .padding(start = 12.dp, bottom = if (state == null) 60.dp else controlsBottomInset + 52.dp)
+                .background(Color(0xDE101A22), RoundedCornerShape(8.dp)).padding(horizontal = 7.dp, vertical = 4.dp))
     }
     if(showOptions) AlertDialog(onDismissRequest=onDismissOptions,title={Text("3D map & terrain")},text={
         Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {

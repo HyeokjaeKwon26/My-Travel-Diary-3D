@@ -109,6 +109,17 @@ class TravelStoryTimeline private constructor(
         Instant.ofEpochMilli(time).atZone(zoneAt(episode, time) ?: ZoneOffset.UTC)
 
     // Day marks use compressed story time, including the opening and media holds.
+    // Seek in story time, including opening cards and compressed/split legs.
+    internal fun progressFor(episodeId: String, timestamp: Long): Float {
+        if (episodes.isEmpty() || totalStoryDurationSeconds <= 0) return 0f
+        val index = episodes.indexOfFirst { it.stableId == episodeId }.takeIf { it >= 0 }
+            ?: episodes.indices.minByOrNull { i ->
+                val ep = episodes[i]
+                maxOf(0L, ep.startTimestampEpochMs - timestamp, timestamp - ep.endTimestampEpochMs)
+            } ?: return 0f
+        return (episodeStartTimes[index] / totalStoryDurationSeconds).coerceIn(0f, 1f)
+    }
+
     internal val marks by lazy {
         val span = totalStoryDurationSeconds.coerceAtLeast(.001f)
         var prior: java.time.LocalDate? = null
@@ -513,7 +524,12 @@ class TravelStoryTimeline private constructor(
 
     companion object {
         /** Persist these raw selections before scheduling; all playback/export profiles reuse them. */
-        fun selectPhotoMoments(renderModel: TravelMapRenderModel, profile: StoryDurationProfile): List<PhotoStoryMoment> {
+        fun selectPhotoMoments(renderModel: TravelMapRenderModel, profile: StoryDurationProfile, taste: Map<String, Int> = emptyMap()): List<PhotoStoryMoment> {
+            val (visits, segments) = canonicalParents(renderModel)
+            return PhotoStoryEngine.buildGlobalPhotoStoryMoments(visits, segments, renderModel.photos, profile, taste)
+        }
+
+        internal fun canonicalParents(renderModel: TravelMapRenderModel): Pair<List<Visit>, List<MovementSegment>> {
             val canonicalSegments = CanonicalTimelineValidator.requireNonOverlapping(
                 if (CanonicalTimelineValidator.countOverlapViolations(renderModel.segments) == 0) {
                     renderModel.segments
@@ -535,7 +551,7 @@ class TravelStoryTimeline private constructor(
             // visits and movements interleave in strictly non-overlapping, true chronological order.
             val resolvedSegments = resolveCrossTypeTemporalOverlaps(canonicalSegments, canonicalVisits)
 
-            return PhotoStoryEngine.buildGlobalPhotoStoryMoments(canonicalVisits, resolvedSegments, renderModel.photos, profile)
+            return canonicalVisits to resolvedSegments
         }
 
 
@@ -570,6 +586,11 @@ class TravelStoryTimeline private constructor(
             val resolvedSegments = resolveCrossTypeTemporalOverlaps(canonicalSegments, canonicalVisits)
 
             // Precompute globally sorted representative photo moments (P0-03 ~ P0-05)
+            fun displaySeconds(photo: MediaItem): Float {
+                val edited = renderModel.filmDurations[photo.id]
+                if (edited != null && photo.videoClip?.enabled != true) return edited.coerceIn(1, 6).toFloat()
+                return desiredMediaDuration(photo)
+            }
             val photoMoments = renderModel.photoSelections?.get(profile.name) ?: PhotoStoryEngine.buildGlobalPhotoStoryMoments(
                 visits = canonicalVisits,
                 segments = resolvedSegments,
@@ -645,7 +666,7 @@ class TravelStoryTimeline private constructor(
                                 item.isUserOverride -> 2.5f
                                 else -> 2.0f
                             }
-                            val duration = maxOf(1.2f, baseDuration * durationMultiplier, maxOf(vMoments.size*2.6f+.6f, vMoments.sumOf { desiredMediaDuration(it.photo).toDouble() + .1 }.toFloat() + .6f))
+                            val duration = maxOf(1.2f, baseDuration * durationMultiplier, maxOf(vMoments.size*2.6f+.6f, vMoments.sumOf { displaySeconds(it.photo).toDouble() + .1 }.toFloat() + .6f))
                             rawEpisodes.add(StoryEpisode.VisitEpisode(visit = item, durationStorySeconds = duration))
                         }
                     }
@@ -827,7 +848,7 @@ class TravelStoryTimeline private constructor(
                             }
                             scheduledPhotoMoments.add(moment.copy(
                                 scheduledStoryTimeSeconds=epStart+epDur*((lo+hi)/2).toFloat(),
-                                durationStorySeconds=desiredMediaDuration(moment.photo),
+                                durationStorySeconds=displaySeconds(moment.photo),
                                 pauseAfterSeconds=if (moment.routeFraction != null &&
                                     epMoments.getOrNull(momentIndex+1)?.routeFraction == moment.routeFraction) .15f else 0f,
                                 parentEpisodeIndex=i, parentEpisodeStableId=ep.stableId
@@ -836,15 +857,16 @@ class TravelStoryTimeline private constructor(
                         }
                         val realFrac = ((moment.effectiveStoryTimestampEpochMs - ep.startTimestampEpochMs).toDouble() / epRealDurationMs.toDouble()).toFloat().coerceIn(0.05f, 0.95f)
 
-                        val baseDisplayDuration = desiredMediaDuration(moment.photo)
+                        val baseDisplayDuration = displaySeconds(moment.photo)
                         val maxAllowedPerMoment = (epDur / epMoments.size) * 0.90f
-                        val displayDuration = if (moment.photo.videoClip?.enabled == true) baseDisplayDuration else minOf(baseDisplayDuration, maxOf(1.0f, maxAllowedPerMoment))
+                        val displayDuration = if (moment.photo.videoClip?.enabled == true ||
+                            epMoments.any { it.mediaId in renderModel.filmDurations }) baseDisplayDuration else minOf(baseDisplayDuration, maxOf(1.0f, maxAllowedPerMoment))
 
                         val targetCenterTime = epStart + epDur * realFrac
                         // P2-04 Arrival moment: settle destination visual before photo appears
                         val visitSettlingOffset = if (ep is StoryEpisode.VisitEpisode) minOf(0.35f, epDur * 0.12f) else 0f
                         val earliestStart = maxOf(epStart + visitSettlingOffset, prevEndStoryTime + 0.05f)
-                        val remainingDuration = epMoments.drop(momentIndex).sumOf { desiredMediaDuration(it.photo).toDouble() + .05 }.toFloat()
+                        val remainingDuration = epMoments.drop(momentIndex).sumOf { displaySeconds(it.photo).toDouble() + .05 }.toFloat()
                         val latestStart = epStart + epDur - remainingDuration
                         val rawDisplayStart = maxOf(earliestStart, minOf(latestStart,targetCenterTime - displayDuration / 2.0f))
                         val rawDisplayEnd = minOf(epStart + epDur, rawDisplayStart + displayDuration)

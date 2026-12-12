@@ -10,6 +10,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import com.traveler.feature.map.DiaryJourney
+import com.traveler.feature.map.ReadingPosition
+import com.traveler.feature.map.StartJourney
+import com.traveler.feature.map.LocalDiaryJourney
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -54,6 +59,7 @@ fun TravelDiaryScreen(
     viewModel: TravelDiaryViewModel = viewModel(),
     showPhotoMetadata: Boolean = false,
     initialChapter: String? = null,
+    initialAction: String? = null,
     onNavigateBack: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -64,7 +70,9 @@ fun TravelDiaryScreen(
     val editingVisit by viewModel.editingVisit.collectAsState()
 
     var viewingGalleryPhotos by remember { mutableStateOf<List<MediaItem>?>(null) }
-    var isExportVideoOpen by remember { mutableStateOf(false) }
+    var isExportVideoOpen by androidx.compose.runtime.saveable.rememberSaveable(tripId) { mutableStateOf(initialAction == "film") }
+    var entry by androidx.compose.runtime.saveable.rememberSaveable(tripId) { mutableStateOf(initialAction) }
+    var editingDay by androidx.compose.runtime.saveable.rememberSaveable(tripId) { mutableStateOf<String?>(null) }
     var fullscreen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val migrationContext = androidx.compose.ui.platform.LocalContext.current
     val migrationPrefs = remember { migrationContext.getSharedPreferences("migration", 0) }
@@ -114,7 +122,11 @@ fun TravelDiaryScreen(
                 },
                 actions = {
                     if (uiState is TripDetailUiState.Success) {
-                        IconButton(onClick = { showMapOptions = true }) {
+                        val currentTrip = (uiState as TripDetailUiState.Success).trip
+                        val mapped = remember(currentTrip) { currentTrip.days.any { day -> day.items.any {
+                            it is TripDayItem.VisitItem || it is TripDayItem.MovementItem
+                        } } }
+                        if (mapped) IconButton(onClick = { showMapOptions = true }) {
                             Icon(Icons.Default.Tune, contentDescription = "Map settings", tint = Atlas.pine)
                         }
                         IconButton(onClick = { isExportVideoOpen = true }) {
@@ -190,6 +202,21 @@ fun TravelDiaryScreen(
                     }
 
                     val currentBook = book
+                    val journey = remember(trip.id, trip.days) { DiaryJourney(trip, ReadingPosition(migrationContext)) }
+                    val chapters = remember(currentBook) { currentBook?.chapters?.associateBy { it.key }.orEmpty() }
+                    LaunchedEffect(journey, currentBook, entry) {
+                        val action = entry ?: return@LaunchedEffect
+                        if (action == "play") journey.request = StartJourney()
+                        if (action.startsWith("day-")) {
+                            if (currentBook == null) return@LaunchedEffect
+                            chapters[action.removePrefix("day-")]?.let { targetRow = it.diaryRow }
+                        }
+                        entry = null
+                    }
+                    if (currentBook != null) chapters[editingDay]?.let { chapter ->
+                        PhotoBookEditor(currentBook, chapter, onSave = { viewModel.editBook(trip.id, it) },
+                            onClose = { editingDay = null })
+                    }
                     if (bookOpen && currentBook != null && currentBook.chapters.isNotEmpty()) {
                         bookState.SaveableStateProvider(trip.id) {
                             PhotoBookScreen(currentBook, initialChapter = if (fromShelf) initialChapter else null,
@@ -201,22 +228,44 @@ fun TravelDiaryScreen(
                         }
                     } else AdaptiveDiaryLayout(fullscreen = fullscreen, map = {
                         // 1. Offline Vector Map & Cinematic Playback Header
-                        TravelMapView(
-                            visits = allVisits,
-                            segments = allSegments,
-                            photos = allPhotos,
-                            focusedLocation = focusedLocation,
-                            tripStartDateIso = trip.startDateIso,
-                            photoSelections = trip.memorySnapshot?.selections,
-                            fullscreen = fullscreen,
-                            onToggleFullscreen = { fullscreen = !fullscreen },
-                            showMapOptions = showMapOptions,
-                            onDismissMapOptions = { showMapOptions = false },
-                            modifier = (if (fullscreen) Modifier else Modifier.diaryPlate()).fillMaxSize()
-                        )
+                        if (allVisits.isEmpty() && allSegments.isEmpty() && allPhotos.any { !it.isVideo }) {
+                            val lead = currentBook?.cover ?: allPhotos.first { !it.isVideo }
+                            Box(Modifier.diaryPlate().fillMaxSize().background(Atlas.deep)
+                                .clickable { isExportVideoOpen=true }) {
+                                AsyncImage(lead.contentUriString, null, Modifier.matchParentSize(), contentScale=ContentScale.Crop)
+                                Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Atlas.deep.copy(alpha=.83f)).padding(14.dp)) {
+                                    Text("사진으로 남긴 여행",color=Atlas.card,fontWeight=FontWeight.Bold)
+                                    Text("경로 없이 화보와 음악 영상 만들기  →",color=Atlas.brass,fontSize=14.sp)
+                                }
+                            }
+                        } else CompositionLocalProvider(LocalDiaryJourney provides journey) {
+                            TravelMapView(
+                                visits = allVisits,
+                                segments = allSegments,
+                                photos = allPhotos,
+                                focusedLocation = focusedLocation,
+                                tripStartDateIso = trip.startDateIso,
+                                photoSelections = trip.memorySnapshot?.selections,
+                                fullscreen = fullscreen,
+                                onToggleFullscreen = { fullscreen = !fullscreen },
+                                showMapOptions = showMapOptions,
+                                onDismissMapOptions = { showMapOptions = false },
+                                modifier = (if (fullscreen) Modifier else Modifier.diaryPlate()).fillMaxSize()
+                            )
+                        }
                     }, diary = {
-                        LaunchedEffect(targetRow) {
-                            targetRow?.let { diaryScroll.scrollToItem(it); targetRow = null }
+                        LaunchedEffect(journey, targetRow, journey.jump) {
+                            val row = journey.jump ?: targetRow ?: return@LaunchedEffect
+                            diaryScroll.scrollToItem(row)
+                            journey.focus(row)
+                            targetRow = null
+                            journey.jump = null
+                        }
+                        LaunchedEffect(journey, diaryScroll) {
+                            snapshotFlow { diaryScroll.firstVisibleItemIndex }.collect { row ->
+                                if (diaryScroll.isScrollInProgress && journey.jump == null && targetRow == null)
+                                    journey.focus(row)
+                            }
                         }
                         // 2. Chronological Diary Timeline List
                         LazyColumn(
@@ -258,19 +307,28 @@ fun TravelDiaryScreen(
                             }
 
                             // Day by Day Items
+                            var row = 1
                             for (day in trip.days) {
+                                val header = row
+                                row += 1 + day.items.size
                                 item {
-                                    DayHeader(day)
+                                    val chapter = chapters[day.dateIso]
+                                    val first = journey.first(header)
+                                    if (chapter == null) DayHeader(day)
+                                    else DaySpread(chapter,
+                                        play = first?.let { { journey.request = StartJourney(it) } },
+                                        edit = { editingDay = chapter.key }, open = viewModel::openPhotoDetail)
                                 }
 
-                                items(day.items) { item ->
+                                itemsIndexed(day.items) { index, item ->
+                                    val recordRow = header + 1 + index
                                     when (item) {
                                         is TripDayItem.VisitItem -> {
                                             VisitCard(
                                                 routeOverview = if (item.visit.id == allVisits.maxByOrNull { it.endTimestampEpochMs }?.id && isHomeVisit(item.visit)) TravelMapRenderModel(allVisits, allSegments) else null,
                                                 visit = item.visit,
                                                 photos = item.photos,
-                                                onCardClick = { viewModel.focusLocation(item.visit.location) },
+                                                onCardClick = { journey.focus(recordRow) },
                                                 onEditNameClick = { viewModel.openEditVisit(item.visit) },
                                                 onPhotoClick = { viewModel.openPhotoDetail(it) },
                                                 onViewAllClick = { viewingGalleryPhotos = it }
@@ -280,7 +338,7 @@ fun TravelDiaryScreen(
                                             MovementCard(
                                                 segment = item.segment,
                                                 photos = item.photos,
-                                                onCardClick = { viewModel.focusLocation(item.segment.startPoint) },
+                                                onCardClick = { journey.focus(recordRow) },
                                                 onEditTransportClick = { viewModel.openEditTransport(item.segment) },
                                                 onPhotoClick = { viewModel.openPhotoDetail(it) },
                                                 onViewAllClick = { viewingGalleryPhotos = it }
@@ -291,8 +349,7 @@ fun TravelDiaryScreen(
                                                 contextLabel = item.contextLabel,
                                                 photos = item.photos,
                                                 onCardClick = {
-                                                    val loc = item.parentVisit?.location ?: item.parentSegment?.startPoint
-                                                    if (loc != null) viewModel.focusLocation(loc)
+                                                    journey.focus(recordRow)
                                                 },
                                                 onPhotoClick = { viewModel.openPhotoDetail(it) },
                                                 onViewAllClick = { viewingGalleryPhotos = it }
@@ -320,7 +377,7 @@ fun TravelDiaryScreen(
                                         Column(modifier = Modifier.padding(16.dp)) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Text(
-                                                    text = "🗓️ Other photos — date uncertain",
+                                                    text = "날짜를 확인할 수 없는 사진",
                                                     style = MaterialTheme.typography.titleMedium,
                                                     fontWeight = FontWeight.Bold
                                                 )
@@ -387,35 +444,10 @@ fun TravelDiaryScreen(
             // Export Travel Video Dialog (P1)
             if (isExportVideoOpen && uiState is TripDetailUiState.Success) {
                 val successTrip = (uiState as TripDetailUiState.Success).trip
-                val visits = successTrip.days.flatMap { it.items }.mapNotNull {
-                    when (it) {
-                        is TripDayItem.VisitItem -> it.visit
-                        is TripDayItem.ContextualPhotosItem -> it.parentVisit
-                        else -> null
-                    }
-                }.distinctBy { it.id }
-                val segments = successTrip.days.flatMap { it.items }.mapNotNull {
-                    when (it) {
-                        is TripDayItem.MovementItem -> it.segment
-                        is TripDayItem.ContextualPhotosItem -> it.parentSegment
-                        else -> null
-                    }
-                }.distinctBy { it.id }
-                val photos = successTrip.days.flatMap { it.items }.flatMap {
-                    when (it) {
-                        is TripDayItem.VisitItem -> it.photos
-                        is TripDayItem.MovementItem -> it.photos
-                        is TripDayItem.ContextualPhotosItem -> it.photos
-                        is TripDayItem.UnassignedPhotosItem -> it.photos
-                    }
-                }
-                val renderModel = TravelMapRenderModel(
-                    visits = visits,
-                    segments = segments,
-                    photos = photos,
-                    photoSelections = successTrip.memorySnapshot?.selections
-                )
-                com.traveler.feature.video.ui.ExportVideoDialog(
+                val renderModel = remember(successTrip) { com.traveler.feature.video.movieModel(successTrip) }
+                if (renderModel.segments.isEmpty() && renderModel.visits.isEmpty() && renderModel.photos.any { !it.isVideo }) {
+                    com.traveler.feature.atlas.PrivateEdition(successTrip) { isExportVideoOpen = false }
+                } else com.traveler.feature.video.ui.ExportVideoDialog(
                     trip = successTrip,
                     renderModel = renderModel,
                     onDismiss = { isExportVideoOpen = false }
@@ -544,7 +576,7 @@ private fun VisitCard(
                 } else {
                     val durationMs = maxOf(0L, visit.endTimestampEpochMs - visit.startTimestampEpochMs)
                     val durationText = TimeUtils.formatDuration(durationMs)
-                    "Local timezone unavailable ($durationText)"
+                    "현지 시간대 미확인 ($durationText)"
                 }
                 Text(
                     text = timeSpanText,
@@ -594,18 +626,18 @@ private fun MovementCard(
     val timeSpanText = when {
         startZone != null && endZone != null -> {
             val formattedSpan = TimeUtils.formatMovementTimeSpan(startInstant, startZone, endInstant, endZone)
-            "$formattedSpan (avg $speedText)"
+            "$formattedSpan (평균 $speedText)"
         }
         startZone != null && endZone == null -> {
             val startStr = TimeUtils.formatTime(startInstant, startZone)
-            "$startStr departure (arrival timezone unavailable, avg $speedText)"
+            "$startStr 출발 (도착 시간대 미확인, 평균 $speedText)"
         }
         startZone == null && endZone != null -> {
             val endStr = TimeUtils.formatTime(endInstant, endZone)
-            "Departure timezone unavailable → $endStr (avg $speedText)"
+            "출발 시간대 미확인 → $endStr (평균 $speedText)"
         }
         else -> {
-            "Duration: $durationText (timezones unavailable, avg $speedText)"
+            "$durationText (시간대 미확인, 평균 $speedText)"
         }
     }
 
@@ -631,7 +663,7 @@ private fun MovementCard(
                     Text(displayMode.emoji, fontSize = 16.sp)
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = displayMode.displayName + if (segment.isUserOverride) " (User)" else "",
+                        text = displayMode.displayName + if (segment.isUserOverride) " (직접 선택)" else "",
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSecondaryContainer
@@ -723,7 +755,7 @@ private fun UnassignedPhotosCard(
                 Text("📷", fontSize = 16.sp)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Other photos from this day",
+                    text = "이날의 다른 사진",
                     fontWeight = FontWeight.Bold,
                     fontSize = 14.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1036,7 +1068,7 @@ private fun EditTransportDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Change Transport Mode") },
+        title = { Text("이동 수단 변경") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (mode in TransportMode.entries) {
@@ -1061,7 +1093,7 @@ private fun EditTransportDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text("취소")
             }
         }
     )
@@ -1077,12 +1109,12 @@ private fun EditVisitDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Edit Place Name") },
+        title = { Text("장소 이름 수정") },
         text = {
             OutlinedTextField(
                 value = text,
                 onValueChange = { text = it },
-                label = { Text("Place Name") },
+                label = { Text("장소 이름") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -1095,12 +1127,12 @@ private fun EditVisitDialog(
                     }
                 }
             ) {
-                Text("Save")
+                Text("저장")
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text("취소")
             }
         }
     )
@@ -1129,7 +1161,7 @@ private fun AllPhotosGalleryDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "All Photos (${photos.size})",
+                        text = "사진 전체 (${photos.size})",
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
                         fontSize = 18.sp

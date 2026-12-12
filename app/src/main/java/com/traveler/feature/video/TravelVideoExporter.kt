@@ -105,6 +105,12 @@ object TravelVideoExporter {
         val safeModel = if (generalizeHomeAddress) com.traveler.feature.video.ExportPrivacy.generalize(renderModel) else renderModel
         val safeTrip = titleForExport(trip, generalizeHomeAddress)
         val timeline = buildExportTimeline(safeTrip, safeModel, profile)
+        if (renderModel.hasExplicitCut) {
+            val expected = requireNotNull(renderModel.photoSelections).getValue(profile.name).map { it.mediaId }.toSet()
+            check(timeline.photoMoments.map { it.mediaId }.toSet() == expected) {
+                "선택한 사진을 모두 배치할 수 없습니다. 장면 편집에서 확인해 주세요."
+            }
+        }
         val terrain = com.traveler.core.terrain.JourneyTerrain.load(context,renderModel)
         val spec = resolution.select(fps)
         val environment = if (mapTheme.styled)

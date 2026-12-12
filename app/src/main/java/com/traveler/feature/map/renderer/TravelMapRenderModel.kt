@@ -10,5 +10,7 @@ data class TravelMapRenderModel(
     val segments: List<MovementSegment>,
     val photos: List<MediaItem> = emptyList(),
     val focusedLocation: GeoPoint? = null,
-    val photoSelections: Map<String, List<com.traveler.core.media.PhotoStoryMoment>>? = null
+    val photoSelections: Map<String, List<com.traveler.core.media.PhotoStoryMoment>>? = null,
+    val filmDurations: Map<String, Int> = emptyMap(),
+    val hasExplicitCut: Boolean = false
 )

@@ -3,6 +3,10 @@ package com.traveler.core.media
 import coil.imageLoader
 import android.graphics.Bitmap
 import android.graphics.Color
+import com.traveler.feature.video.FilmDrafts
+import com.traveler.feature.video.FilmEdit
+import com.traveler.feature.video.movieModel
+import com.traveler.feature.video.planFilm
 import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -35,6 +39,66 @@ class PortableMediaAndroidTest {
     private fun trip(id: String, a: MediaItem, b: MediaItem) = Trip(id, "Portable test", "2026-01-01", "2026-01-01", 0.0,
         days = listOf(TripDay(1, "2026-01-01", items = listOf(TripDayItem.UnassignedPhotosItem(listOf(a))),
             unassignedPhotos = listOf(a))), uncertainDateMedia = listOf(b), totalMediaCount = 2)
+
+    @Test fun filmDraftsFollowPhotosAcrossBothArchiveFormats() = runBlocking {
+        val id = UUID.randomUUID().toString()
+        val dir = File(context.filesDir, "test-$id").apply { mkdir() }
+        val stamp = 1767225600000L
+        val v = Visit("place", "Seoul", location = com.traveler.core.common.geo.GeoPoint(37.55, 126.97),
+            startTimestampEpochMs = stamp, endTimestampEpochMs = stamp + 600000, timezoneId = "UTC")
+        val item = photo(dir, "arrival").copy(timestampEpochMs = stamp + 10000,
+            matchedVisitId = "place", timestampConfidence = TimestampConfidence.EXIF_EXACT)
+        val source = Trip(id, "Draft check", "2026-01-01", "2026-01-01", 0.0,
+            days = listOf(TripDay(1, "2026-01-01", items = listOf(TripDayItem.VisitItem(v, listOf(item))))),
+            totalMediaCount = 1)
+        val store = FilmDrafts(context, id)
+        val selected = FilmEdit(listOf(item.id), mapOf(item.id to 5))
+        val standard = StoryDurationProfile.STANDARD
+        val short = StoryDurationProfile.SHORT
+        val captures = context.getExternalFilesDir(null)!!
+        val exchange = InstrumentationRegistry.getArguments().getString("exchange")
+        store.save(standard, selected)
+        store.save(short, FilmEdit(emptyList()))
+        try {
+            for (zip in listOf(false, true)) {
+                val name = if (zip) "edited.travel.zip" else "edited.json"
+                val file = File(dir, name)
+                val uri = Uri.parse(TripMediaFiles.uri(context, file))
+                if (zip) PortableTripArchive.export(context, source, uri)
+                else TripArchive.export(context, source, uri)
+                if (exchange == "export" && zip) file.copyTo(File(captures, name), overwrite = true)
+                if (exchange == "import" && zip) File(captures, "other.travel.zip").copyTo(file, overwrite = true)
+                val preview = BackupCatalog.preview(context, uri, emptyList())
+                assertEquals(2, preview.movieDrafts)
+                val restored = TripArchive.restore(context, uri)
+                val imported = FilmDrafts(context, restored)
+                try {
+                    val trip = requireNotNull(repository.getTripById(restored))
+                    val edit = requireNotNull(imported.load(standard))
+                    val media = trip.allMedia().single()
+                    assertEquals(media.id, edit.ids.single())
+                    assertEquals(5, edit.holds.getValue(media.id))
+                    assertEquals(FilmEdit(emptyList()), imported.load(short))
+                    assertEquals(selected, store.load(standard))
+                    if (zip) {
+                        val bitmap = requireNotNull(MediaBitmapDecoder.decode(context, media, 40, 40))
+                        assertTrue(bitmap.height > bitmap.width)
+                        bitmap.recycle()
+                    }
+                    val plan = planFilm(trip, movieModel(trip), standard, false, edit)
+                    assertEquals(5f, plan.photos.single().durationStorySeconds, .01f)
+                } finally {
+                    imported.clear()
+                    repository.deleteTrip(restored)
+                    TripMediaFiles.delete(context, restored)
+                }
+            }
+        } finally {
+            store.clear()
+            dir.deleteRecursively()
+        }
+        Unit
+    }
 
     @Test fun legacyJsonBackupsStillRestoreAsNewTrips() = runBlocking {
         val original = Trip(UUID.randomUUID().toString(), "Legacy", "2026-01-01", "2026-01-01", 0.0)

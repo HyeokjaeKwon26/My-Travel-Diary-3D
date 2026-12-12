@@ -22,7 +22,8 @@ internal object JourneyPhotoCurator {
     }
 
     fun select(anchors: List<StoryAnchor>, candidates: Map<String, PhotoStoryMoment>,
-               visits: List<Visit>, segments: List<MovementSegment>, profile: StoryDurationProfile): List<PhotoStoryMoment> {
+               visits: List<Visit>, segments: List<MovementSegment>, profile: StoryDurationProfile,
+               taste: Map<String, Int> = emptyMap()): List<PhotoStoryMoment> {
         val legs = segments.associateBy { it.id }
         val zones = visits.associate { it.id to it.timezoneId }
         val tier = profile.ordinal
@@ -109,7 +110,8 @@ internal object JourneyPhotoCurator {
                     common >= 2 && common * 3 >= features.labels.size + other.labels.size
                 }
                 val fresh = features != null && features.category != "other" && features.category !in variety
-                val score = RepresentativeMediaSelector.scorePhoto(photo) + gap*1450 +
+                val personal = features?.category?.let(taste::get) ?: 0
+                val score = RepresentativeMediaSelector.scorePhoto(photo) + personal + gap*1450 +
                     (if (liked) 60 else 0) + (if (landmark) 55 else 0) +
                     (if (fresh) 45 else 0) - (if (repeated) 125 else 0)
                 if (score > top) {
@@ -118,6 +120,7 @@ internal object JourneyPhotoCurator {
                         if (pool.moving) add("route")
                         if (landmark) add("landmark")
                         if (liked) add("preference")
+                        if (personal > 0) add("taste")
                         if ((features?.portraitBonus ?: 0) >= 45) add("portrait")
                         if (fresh) add("variety")
                         if ((features?.qualityScore ?: 0) >= 320) add("quality")

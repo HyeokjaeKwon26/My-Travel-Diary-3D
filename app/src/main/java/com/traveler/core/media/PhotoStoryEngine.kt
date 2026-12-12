@@ -318,7 +318,8 @@ object PhotoStoryEngine {
         visits: List<Visit>,
         segments: List<MovementSegment>,
         allPhotos: List<MediaItem>,
-        profile: StoryDurationProfile = StoryDurationProfile.STANDARD
+        profile: StoryDurationProfile = StoryDurationProfile.STANDARD,
+        taste: Map<String, Int> = emptyMap()
     ): List<PhotoStoryMoment> {
         val anchors = buildStoryAnchors(visits, segments, allPhotos)
         val allClusters = anchors.flatMap { it.clusters }
@@ -328,7 +329,10 @@ object PhotoStoryEngine {
         // Step 1: Pre-create valid candidate moments per cluster
         val candidateMomentsByCluster = mutableMapOf<String, PhotoStoryMoment>()
         for (cl in allClusters) {
-            val rep = cl.representativePhoto
+            val rep = if (taste.isEmpty()) cl.representativePhoto else cl.photoCandidates.maxWithOrNull(
+                compareBy<MediaItem> { scorePhotoForRepresentative(it) + (it.visualFeatures?.category?.let(taste::get) ?: 0) }
+                    .thenBy { it.timestampEpochMs ?: 0L }.thenBy { it.id }
+            ) ?: cl.representativePhoto
             val (eligibility, effectiveTs) = evaluateEligibility(rep, cl.startTimestampEpochMs, cl.endTimestampEpochMs)
             if (eligibility == PhotoStoryEligibility.ELIGIBLE || eligibility == PhotoStoryEligibility.CLAMPED_TO_PARENT || eligibility == PhotoStoryEligibility.USER_PLACED) {
                 val moment = PhotoStoryMoment(
@@ -351,7 +355,7 @@ object PhotoStoryEngine {
 
         if (candidateMomentsByCluster.isEmpty()) return emptyList()
 
-        return JourneyPhotoCurator.select(anchors, candidateMomentsByCluster, visits, segments, profile)
+        return JourneyPhotoCurator.select(anchors, candidateMomentsByCluster, visits, segments, profile, taste)
     }
 
     /**

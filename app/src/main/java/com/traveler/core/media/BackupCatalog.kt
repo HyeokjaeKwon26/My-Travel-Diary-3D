@@ -13,7 +13,7 @@ import java.security.MessageDigest
 import java.util.zip.ZipInputStream
 
 data class BackupPreview(val uri: String, val title: String, val start: String, val end: String,
-    val photos: Int, val containsMedia: Boolean, val digest: String, val similar: Boolean)
+    val photos: Int, val containsMedia: Boolean, val digest: String, val similar: Boolean, val movieDrafts: Int = 0)
 
 /** Preview never writes a journey. Actual restore still validates every media hash before committing. */
 object BackupCatalog {
@@ -72,12 +72,13 @@ object BackupCatalog {
             val doc = document ?: error("백업 설명이 없습니다.")
             val format = doc["format"]?.jsonPrimitive?.content
             require(if (zipped) format == "MyTravelDiaryMedia" && doc["version"]?.jsonPrimitive?.int == 2
-                else format in setOf("MyTravelDiary", "MyTravelDiary3D") && doc["version"]?.jsonPrimitive?.int == 1)
+                else (format ?: "MyTravelDiary") in setOf("MyTravelDiary", "MyTravelDiary3D") &&
+                    (doc["version"]?.jsonPrimitive?.int ?: 1) == 1)
             val trip = json.decodeFromJsonElement<Trip>(doc.getValue("trip")); TripArchive.validate(trip)
             BackupPreview(uri.toString(), trip.title, trip.startDateIso, trip.endDateIso, trip.allMedia().size, zipped,
                 digest.digest().joinToString("") { "%02x".format(it) }, existing.any {
                     it.title == trip.title && it.startDateIso == trip.startDateIso && it.endDateIso == trip.endDateIso
-                })
+                }, doc["movieDrafts"]?.jsonObject?.size ?: 0)
         }
     }
     suspend fun exportToFolder(c: Context, trip: Trip, folder: Uri, progress: (Int, Int) -> Unit): Uri = withContext(Dispatchers.IO) {

@@ -1,12 +1,15 @@
 package com.traveler.core.terrain
 
 import android.content.Context
+import com.traveler.feature.video.FilmDrafts
+import com.traveler.feature.video.FilmEdit
 import android.net.Uri
 import com.traveler.core.model.*
 import com.traveler.core.common.geo.GeoPoint
 import com.traveler.core.database.TravelerDatabase
 import com.traveler.data.repository.TripRepositoryImpl
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -14,12 +17,16 @@ import kotlinx.serialization.json.Json
 import java.util.UUID
 
 @Serializable
-private data class JourneyArchive(val format:String="MyTravelDiary3D",val version:Int=1,val trip:Trip)
+private data class JourneyArchive(val format:String="MyTravelDiary3D",val version:Int=1,val trip:Trip,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val movieDrafts: Map<String, FilmEdit> = emptyMap())
 
 object TripArchive {
     private const val MAX=32*1024*1024
     suspend fun export(context:Context,trip:Trip,uri:Uri)=withContext(Dispatchers.IO) {
-        val bytes=Json.encodeToString(JourneyArchive(trip=trip)).toByteArray()
+        val bytes=Json { encodeDefaults = true }.encodeToString(JourneyArchive(trip=trip,
+            movieDrafts = FilmDrafts(context, trip.id).snapshot())).toByteArray()
         require(bytes.size<=MAX) { "Journey is too large for a single backup" }
         (context.contentResolver.openOutputStream(uri,"wt") ?: error("Cannot write backup")).use { it.write(bytes) }
     }
@@ -40,7 +47,12 @@ object TripArchive {
         validate(archive.trip)
         // A new id prevents an imported backup from replacing a saved journey.
         val trip=com.traveler.core.media.PortableTripArchive.remap(archive.trip, restoreId)
-        TripRepositoryImpl(TravelerDatabase.getDatabase(context)).saveTrip(trip)
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        withContext(kotlinx.coroutines.NonCancellable) {
+            FilmDrafts(context, restoreId).restoreWith(archive.movieDrafts) {
+                TripRepositoryImpl(TravelerDatabase.getDatabase(context)).saveTrip(trip)
+            }
+        }
         trip.id
     }
 

@@ -168,13 +168,12 @@ class TravelTaskService : Service() {
                 val trip = repo.getTripById(task.trips.single()) ?: error("여행을 찾을 수 없습니다.")
                 val prepared = tripMemoryStore(this, trip.id).prepare(trip)
                 val resolved = TripMediaFiles.resolve(this, prepared)
-                val items = resolved.days.flatMap { it.items }
-                val model = com.traveler.feature.map.renderer.TravelMapRenderModel(
-                    items.mapNotNull { when (it) { is TripDayItem.VisitItem -> it.visit; is TripDayItem.ContextualPhotosItem -> it.parentVisit; else -> null } }.distinctBy { it.id },
-                    items.mapNotNull { when (it) { is TripDayItem.MovementItem -> it.segment; is TripDayItem.ContextualPhotosItem -> it.parentSegment; else -> null } }.distinctBy { it.id },
-                    resolved.allMedia(), photoSelections = resolved.memorySnapshot?.selections)
+                val profile = StoryDurationProfile.valueOf(task.options.getValue("profile"))
+                val source = movieModel(resolved)
+                val edit = task.options["filmEdit"]?.let { FilmEdit.decode(it) }
+                val model = if (edit == null) source else source.applyEdit(profile, edit)
                 val file = TravelVideoExporter.exportVideo(this, resolved, model,
-                    StoryDurationProfile.valueOf(task.options.getValue("profile")), task.options["music"] != "false",
+                    profile, task.options["music"] != "false",
                     VideoResolution.valueOf(task.options.getValue("resolution")), task.options["privacy"] != "false",
                     mapTheme = com.traveler.feature.map.JourneyTheme.from(task.options["mapTheme"]),
                     fps = if (task.options["fps"] == "60") 60 else 30,

@@ -87,11 +87,15 @@ internal fun BoxScope.AtlasOverview(timeline: TravelStoryTimeline, edition: Stri
         Spacer(Modifier.padding(horizontal = 9.dp).height(13.dp).width(1.dp).background(mapEdge))
         Text(km, color = Atlas.paper, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
     }
-    Button(onClick = play, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 12.dp)
+    val diary = LocalDiaryJourney.current
+    val selected = diary?.selected
+    Button(onClick = {
+        if (diary != null && selected != null) diary.request = StartJourney(selected) else play()
+    }, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 12.dp)
         .heightIn(min = 48.dp), colors = ButtonDefaults.buttonColors(containerColor = Atlas.pine),
         shape = RoundedCornerShape(18.dp), contentPadding = PaddingValues(horizontal = 13.dp, vertical = 9.dp)) {
         Icon(Icons.Default.PlayArrow, "Start Playback", tint = Atlas.brass, modifier = Modifier.size(24.dp))
         Spacer(Modifier.width(4.dp))
-        Text("여정 재생", color = Atlas.card, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+        Text(if (selected == null) "여정 재생" else "여기서 재생", color = Atlas.card, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
     }
 }

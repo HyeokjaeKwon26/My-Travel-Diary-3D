@@ -135,7 +135,7 @@ internal fun PhotoBookEditor(book: PhotoBook, chapter: BookChapter,
 }
 
 @Composable
-private fun BookPhotoPicker(media: List<MediaItem>, initial: List<String>, limit: Int,
+internal fun BookPhotoPicker(media: List<MediaItem>, initial: List<String>, limit: Int,
                             onCancel: () -> Unit, onDone: (List<String>) -> Unit) {
     var selected by rememberSaveable { mutableStateOf(ArrayList(initial)) }
     Dialog(onDismissRequest = onCancel, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -147,7 +147,7 @@ private fun BookPhotoPicker(media: List<MediaItem>, initial: List<String>, limit
                         style = MaterialTheme.typography.titleMedium)
                     Button(onClick = { onDone(selected) }) { Text("선택 완료") }
                 }
-                Text(if (limit == 1) "책의 첫 장에 담을 사진을 선택하세요." else "고른 순서대로 실립니다. 첫 번째 사진은 크게 보입니다.",
+                Text(if (limit == 1) "서재와 사진책에 쓸 표지를 고르세요. 선택을 풀면 자동으로 고릅니다." else "고른 순서대로 실립니다. 첫 번째 사진은 크게 보입니다.",
                     Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.bodySmall)
                 LazyVerticalGrid(GridCells.Adaptive(98.dp), horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)) {
