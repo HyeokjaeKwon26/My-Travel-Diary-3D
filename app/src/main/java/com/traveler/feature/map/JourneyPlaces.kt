@@ -8,7 +8,7 @@ import java.io.InputStream
 import kotlin.math.*
 
 /** Offline Natural Earth Admin 1 + Populated Places. The dot on the route is never snapped to a city. */
-internal class JourneyPlaces(input: InputStream) {
+internal class JourneyPlaces(input: InputStream, private val countries: List<String> = emptyList()) {
     private class Town(val lat: Double, val lon: Double, val name: String)
     private val names: Array<String>
     private val rows: Array<IntArray>
@@ -33,14 +33,31 @@ internal class JourneyPlaces(input: InputStream) {
         return at(state.currentPosition)
     }
 
-    fun at(point: GeoPoint): String? {
-        val lat = point.latitude
-        val lon = point.longitude
-        if (lat !in -90.0..90.0 || lon !in -180.0..180.0) return null
+    private val displayCountries = countries.distinct().associateWith {
+        if (it.length == 2 && it.all(Char::isLetter))
+            java.util.Locale("", it).getDisplayCountry(java.util.Locale.KOREAN) else ""
+    }
+
+    private fun regionIndex(lat: Double, lon: Double): Int {
+        if (lat !in -90.0..90.0 || lon !in -180.0..180.0) return 0
         val row = rows[((90 - lat) * 50).toInt().coerceIn(0,8999)]
         val col = ((180 + lon) * 50).toInt().coerceIn(0,17999)
         val index = row.binarySearch((col shl 16) or 65535).let { if (it < 0) -it-2 else it }
-        val region = names[row[index] and 65535]
+        return row[index] and 65535
+    }
+
+    fun country(state: TravelPlaybackState): String? {
+        if (state.isRecordingGap || state.isTitleCardActive || state.isEndCardActive ||
+            state.currentVisit?.placeName == "Private place") return null
+        val point = state.currentPosition
+        val key = countries.getOrNull(regionIndex(point.latitude,point.longitude)) ?: return null
+        return displayCountries[key]?.takeIf { it.isNotBlank() }
+    }
+
+    fun at(point: GeoPoint): String? {
+        val lat = point.latitude
+        val lon = point.longitude
+        val region = names[regionIndex(lat,lon)]
         if (region.isBlank()) return null // Open water or unresolved small islands
         val scale = cos(Math.toRadians(lat))
         val x = floor(lon).toInt()
@@ -64,7 +81,10 @@ internal class JourneyPlaces(input: InputStream) {
     companion object {
         @Volatile private var cache: JourneyPlaces? = null
         fun load(context: Context): JourneyPlaces = cache ?: synchronized(this) {
-            cache ?: context.assets.open("places/regions.bin").use { JourneyPlaces(it) }.also { cache = it }
+            cache ?: run {
+                val codes = context.assets.open("places/countries.txt").bufferedReader().use { it.readLines() }
+                context.assets.open("places/regions.bin").use { JourneyPlaces(it,codes) }
+            }.also { cache = it }
         }
     }
 }

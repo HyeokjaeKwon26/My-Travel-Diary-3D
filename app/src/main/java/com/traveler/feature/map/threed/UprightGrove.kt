@@ -135,7 +135,7 @@ internal class UprightGrove(private val scene: SceneGeometry, private val style:
                         val item=pool[visible.size]
                         item.x=sx.toFloat();item.y=sy.toFloat();item.depth=depth
                         val perspective=(screenScale/w/short).coerceIn(.039,.174)
-                        item.size=(perspective*short*root.width*(if(board) 1.06 else .95)).toFloat()
+                        item.size=(perspective*short*root.width*(if(board) .77 else .70)).toFloat()
                         item.haze=((w/distance-1.02)*.55).coerceIn(0.0,.52).toFloat()
                         item.opacity=(strength*(1-item.haze)*((2.55-w/distance)*2).coerceIn(0.0,1.0)).toFloat()
                         item.index=root.index; item.tall=root.tall

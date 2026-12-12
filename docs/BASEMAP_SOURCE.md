@@ -50,3 +50,17 @@
    * 용량: 약 461 KB
    * SHA-256: `ed086f9de291c3d45b87126c1d0e266ced2f05f113ce56160e6eb0a20e78c651`
    * 구성: 육지 다각형 (`land`), 주요 호수 (`lakes`), 국가 경계선 (`ADMIN_0`), 주/도 경계선 (`ADMIN_1`), 전세계 주요 도시 (`places`)
+
+
+## Themed map layers
+
+- [GeoNames](https://www.geonames.org/export/) provides the worldwide cities500 extract and the South Korea extract under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The app uses a subset of names, including Korean variants, and quantized coordinates. It ranks populated places, distinguishes summits, and indexes them at three scales. A map label indicates a geographic feature. Only a diary stop indicates a visit.
+- [Natural Earth](https://www.naturalearthdata.com/) supplies administrative regions and country codes. The regional grid uses 0.02° cells, so borders and small islands are approximate. The app omits unresolved names.
+- [NOAA NCEI ETOPO 2022](https://www.ncei.noaa.gov/products/etopo-global-relief-model) supplies 60 arc-second surface elevations. The app combines two scales of northwest illumination and compresses them into shaded relief tiles. This layer supplies color and lighting. It does not change recorded altitudes or the path of the vehicle.
+- The decorative grain for woodland, ridges, sand and urban areas is procedural. Individual marks do not locate specific trees, dunes, streets or buildings.
+
+To regenerate these assets, run the following commands from the repository root with the Python dependencies listed in each script. The data builders verify input checksums. GeoNames publishes daily extracts, so a newer download needs an explicit --refresh and a review of name changes before updating the recorded hashes.
+
+    python tools/build_places.py cache app/src/main/assets/places
+    python tools/build_theme_geography.py cache app/src/main/assets
+    python tools/build_ground_grain.py app/src/main/assets/environment

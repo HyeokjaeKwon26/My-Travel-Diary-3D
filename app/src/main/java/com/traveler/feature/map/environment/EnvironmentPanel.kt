@@ -67,7 +67,11 @@ internal fun rememberEnvironment(model: TravelMapRenderModel, enabled: Boolean, 
             session.bytes = withContext(Dispatchers.IO) { EnvironmentStore.bytes(context) }
             return@LaunchedEffect
         }
-        val climate = withContext(Dispatchers.IO) { Climate.load(context) }
+        val climate = withContext(Dispatchers.IO) {
+            com.traveler.feature.map.Localities.load(context)
+            ReliefLight.get(context).Sampler().material()
+            Climate.load(context)
+        }
         val local = EnvironmentStore.load(context,model,false)
         session.current = TripEnvironment(local,climate,model)
         val online = !offline && EnvironmentPolicy.permits(context)
@@ -139,7 +143,7 @@ internal fun EnvironmentPanel(session: EnvironmentSession? = null, offline: Bool
             scope.launch { EnvironmentStore.clear(context); session.revision++ }
         }) { Text("삭제") } })
     if (credits) AlertDialog(onDismissRequest={credits=false},title={Text("환경 지도 출처")},
-        text={ Text("토지 피복 · Rolf Simoes / OpenGeoHub, MODIS MCD12Q1 v061 (2021), 재분류·축소, CC BY-SA 4.0. 남위 62° 이남은 Natural Earth 육지를 빙설로 근사했습니다.\n\n기후 · Beck 외 (2023), 1991–2020 평년값, CC BY 4.0. 고도 · NOAA ETOPO 2022. 해상도를 조정하고 수치를 반올림했습니다.",fontSize=13.sp,lineHeight=19.sp) },
+        text={ Text("토지 피복 · Rolf Simoes / OpenGeoHub, MODIS MCD12Q1 v061 (2021), 재분류·축소, CC BY-SA 4.0. 남위 62° 이남은 Natural Earth 육지를 빙설로 근사했습니다.\n\n기후 · Beck 외 (2023), 1991–2020 평년값, CC BY 4.0. 고도와 지형 음영 · NOAA ETOPO 2022. 고도 자료로 경사면의 명암을 계산했습니다.\n\n도시와 산 이름 · GeoNames (geonames.org), CC BY 4.0. 일부 명칭을 한국어로 표기하고 좌표와 표시 순위를 가공했습니다. 행정구역 · Natural Earth.",fontSize=13.sp,lineHeight=19.sp) },
         dismissButton={ val uri=androidx.compose.ui.platform.LocalUriHandler.current
             TextButton(onClick={uri.openUri("https://github.com/HyeokjaeKwon26/My-Travel-Diary-Maps")}) { Text("출처 및 라이선스") } },
         confirmButton={TextButton(onClick={credits=false}) { Text("닫기") }})

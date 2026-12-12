@@ -8,10 +8,15 @@ import kotlin.random.Random
 /** A moving window into two fixed Mercator grids. Only newly exposed tiles need
  * habitat samples or illustration work. The same shaders fill every mainland,
  * island and peninsula in a frame, using the basemap's exact shoreline. */
-internal class LandscapePainter(val theme: JourneyTheme, val ecology: Ecology, private val groundOnly: Boolean = false) {
+internal class LandscapePainter(val theme: JourneyTheme, val ecology: Ecology, private val groundOnly: Boolean = false,
+                                private val relief: ReliefLight.Sampler? = null) {
     private val pixel = theme == JourneyTheme.PIXEL
     private val illustrations = LandscapeSymbols(theme)
     private val paper by lazy { paperTexture() }
+    private val lightMap = Bitmap.createBitmap(L+2, L+2, Bitmap.Config.ARGB_8888)
+    private val lighting = IntArray((L+2)*(L+2))
+    private val marks = Bitmap.createBitmap(TILE,TILE,Bitmap.Config.ARGB_8888)
+    private val fibers = IntArray(TILE*TILE)
     private val grid = Bitmap.createBitmap(N+2, N+2, Bitmap.Config.ARGB_8888)
     private val colors = IntArray((N+2)*(N+2))
     private val samples = arrayOfNulls<Habitat>((N+4)*(N+4))
@@ -118,12 +123,34 @@ internal class LandscapePainter(val theme: JourneyTheme, val ecology: Ecology, p
             val shore = w.cover == 1 || e.cover == 1 || n.cover == 1 || s.cover == 1
             var color = ground(h)
             if (shore && h.cover > 1 && !h.snowy && h.elevation < 70) color = mix(color, 0xffdfa3, 72)
-            if (h.cover > 1) color = mix(color, if (slope > 0) 0xfff6d2 else theme.ink, min(60,abs(slope)/14))
+            if (h.cover > 1) color = mix(color, if (slope > 0) 0xfff6d2 else theme.ink, min(19,abs(slope)/38))
             colors[y*(N+2)+x] = color
         }
         grid.setPixels(colors, 0, N+2, 0, 0, N+2, N+2)
         val pad = TILE.toFloat()/N
         c.drawBitmap(grid, null, RectF(-pad, -pad, TILE+pad, TILE+pad), filter)
+        // Keep the illumination fixed to geography across pan, zoom and tile boundaries.
+        relief?.let { sun ->
+            val shadow = when (theme) {
+                JourneyTheme.SCROLL -> 0x243531
+                JourneyTheme.PIXEL -> 0x392d50
+                else -> 0x0d3839
+            }
+            val gain = if (theme == JourneyTheme.SCROLL) .98 else .86
+            for (y in 0..L+1) {
+                val lat = latitude((ty+(y-.5)/L)/count)
+                for (x in 0..L+1) {
+                    val raw = sun.light((tx+(x-.5)/L)/count,lat,count >= 128)
+                    val value = if (pixel) (raw/19)*19 else raw
+                    val tone = if (value >= 0) 0xfff6cf else shadow
+                    lighting[y*(L+2)+x] = tone or ((abs(value)*gain).toInt().coerceAtMost(165) shl 24)
+                }
+            }
+            lightMap.setPixels(lighting,0,L+2,0,0,L+2,L+2)
+            val margin = TILE.toFloat()/L
+            c.drawBitmap(lightMap,null,RectF(-margin,-margin,TILE+margin,TILE+margin),filter)
+            detail(c,tx,ty,sun.material())
+        }
         c.drawBitmap(paper, 0f, 0f, null)
 
         if (theme == JourneyTheme.REALM) RealmArt.terrain(c, tx, ty, count, TILE)
@@ -149,25 +176,70 @@ internal class LandscapePainter(val theme: JourneyTheme, val ecology: Ecology, p
             val density = sin(gx*.92 + gy*.44) + cos(gy*.81 - gx*.27)
             val grove = h.cover in 2..5
             if (grove && density < -.76 && v and 3 != 0) continue
-            val size = step*(.80f + (hash ushr 24)*.0026f) *
-                (if (grove) 1.05f + density.toFloat()*.115f else 1f) *
-                (if (theme == JourneyTheme.REALM) 1.19f else 1f)
+            val size = step*(.54f + (hash ushr 24)*.0022f) *
+                (if (grove) 1f + density.toFloat()*.17f else 1f) *
+                (if (theme == JourneyTheme.REALM) 1.04f else 1f)
             illustrations.draw(c, h, v, (col+fx)*step, (row+fy)*step, size)
         }
+    }
+
+    // Fine-scale engraving is a material, not additional height or road information.
+    // Keep shading and the biome palette legible between sparse landmark illustrations.
+    private fun detail(c: Canvas, tx: Int, ty: Int, material: ByteArray) {
+        val edge = TILE*2
+        val area = edge*edge
+        val stride = N+4
+        val block = TILE/N
+        val forest = 0x0b3c38
+        val width = if (pixel) 3 else 1
+        val gain = if (theme==JourneyTheme.SCROLL) 113 else if (theme==JourneyTheme.REALM) 93 else 100
+        for (y in 0 until TILE step width) {
+            val start = ((ty and 1)*TILE+y)*edge+(tx and 1)*TILE
+            val row = (2+y/block)*stride+2
+            for (cell in 0 until N) {
+                val h = samples[row+cell]!!
+                val band = when {
+                    h.cover==9 -> 3
+                    h.dry && h.cover !in 2..5 -> 2
+                    h.cover in 2..5 && h.elevation<450 && !h.snowy -> 1
+                    else -> 0
+                }
+                val shadow = when (band) {
+                    1 -> forest
+                    2 -> 0x79331b
+                    3 -> 0x433835
+                    else -> if (h.snowy) 0x24485c else 0x153937
+                }
+                val sun = if (h.snowy) 0xf6feff else if (band==1) 0xe1ec9c else 0xfff2c6
+                val base = band*area+start
+                for (x in cell*block until (cell+1)*block step width) {
+                    val value = material[base+x].toInt()
+                    val color = (if (value<0) shadow else sun) or ((abs(value)*gain/100) shl 24)
+                    val i = y*TILE+x
+                    if (pixel) {
+                        for (k in i..i+2*TILE step TILE) {
+                            fibers[k] = color; fibers[k+1] = color; fibers[k+2] = color
+                        }
+                    } else fibers[i] = color
+                }
+            }
+        }
+        marks.setPixels(fibers,0,TILE,0,0,TILE,TILE)
+        c.drawBitmap(marks,0f,0f,null)
     }
 
     private fun ground(h: Habitat): Int {
         if (h.cover <= 1) return theme.land
         val color = when {
             h.cover == 11 -> 0xe1f4f3
-            h.snowy -> if (h.cover in 2..5) 0xabcac6 else 0xd4e6e9
+            h.snowy -> if (h.cover in 2..5) 0xb5d1d8 else 0xe1e9e9
             h.cover == 9 -> when (h.season) {
                 Season.WINTER -> 0xc6cbd1
-                Season.SPRING -> 0xeac2ab
+                Season.SPRING -> 0xc7c4ae
                 Season.AUTUMN -> 0xe7ab79
-                else -> 0xd6b595
+                else -> 0xcabda9
             }
-            h.cover == 10 -> if (h.dry) 0xefad69 else 0xc2ad97
+            h.cover == 10 -> if (h.dry) 0xe1a964 else 0xc2ad97
             h.cover == 13 -> 0x6cb592
             h.cover == 12 -> 0x96caa9
             h.cover == 14 -> 0xb2b996
@@ -177,14 +249,14 @@ internal class LandscapePainter(val theme: JourneyTheme, val ecology: Ecology, p
                 Season.WINTER -> 0xd2c5ab
                 else -> 0xf0bf5b
             }
-            h.cover == 2 -> 0x659d7b
-            h.cover == 3 -> 0x57a673
+            h.cover == 2 -> 0x42866a
+            h.cover == 3 -> 0x24664d
             h.cover in 4..5 -> when (h.season) {
-                Season.SPRING -> 0xc1d889
-                Season.AUTUMN -> 0xe3995c
-                Season.WINTER -> 0xa3bdb5
+                Season.SPRING -> 0x79ab63
+                Season.AUTUMN -> 0xca8340
+                Season.WINTER -> 0x9db4ae
                 Season.DRY -> 0xc8ba6d
-                else -> 0x82bc72
+                else -> 0x659f64
             }
             h.dry || h.season == Season.DRY -> 0xe8bd72
             h.season == Season.WINTER -> 0xc5c8b4
@@ -192,11 +264,11 @@ internal class LandscapePainter(val theme: JourneyTheme, val ecology: Ecology, p
             else -> 0xc1d585
         }
         return when (theme) {
-            JourneyTheme.REALM -> mix(theme.land, color, if (h.snowy) 230 else 200)
-            JourneyTheme.SCROLL -> mix(theme.land, color, if (h.snowy) 166 else 103)
+            JourneyTheme.REALM -> mix(theme.land, color, if (h.snowy) 230 else 220)
+            JourneyTheme.SCROLL -> mix(theme.land, color, if (h.snowy) 188 else 133)
             JourneyTheme.PIXEL -> mix(theme.land, color, 197)
-            JourneyTheme.MINI -> mix(theme.land, color, 169)
-            else -> mix(theme.land, color, 152)
+            JourneyTheme.MINI -> mix(theme.land, color, 193)
+            else -> mix(theme.land, color, 199)
         }
     }
 
@@ -230,6 +302,7 @@ internal class LandscapePainter(val theme: JourneyTheme, val ecology: Ecology, p
         const val TILE = 288
         const val CELLS = 9
         const val N = 24
+        const val L = 72
     }
 }
 

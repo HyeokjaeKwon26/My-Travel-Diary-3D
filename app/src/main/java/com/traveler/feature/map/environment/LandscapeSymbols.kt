@@ -27,7 +27,7 @@ internal class LandscapeSymbols(private val theme: JourneyTheme) {
         val dry = h.dry || h.season == Season.DRY
         val art = when {
             h.cover == 9 -> when {
-                roll < 18 -> return -1
+                roll < 29 -> return -1
                 snow -> Art.FROST_TOWN
                 roll < 44 -> Art.ROOFS
                 else -> Art.CITY
@@ -43,13 +43,13 @@ internal class LandscapeSymbols(private val theme: JourneyTheme) {
                 if (snow || h.elevation > 3900) Art.SNOWCAP else Art.RIDGE
             h.cover == 11 -> if (roll < 32) return -1 else Art.ICE
             h.cover in 2..5 || h.cover == 13 -> when {
-                roll < 9 -> return -1
+                roll < 15 -> return -1
                 snow -> if (h.cover == 4 && roll < 27) Art.WINTER else Art.FIR
                 h.cover == 2 -> Art.PINE
                 h.tropical || h.cover == 13 -> if (roll < 27) Art.PALM else Art.LEAF
                 h.cover == 3 -> Art.LEAF
                 h.cover == 5 && roll < 25 -> Art.PINE
-                h.season == Season.SPRING && roll > 34 -> Art.BLOOM
+                h.season == Season.SPRING && roll > 52 -> Art.BLOOM
                 h.season == Season.AUTUMN -> if (roll < 38) Art.GOLD else Art.MAPLE
                 h.season == Season.WINTER -> Art.WINTER
                 else -> Art.LEAF

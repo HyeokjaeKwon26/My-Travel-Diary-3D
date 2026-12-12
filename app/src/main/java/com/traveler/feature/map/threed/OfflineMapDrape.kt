@@ -106,7 +106,7 @@ class OfflineMapDrape(context: Context, theme: com.traveler.feature.map.JourneyT
         }
         lines(base.boundaries); lines(detail.boundaries)
         // The encoder places its own upright names in screen space after projection.
-        if (film) return bitmap
+        if (film || art != null) return bitmap
         val occupied = mutableListOf<RectF>()
         paint.typeface = Typeface.create(Typeface.DEFAULT,Typeface.BOLD)
         paint.textSize = 20f

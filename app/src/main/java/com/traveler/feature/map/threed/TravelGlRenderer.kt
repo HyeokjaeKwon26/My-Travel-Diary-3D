@@ -28,6 +28,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
     internal var primeAtlas = false
     internal var theme = JourneyTheme.ORIGINAL
     private var symbolTexture = 0
+    private var placeLayer: GlLettering? = null
     private var grove: UprightGrove? = null
     private var edgeUniform = 0
     private var aheadUniform = 0
@@ -44,7 +45,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
     private val filmNames by lazy { FilmGlLabels(scene, BundledBasemapCache.load(context).first.places,theme) }
     internal fun annotate(canvas: android.graphics.Canvas, state: TravelPlaybackState) {
         val shot = filmShot ?: return
-        if (filmExport && !state.isTitleCardActive && !state.isEndCardActive)
+        if (!theme.styled && filmExport && !state.isTitleCardActive && !state.isEndCardActive)
             filmNames.draw(canvas,matrix,filmEye,state,shot)
     }
     private var filmUniform = 0
@@ -198,7 +199,9 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
                     vec3 raw=c.rgb/max(vec3(.16),vColor.rgb);
                     float shade=clamp((vColor.r-1.0)*1.48+1.0,.54,1.15);
                     if(pixel) shade=floor(shade*8.0+.5)/8.0;
-                    c.rgb=raw*shade;
+                    float horizon=smoothstep(.42,1.0,gl_FragCoord.y*uFilm.z);
+                    vec3 air=mix(vec3(.95,.95,.85),vec3(.52,.63,.70),uFilm.y);
+                    c.rgb=mix(raw*shade,air,horizon*(pixel ? .09 : .24));
                 } else if(uFilm.x>0.5 && uUseTexture>0.5){
                     // Preserve relief shading separately from the atlas tint.
                     vec3 raw=c.rgb/max(vec3(.16),vColor.rgb);
@@ -437,6 +440,13 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
                     state.currentVisit == null && !state.isRecordingGap && !state.isTitleCardActive && !state.isEndCardActive
             }
             drawSymbols(width,height,eye,car)
+            if ((shot?.media ?: 0f) < .15f) {
+                val labels = placeLayer ?: GlLettering(context,theme,scene).also { placeLayer = it }
+                labels.render(width,height,center,distance,state,eye,matrix,filmExport) { data ->
+                    draw(Mesh(data,4),GL.GL_TRIANGLE_STRIP,1f,-2)
+                }
+                GL.glBindTexture(GL.GL_TEXTURE_2D,texture)
+            }
             if (car != null) return
             GL.glEnable(GL.GL_DEPTH_TEST)
         }
@@ -862,6 +872,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         streets.close();terrain.clear();routes=emptyList();world=null;localBase=null;mapWindow=null;requestedWindow=null
         if(program!=0) GL.glDeleteProgram(program)
         grove?.release();grove=null
+        placeLayer?.release();placeLayer=null
         if (symbolTexture != 0) GL.glDeleteTextures(1,intArrayOf(symbolTexture),0)
         symbolTexture = 0
         GL.glDeleteTextures(4,intArrayOf(texture,mapTexture,spareTexture,overviewTexture),0)

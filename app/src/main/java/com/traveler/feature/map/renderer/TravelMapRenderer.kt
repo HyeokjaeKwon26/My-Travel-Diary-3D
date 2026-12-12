@@ -665,85 +665,91 @@ class TravelMapRenderer(
             canvas.drawCircle(vx, vy, 9f, pinFillPaint)
         }
 
-        placedLabelBounds.clear()
-        placedCityLabels.clear()
-        val prioritizedVisits = prepared.preparedVisits.sortedByDescending { it.priorityScore }
+        val mapArt = art
+        if (mapArt != null) {
+            mapArt.lettering.flat(canvas,viewport,renderModel,playbackState,film = false,symbols = false)
+        } else {
+            placedLabelBounds.clear()
+            placedCityLabels.clear()
+            val prioritizedVisits = prepared.preparedVisits.sortedByDescending { it.priorityScore }
 
-        for (pv in prioritizedVisits) {
-            if (pv.labelText.isBlank()) continue
+            for (pv in prioritizedVisits) {
+                if (pv.labelText.isBlank()) continue
 
-            // Deduplicate fallback city labels (e.g. avoid repeating "Near New York" multiple times)
-            if ((pv.labelText.startsWith("Near") || pv.labelText.startsWith("Stop near")) && placedCityLabels.contains(pv.labelText)) {
-                continue
-            }
-
-            viewport.toScreen(pv.visit.location.latitude, pv.visit.location.longitude, reusableCoords)
-            val vx = reusableCoords[0]
-            val vy = reusableCoords[1]
-
-            val textW = labelTextPaint.measureText(pv.labelText)
-            val textH = 26f
-            val padding = 8f
-
-            val isNearRight = vx + textW + padding * 2 > width - 16
-            val lx = if (isNearRight) vx - textW - padding * 2 - 12 else vx + 14
-            val ly = vy - textH / 2
-
-            reusableRect.set(lx, ly, lx + textW + padding * 2, ly + textH + padding)
-
-            val hasOverlap = placedLabelBounds.any { RectF.intersects(it, reusableRect) }
-            if (!hasOverlap && reusableRect.left >= 0 && reusableRect.right <= width && reusableRect.top >= 0 && reusableRect.bottom <= height) {
-                placedLabelBounds.add(RectF(reusableRect))
-                if (pv.labelText.startsWith("Near") || pv.labelText.startsWith("Stop near")) {
-                    placedCityLabels.add(pv.labelText)
+                // Deduplicate fallback city labels (e.g. avoid repeating "Near New York" multiple times)
+                if ((pv.labelText.startsWith("Near") || pv.labelText.startsWith("Stop near")) && placedCityLabels.contains(pv.labelText)) {
+                    continue
                 }
-                canvas.drawRoundRect(reusableRect, 8f, 8f, labelBgPaint)
-                canvas.drawText(pv.labelText, lx + padding, ly + textH - 2f, labelTextPaint)
-            }
-        }
 
-        // 7A. Draw Iconic Geographic Landmarks & National Parks (Pass 21.8)
-        for (landmark in OfflineCityResolver.MAJOR_LANDMARKS) {
-            viewport.toScreen(landmark.latitude, landmark.longitude, reusableCoords)
-            val lx = reusableCoords[0]
-            val ly = reusableCoords[1]
+                viewport.toScreen(pv.visit.location.latitude, pv.visit.location.longitude, reusableCoords)
+                val vx = reusableCoords[0]
+                val vy = reusableCoords[1]
 
-            if (lx in 35f..(width - 35f) && ly in 35f..(height - 35f)) {
-                val labelText = "${landmark.icon} ${landmark.name}"
-                val textW = landmarkTextPaint.measureText(labelText)
-                val padH = 8f
-                val padV = 5f
-                val badgeRect = RectF(lx - textW / 2f - padH, ly - 12f - padV, lx + textW / 2f + padH, ly + 6f + padV)
+                val textW = labelTextPaint.measureText(pv.labelText)
+                val textH = 26f
+                val padding = 8f
 
-                val collides = placedLabelBounds.any { RectF.intersects(it, badgeRect) }
-                if (!collides) {
-                    placedLabelBounds.add(badgeRect)
-                    canvas.drawRoundRect(badgeRect, 10f, 10f, landmarkBadgeBgPaint)
-                    canvas.drawRoundRect(badgeRect, 10f, 10f, landmarkBadgeBorderPaint)
-                    canvas.drawText(labelText, lx - textW / 2f, ly + 2f, landmarkTextPaint)
+                val isNearRight = vx + textW + padding * 2 > width - 16
+                val lx = if (isNearRight) vx - textW - padding * 2 - 12 else vx + 14
+                val ly = vy - textH / 2
+
+                reusableRect.set(lx, ly, lx + textW + padding * 2, ly + textH + padding)
+
+                val hasOverlap = placedLabelBounds.any { RectF.intersects(it, reusableRect) }
+                if (!hasOverlap && reusableRect.left >= 0 && reusableRect.right <= width && reusableRect.top >= 0 && reusableRect.bottom <= height) {
+                    placedLabelBounds.add(RectF(reusableRect))
+                    if (pv.labelText.startsWith("Near") || pv.labelText.startsWith("Stop near")) {
+                        placedCityLabels.add(pv.labelText)
+                    }
+                    canvas.drawRoundRect(reusableRect, 8f, 8f, labelBgPaint)
+                    canvas.drawText(pv.labelText, lx + padding, ly + textH - 2f, labelTextPaint)
                 }
             }
-        }
 
-        // 7B. Draw Contextual Major Cities with high contrast outline when visible (P1-03, P1-18, Pass 21.8)
-        for (city in OfflineCityResolver.MAJOR_CITIES) {
-            viewport.toScreen(city.latitude, city.longitude, reusableCoords)
-            val cx = reusableCoords[0]
-            val cy = reusableCoords[1]
+            // 7A. Draw Iconic Geographic Landmarks & National Parks (Pass 21.8)
+            for (landmark in OfflineCityResolver.MAJOR_LANDMARKS) {
+                viewport.toScreen(landmark.latitude, landmark.longitude, reusableCoords)
+                val lx = reusableCoords[0]
+                val ly = reusableCoords[1]
 
-            if (cx in 20f..(width - 20f) && cy in 20f..(height - 20f)) {
-                canvas.drawCircle(cx, cy, 3.5f, cityDotPaint)
+                if (lx in 35f..(width - 35f) && ly in 35f..(height - 35f)) {
+                    val labelText = "${landmark.icon} ${landmark.name}"
+                    val textW = landmarkTextPaint.measureText(labelText)
+                    val padH = 8f
+                    val padV = 5f
+                    val badgeRect = RectF(lx - textW / 2f - padH, ly - 12f - padV, lx + textW / 2f + padH, ly + 6f + padV)
 
-                val cTextW = cityTextFillPaint.measureText(city.name)
-                val cRect = RectF(cx + 6f, cy - 10f, cx + 6f + cTextW, cy + 4f)
-                val collides = placedLabelBounds.any { RectF.intersects(it, cRect) }
-                if (!collides) {
-                    placedLabelBounds.add(cRect)
-                    // Halo outline + crisp fill for high contrast on desert & mountain terrain
-                    canvas.drawText(city.name, cx + 6f, cy + 2f, cityTextStrokePaint)
-                    canvas.drawText(city.name, cx + 6f, cy + 2f, cityTextFillPaint)
+                    val collides = placedLabelBounds.any { RectF.intersects(it, badgeRect) }
+                    if (!collides) {
+                        placedLabelBounds.add(badgeRect)
+                        canvas.drawRoundRect(badgeRect, 10f, 10f, landmarkBadgeBgPaint)
+                        canvas.drawRoundRect(badgeRect, 10f, 10f, landmarkBadgeBorderPaint)
+                        canvas.drawText(labelText, lx - textW / 2f, ly + 2f, landmarkTextPaint)
+                    }
                 }
             }
+
+            // 7B. Draw Contextual Major Cities with high contrast outline when visible (P1-03, P1-18, Pass 21.8)
+            for (city in OfflineCityResolver.MAJOR_CITIES) {
+                viewport.toScreen(city.latitude, city.longitude, reusableCoords)
+                val cx = reusableCoords[0]
+                val cy = reusableCoords[1]
+
+                if (cx in 20f..(width - 20f) && cy in 20f..(height - 20f)) {
+                    canvas.drawCircle(cx, cy, 3.5f, cityDotPaint)
+
+                    val cTextW = cityTextFillPaint.measureText(city.name)
+                    val cRect = RectF(cx + 6f, cy - 10f, cx + 6f + cTextW, cy + 4f)
+                    val collides = placedLabelBounds.any { RectF.intersects(it, cRect) }
+                    if (!collides) {
+                        placedLabelBounds.add(cRect)
+                        // Halo outline + crisp fill for high contrast on desert & mountain terrain
+                        canvas.drawText(city.name, cx + 6f, cy + 2f, cityTextStrokePaint)
+                        canvas.drawText(city.name, cx + 6f, cy + 2f, cityTextFillPaint)
+                    }
+                }
+            }
+
         }
 
         // 8. Visual highlight for focusedLocation

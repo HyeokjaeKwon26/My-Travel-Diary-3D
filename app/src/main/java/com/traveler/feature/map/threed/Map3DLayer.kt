@@ -114,7 +114,7 @@ fun Map3DLayer(model:TravelMapRenderModel,timeline:TravelStoryTimeline,state:Tra
                 }
             }
             if (info.isNotEmpty()) Text(info.joinToString(" · "),color=Color(0xFFF4B860),fontSize=11.sp,lineHeight=14.sp)
-            Text("N ↑ · © OpenStreetMap contributors · Natural Earth" + if (com.traveler.feature.map.LocalMapTheme.current.styled) " · Mapzen / USGS" else "",color=Color.White,fontSize=10.sp,lineHeight=13.sp,
+            Text("N ↑ · © OpenStreetMap contributors · Natural Earth" + if (com.traveler.feature.map.LocalMapTheme.current.styled) " · GeoNames · Mapzen / USGS" else "",color=Color.White,fontSize=10.sp,lineHeight=13.sp,
                 modifier=Modifier.clickable { uriHandler.openUri("https://www.openstreetmap.org/copyright") }.padding(vertical=2.dp))
         }
     }

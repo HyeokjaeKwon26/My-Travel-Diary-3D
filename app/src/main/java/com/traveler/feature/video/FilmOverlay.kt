@@ -47,7 +47,7 @@ internal class FilmOverlay {
         c.drawText(fitted,0,fitted.length,x,y,text)
     }
 
-    fun draw(canvas: Canvas, width: Int, height: Int, shot: FilmShot, media: Bitmap?, previous: Bitmap?, flat: Boolean, region: String? = null) {
+    fun draw(canvas: Canvas, width: Int, height: Int, shot: FilmShot, media: Bitmap?, previous: Bitmap?, flat: Boolean, region: String? = null, country: String? = null) {
         val u = min(width,height)/360f
         val w = width/u
         val h = height/u
@@ -105,19 +105,31 @@ internal class FilmOverlay {
 
         val reveal = easeFilm(shot.elapsed/.28f) * easeFilm((1f-shot.phase)/.072f)
         val titleWidth = w-36f
-        val caption = if (region == null) shot.title else if (shot.title == region || shot.title == "Stop")
-            region else "$region  ·  ${shot.title}"
         val lower = h-43f+10f*amount
         val opacity = if (region != null) 1f else max(reveal, amount)
-        canvas.drawRect(18f,lower-31f+11f*amount,18+32*opacity,lower-29.7f+11f*amount,fill(amber,opacity))
         val size = (if (wide) 25f else 22f) * (1f-.34f*amount)
-        title(canvas,caption,17f,lower+(1-opacity)*7f,titleWidth,size,opacity,serif,.012f)
+        if (region != null && shot.photo == null && amount < .01f) {
+            val detail = shot.title.takeUnless { it.isBlank() || it=="Stop" || it==region }
+            // Keep place and itinerary on separate baselines, even on a portrait export.
+            val y = h-35f
+            val area = if (country.isNullOrBlank() || country==region) region else country+"   /   "+region
+            if (detail != null) {
+                canvas.drawRect(18f,y-43f,39f,y-41f,fill(amber))
+                title(canvas,detail,47f,y-38f,titleWidth-33,13.4f,1f,sans,.025f)
+            }
+            title(canvas,area,17f,y,titleWidth,size,1f,Typeface.DEFAULT_BOLD,.014f)
+        } else {
+            canvas.drawRect(18f,lower-31f+11f*amount,18+32*opacity,lower-29.7f+11f*amount,fill(amber,opacity))
+            val caption = if (region==null) shot.title else if (region==shot.title || shot.title=="Stop" ||
+                shot.title.isBlank()) region else "$region  ·  ${shot.title}"
+            title(canvas,caption,17f,lower+(1-opacity)*7f,titleWidth,size,opacity,serif,.012f)
+        }
         canvas.restoreToCount(save)
     }
 
     fun credit(c: Canvas, width: Int, height: Int, relief: Boolean = false) {
         val u = min(width,height)/360f
-        val label = "© OpenStreetMap contributors · Natural Earth" + if (relief) " · MODIS / OpenGeoHub · Beck et al. · NOAA" else ""
+        val label = "© OpenStreetMap contributors · Natural Earth" + if (relief) " · GeoNames · MODIS / OpenGeoHub · Beck et al. · NOAA" else ""
         text.typeface = Typeface.DEFAULT
         text.textSize = 8f*u
         text.letterSpacing = .01f

@@ -39,13 +39,14 @@ internal class MapSymbols private constructor(val bitmap: Bitmap, pixel: Boolean
 internal class MapArt(context: Context, val theme: JourneyTheme, private val groundOnly: Boolean = false) {
     private val app = context.applicationContext
     val symbols = MapSymbols.get(context,theme)
+    val lettering by lazy { MapLettering(app,theme) }
     private val pixel = theme == JourneyTheme.PIXEL
     private var landscape: LandscapePainter? = null
     var ecology: Ecology? = null
         set(value) {
             if (field === value) return
             field = value
-            landscape = value?.let { LandscapePainter(theme,it,groundOnly) }
+            landscape = value?.let { LandscapePainter(theme,it,groundOnly, com.traveler.feature.map.environment.ReliefLight.get(app).Sampler()) }
         }
     private val stroke = Paint().apply {
         isAntiAlias = !pixel

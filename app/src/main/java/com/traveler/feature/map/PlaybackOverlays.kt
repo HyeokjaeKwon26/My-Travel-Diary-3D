@@ -11,6 +11,11 @@ import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.border
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -55,12 +60,19 @@ internal fun PlaybackOverlays(state: TravelPlaybackState, timeline: TravelStoryT
         // In an embedded diary the two rows of player controls can consume 96 dp.
         // Give the image the space normally used by the odometer and day counter.
         val compact = maxHeight < 370.dp && controls > 0.dp && state.activePhoto != null
+        val country = if (region != null) atlas?.country(state) else null
+        val broad = maxWidth >= 592.dp && density.fontScale <= 1.42f
+        val displayArea = !compact && region != null
+        if (displayArea && broad) {
+            RegionMark(region!!,country,Modifier.align(Alignment.TopCenter)
+                .padding(top = 8.dp).widthIn(max = (maxWidth-364.dp).coerceAtMost(340.dp)))
+        }
         if (compact) {
             Row(Modifier.align(Alignment.TopCenter).padding(horizontal = 8.dp, vertical = 4.dp)
                 .fillMaxWidth().background(cardColor, RoundedCornerShape(10.dp))
                 .padding(horizontal = 9.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(region ?: state.currentVisit?.placeName ?: PlaybackOverlayContent.day(state, timeline, tripStartDateIso),
-                    Modifier.weight(1f).testTag("playback-info"), color = Atlas.paper, fontSize = 12.sp,
+                    Modifier.weight(1f).testTag(if (region == null) "playback-info" else "journey-region"), color = Atlas.paper, fontSize = 12.sp,
                     lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(PlaybackOverlayContent.date(state, timeline), Modifier.testTag("playback-date"),
                     color = Atlas.brass, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1)
@@ -69,9 +81,15 @@ internal fun PlaybackOverlays(state: TravelPlaybackState, timeline: TravelStoryT
             Row(Modifier.align(Alignment.TopStart).padding(8.dp).fillMaxWidth()
                 .onSizeChanged { headerHeight = with(density) { it.height.toDp() } },
                 horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
-                Column(Modifier.widthIn(max = 168.dp).weight(1f, fill = false).testTag("playback-info")
+                Column(Modifier.widthIn(max = if (displayArea && !broad) this@BoxWithConstraints.maxWidth*.63f else 168.dp)
+                    .weight(1f, fill = false).testTag("playback-info")
                     .background(cardColor, RoundedCornerShape(14.dp)).border(1.dp,mapEdge,RoundedCornerShape(14.dp)).padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    if (displayArea && !broad) {
+                        Text(region!!, Modifier.testTag("journey-region"), color = Atlas.paper,
+                            fontSize = 17.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         val (icon, mode) = when {
                             state.isRecordingGap -> Icons.Default.MoreHoriz to "기록 없는 구간"
@@ -92,10 +110,11 @@ internal fun PlaybackOverlays(state: TravelPlaybackState, timeline: TravelStoryT
                             }
                         }
                         Icon(icon, null, tint = Atlas.brass, modifier = Modifier.size(16.dp))
-                        Text(mode, Modifier.weight(1f), color = Atlas.paper,
+                        Text(if (displayArea && !broad) PlaybackOverlayContent.distance(state) else mode,
+                            Modifier.weight(1f), color = Atlas.paper,
                             fontSize = 13.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    Text(PlaybackOverlayContent.distance(state), color = Atlas.brass, fontSize = 12.sp, lineHeight = 15.sp,
+                    if (!displayArea || broad) Text(PlaybackOverlayContent.distance(state), color = Atlas.brass, fontSize = 12.sp, lineHeight = 15.sp,
                             fontWeight = FontWeight.SemiBold, maxLines = 1)
                     val fraction = (state.currentTraveledDistanceMeters / maxOf(1.0, state.totalTripDistanceMeters)).toFloat().coerceIn(0f, 1f)
                     Box(Modifier.fillMaxWidth().height(2.dp).background(Color.White.copy(alpha = .2f))) {
@@ -109,16 +128,13 @@ internal fun PlaybackOverlays(state: TravelPlaybackState, timeline: TravelStoryT
                         fontWeight = FontWeight.SemiBold, maxLines = 1)
                     Text(PlaybackOverlayContent.day(state, timeline, tripStartDateIso), color = Atlas.brass,
                         fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1)
-                    if (region != null) {
-                        Crossfade(region, animationSpec = tween(180), label = "region") { place ->
-                            Text(place, Modifier.testTag("journey-region"), color = Atlas.paper, fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
+                    if (displayArea && !broad && country != null)
+                        Text(country, color = Atlas.paper, fontSize = 12.sp, lineHeight = 15.sp,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
-        val top = if (compact) with(density) { 15.sp.toDp() } + 18.dp else headerHeight + 14.dp
+        val top = if (compact) with(density) { 15.sp.toDp() } + 18.dp else maxOf(headerHeight,if (displayArea && broad) 55.dp else 0.dp) + 14.dp
         val reserved by animateDpAsState(controls, tween(190), label = "controls inset")
         val bottom = reserved + if (styled) 47.dp else 38.dp
         val available = (maxHeight - top - bottom).coerceAtLeast(0.dp)
@@ -154,6 +170,46 @@ internal fun PlaybackOverlays(state: TravelPlaybackState, timeline: TravelStoryT
                     Icon(Icons.Default.Close, "닫기", Modifier.align(Alignment.TopEnd).padding(12.dp)
                         .background(Color(0x99000000), RoundedCornerShape(24.dp)).padding(10.dp), tint = Color.White)
                 }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun RegionMark(name: String, country: String?, modifier: Modifier) {
+    val paper = Color(0xFFFFF8E6)
+    val gold = Color(0xFFFFD181)
+    val dark = mapHud.copy(alpha = 1f)
+    Crossfade(name to country,modifier,animationSpec = tween(240),label = "location") { (place,nation) ->
+        Box(contentAlignment = Alignment.Center) {
+            Canvas(Modifier.matchParentSize()) {
+                val w=size.width
+                val h=size.height
+                val cut=8.dp.toPx()
+                val path=Path().apply {
+                    moveTo(cut,0f);lineTo(w-cut,0f);lineTo(w,cut);lineTo(w,h-cut)
+                    lineTo(w-cut,h);lineTo(cut,h);lineTo(0f,h-cut);lineTo(0f,cut);close()
+                }
+                drawPath(path,Brush.verticalGradient(listOf(dark,dark.copy(alpha=.94f))))
+                drawPath(path,gold.copy(alpha=.88f),style=androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+                for (x in listOf(10.dp.toPx(),w-10.dp.toPx())) {
+                    val y=h*.5f
+                    val r=2.55.dp.toPx()
+                    drawPath(Path().apply { moveTo(x,y-r);lineTo(x+r,y);lineTo(x,y+r);lineTo(x-r,y);close() },gold)
+                }
+            }
+            Column(Modifier.padding(horizontal=22.dp,vertical=5.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                if (nation!=null && nation!=place) Row(verticalAlignment=Alignment.CenterVertically,
+                    horizontalArrangement=Arrangement.spacedBy(7.dp)) {
+                    Spacer(Modifier.width(18.dp).height(1.dp).background(gold.copy(alpha=.56f)))
+                    Text(nation,color=gold,fontSize=11.sp,fontWeight=FontWeight.SemiBold,letterSpacing=1.4.sp,
+                        lineHeight=14.sp,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f,false))
+                    Spacer(Modifier.width(18.dp).height(1.dp).background(gold.copy(alpha=.56f)))
+                }
+                Text(place,Modifier.testTag("journey-region"),color=paper,fontSize=20.sp,
+                    lineHeight=25.sp,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center,
+                    maxLines=1,overflow=TextOverflow.Ellipsis)
             }
         }
     }

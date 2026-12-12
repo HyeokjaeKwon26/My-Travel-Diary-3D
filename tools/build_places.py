@@ -19,6 +19,7 @@ def source(name, sha):
 
 admin = source('admin_1_states_provinces','efc59726337323058f9446210adc96673179cd344e053666ee3d28cb58ba2b05')
 regions=['']
+countries=['']
 features=[]
 for item in admin.iterShapeRecords():
     rec=item.record
@@ -26,6 +27,8 @@ for item in admin.iterShapeRecords():
     if name and item.shape.points:
         features.append((item.shape.__geo_interface__,len(regions)))
         regions.append(name.strip())
+        countries.append(str(rec.iso_a2))
+(out/'countries.txt').write_text("\n".join(countries)+"\n",encoding="utf8",newline="\n")
 # One cell spans .02 degrees. Store only changes along each row.
 grid=rasterize(features, out_shape=(9000,18000),transform=from_origin(-180,90,.02,.02),dtype='uint16')
 cities=source('populated_places','cd149186f03d2603e0410da399b980a4357d0ac32d3a2305a49ed3dffcc41d7b')

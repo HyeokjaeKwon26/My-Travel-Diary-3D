@@ -1,0 +1,206 @@
+package com.traveler.feature.map
+
+import android.content.Context
+import android.graphics.*
+import android.text.TextPaint
+import android.text.TextUtils
+import com.traveler.core.common.geo.GeoPoint
+import com.traveler.core.common.geo.WebMercator
+import com.traveler.core.common.geo.WorldPoint
+import com.traveler.feature.map.renderer.TravelMapRenderModel
+import com.traveler.feature.map.renderer.TravelPlaybackState
+import com.traveler.feature.map.renderer.TravelViewportCalculator
+import kotlin.math.*
+
+/** Public place names use an outlined typeface. Only actual diary stops get a destination flag.
+ * The same layout is projected through the active map camera on Canvas and OpenGL. */
+internal class MapLettering(context: Context, private val style: JourneyTheme) {
+    private val app = context.applicationContext
+    private val window by lazy { Localities.load(app).Window() }
+    private val ink = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
+    private val stamp = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+    private val names = HashSet<String>()
+    private val occupied = ArrayList<RectF>()
+    private val point = FloatArray(2)
+    private val pathX = FloatArray(65)
+    private val pathY = FloatArray(65)
+    private val boxes = RectF()
+    private val sprites = object : android.util.LruCache<String,Bitmap>(1536) {
+        override fun sizeOf(key: String, value: Bitmap) = max(1,value.allocationByteCount/1024)
+    }
+    private enum class Kind { STOP, CAPITAL, TOWN, PEAK }
+    private fun image(text: String, kind: Kind): Bitmap {
+        val key = kind.name+text
+        sprites[key]?.let { return it }
+        val stop = kind == Kind.STOP
+        val big = kind == Kind.CAPITAL
+        val peak = kind == Kind.PEAK
+        val pixel = style == JourneyTheme.PIXEL
+        val dark = style.hud or -0x1000000
+        val ivory = 0xfffff8e4.toInt()
+        val gold = 0xffffce75.toInt()
+        ink.typeface = if (pixel) Typeface.create(Typeface.MONOSPACE,Typeface.BOLD)
+            else Typeface.create(if (style==JourneyTheme.SCROLL) "serif" else "sans-serif",Typeface.BOLD)
+        ink.textSize = if (stop) 14.4f else if (big) 15f else 12.9f
+        ink.letterSpacing = if (stop) .012f else .02f
+        ink.style = Paint.Style.FILL
+        val name = TextUtils.ellipsize(text,ink,if (stop) 146f else 117f,TextUtils.TruncateAt.END).toString()
+        val w = ceil(ink.measureText(name)).toInt() + if (stop) 27 else 21
+        val h = if (stop) 29 else 23
+        val b = Bitmap.createBitmap(w*3,h*3,Bitmap.Config.ARGB_8888)
+        val c = Canvas(b)
+        c.scale(3f,3f)
+        val y = h*.5f
+        val base = y-(ink.ascent()+ink.descent())*.5f
+        ink.strokeJoin = Paint.Join.ROUND
+        ink.strokeCap = Paint.Cap.ROUND
+        if (stop) {
+            val r = if (pixel) 0f else 5f
+            ink.color = 0x48071313
+            c.drawRoundRect(1f,3f,w-1f,h-.2f,r,r,ink)
+            ink.color = dark
+            c.drawRoundRect(1f,1f,w-1f,h-1.5f,r,r,ink)
+            ink.style = Paint.Style.STROKE
+            ink.color = 0xeef4d79b.toInt()
+            ink.strokeWidth = .95f
+            c.drawRoundRect(2f,2f,w-2f,h-2.5f,r,r,ink)
+            ink.style = Paint.Style.FILL
+            ink.color = gold
+            c.save()
+            c.rotate(45f,10.2f,y)
+            c.drawRect(7.5f,y-2.7f,12.9f,y+2.7f,ink)
+            c.restore()
+            ink.color = ivory
+            c.drawText(name,17f,base,ink)
+        } else {
+            val outline = if (peak) 0xfffcf1d3.toInt() else ivory
+            ink.style = Paint.Style.STROKE
+            ink.color = outline
+            ink.strokeWidth = if (big) 3.8f else 3.25f
+            c.drawText(name,15f,base,ink)
+            ink.style = Paint.Style.FILL
+            ink.color = dark
+            c.drawText(name,15f,base,ink)
+            if (peak) {
+                val triangle = Path().apply {
+                    moveTo(7f,y-5);lineTo(12f,y+3);lineTo(2f,y+3);close()
+                }
+                ink.color = ivory
+                ink.style = Paint.Style.STROKE
+                ink.strokeWidth = 2.8f
+                c.drawPath(triangle,ink)
+                ink.style = Paint.Style.FILL
+                ink.color = dark
+                c.drawPath(triangle,ink)
+            } else {
+                ink.color = ivory
+                c.drawCircle(7f,y,if (big) 6f else 4.6f,ink)
+                ink.color = dark
+                c.drawCircle(7f,y,if (big) 4.55f else 3.1f,ink)
+                ink.color = if (big) gold else ivory
+                c.drawCircle(7f,y,if (big) 2.45f else 1.25f,ink)
+            }
+        }
+        sprites.put(key,b)
+        return b
+    }
+
+    fun flat(c: Canvas, view: TravelViewportCalculator, model: TravelMapRenderModel,
+             state: TravelPlaybackState?, film: Boolean, symbols: Boolean) {
+        val x = view.viewportMinX+view.spanX*.5
+        val center = WebMercator.unproject(WorldPoint(x-floor(x),view.viewportMinY+view.spanY*.5))
+        val latRadius = view.spanY*185*cos(Math.toRadians(center.latitude))*(1+min(2.0,view.spanY*4))
+        layout(view.width,view.height,model,state,center,latRadius,view.spanX*182,film,symbols,
+            { p, xy ->
+                view.toScreen(p.latitude,p.longitude,xy)
+                true
+            }, { b, box -> c.drawBitmap(b,null,box,stamp) })
+    }
+
+    fun layout(w: Int, h: Int, model: TravelMapRenderModel, state: TravelPlaybackState?,
+               center: GeoPoint, latRadius: Double, lonRadius: Double, film: Boolean, symbols: Boolean,
+               project: (GeoPoint,FloatArray)->Boolean, draw: (Bitmap,RectF)->Unit) {
+        if (state?.isRecordingGap==true || state?.currentVisit?.placeName=="Private place" ||
+            state?.activePhoto!=null || min(w,h)<100) return
+        val u = min(w,h)/360f
+        val wide = w>h*1.4f
+        val top = if (film) 43f else if (state==null) 41f else if (wide) 65f else 77f
+        val bottom = if (film) 92f else if (state==null) 49f else if (wide) 85f else 161f
+        val maxNames = if (wide) 8 else 6
+        names.clear()
+        occupied.clear()
+        fun visible(p: GeoPoint): Boolean = project(p,point) &&
+            point[0] in 0f..w.toFloat() && point[1] in 0f..h.toFloat()
+        if (state!=null && visible(state.currentPosition)) {
+            val x=point[0]; val y=point[1]
+            occupied.add(RectF(x-34*u,y-34*u,x+34*u,y+30*u))
+        }
+        val points = state?.currentSegment?.simplifiedPoints
+        var n=0
+        if (points!=null && points.isNotEmpty()) {
+            val samples=min(65,points.size)
+            for (i in 0 until samples) {
+                val p=points[(i.toLong()*points.lastIndex/max(1,samples-1)).toInt()]
+                if (visible(p)) { pathX[n]=point[0]; pathY[n]=point[1]; n++ }
+            }
+        }
+        fun free(l: Float,t: Float,r: Float,b: Float): Boolean {
+            if (l<6*u || t<top*u || r>w-6*u || b>h-bottom*u) return false
+            boxes.set(l-4*u,t-3*u,r+4*u,b+3*u)
+            for (other in occupied) if (RectF.intersects(other,boxes)) return false
+            for (i in 0 until n) if (boxes.contains(pathX[i],pathY[i])) return false
+            return true
+        }
+        fun place(text: String,kind: Kind,x: Float,y: Float): Boolean {
+            if (text in names || text.isBlank()) return false
+            val stop=kind==Kind.STOP
+            val b=image(text,kind)
+            val width=b.width/3f*u
+            val height=b.height/3f*u
+            var left=if (stop) (x-width/2).coerceIn(6*u,max(6*u,w-width-6*u)) else x-7*u
+            var edge=if (stop) y-(if (symbols) 42 else 11)*u-height else y-height*.5f
+            if (!free(left,edge,left+width,edge+height)) {
+                if (!stop) return false
+                edge=y+11*u
+                if (!free(left,edge,left+width,edge+height)) {
+                    // The incoming or outgoing leg can run right under the landmark.
+                    // Try both shoulders before giving up on a recorded destination.
+                    edge=y-height*.5f-(if (symbols) 16f else 0f)*u
+                    left=x+(if (symbols) 23f else 10f)*u
+                    if (!free(left,edge,left+width,edge+height)) {
+                        left=x-(if (symbols) 23f else 10f)*u-width
+                        if (!free(left,edge,left+width,edge+height)) return false
+                    }
+                }
+            }
+            occupied += RectF(boxes)
+            boxes.set(left,edge,left+width,edge+height)
+            draw(b,boxes)
+            names.add(text)
+            return true
+        }
+        // Reserve landmark silhouettes before placing the surrounding towns.
+        for (v in model.visits) {
+            if (occupied.size>=28) break
+            if (!visible(v.location)) continue
+            val x=point[0];val y=point[1]
+            occupied += RectF(x-15*u,y-(if (symbols) 36 else 5)*u,x+15*u,y+6*u)
+        }
+        for (v in model.visits) {
+            if (names.size>=min(5,maxNames)) break
+            val text=v.placeName ?: continue
+            if (text=="Private place" || text=="Stop" || !visible(v.location)) continue
+            place(text,Kind.STOP,point[0],point[1])
+        }
+        val nearby=window.around(center,latRadius,lonRadius)
+        for (place in nearby) {
+            if (names.size>=maxNames) break
+            if (!visible(place.point)) continue
+            val x=point[0];val y=point[1]
+            if (x<12*u || x>w-35*u || y<(top+11)*u || y>h-(bottom+11)*u) continue
+            if (occupied.any { it.contains(x,y) }) continue
+            val kind=if (place.peak) Kind.PEAK else if (place.rank>=165) Kind.CAPITAL else Kind.TOWN
+            place(place.text,kind,x,y)
+        }
+    }
+}

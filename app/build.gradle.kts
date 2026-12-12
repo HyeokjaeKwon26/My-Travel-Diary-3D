@@ -21,8 +21,8 @@ android {
         targetSdk = 36
         // Optional device-specific distribution APK; CI/default keeps all supported ABIs.
         providers.gradleProperty("targetAbi").orNull?.let { ndk.abiFilters.add(it) }
-        versionCode = 19
-        versionName = "3.4.0"
+        versionCode = 20
+        versionName = "3.5.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -38,7 +38,7 @@ android {
             keyPassword = localSigning.getProperty("keyPassword")
         }
     }
-    androidResources { noCompress += "m4a" }
+    androidResources { noCompress += listOf("m4a", "hshade") }
     buildTypes {
         release {
             isMinifyEnabled = true

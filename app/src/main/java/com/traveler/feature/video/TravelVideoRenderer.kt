@@ -116,7 +116,7 @@ class TravelVideoRenderer(
                 }
                 val media = shot.photo?.let(::decode)
                 val prior = if (shot.crossfade < 1f) shot.previousPhoto?.let(::decode) else null
-                overlay.draw(canvas,width,height,shot,media,prior,false,regions?.label(state))
+                overlay.draw(canvas,width,height,shot,media,prior,false,regions?.label(state),regions?.country(state))
             }
         }
         // Keep the attribution on every map frame, including the dissolves.
