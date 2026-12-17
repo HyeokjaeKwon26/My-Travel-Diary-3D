@@ -84,6 +84,15 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     init {
         trashPrefs.registerOnSharedPreferenceChangeListener(trashListener)
         viewModelScope.launch {
+            var last: Pair<String, Int>? = null
+            com.traveler.core.tasks.TravelTasks.state.collect { tasks ->
+                val batch = tasks.firstOrNull { it.kind == com.traveler.core.tasks.REANALYZE }
+                val revision = batch?.let { it.id to it.completed.size }
+                if (revision != last && revision != null && revision.second > 0) albumRevision.value++
+                last = revision
+            }
+        }
+        viewModelScope.launch {
             repository.cleanOrphanTripData()
         }
     }

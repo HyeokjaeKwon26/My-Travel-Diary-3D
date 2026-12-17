@@ -19,7 +19,7 @@ import java.util.zip.GZIPInputStream
 import java.util.zip.ZipInputStream
 import javax.net.ssl.HttpsURLConnection
 
-/** Pinned Google Landmarks v1, Apache-2.0. Only an explicit region choice initiates a request. */
+/** Pinned Google Landmarks v1, Apache-2.0. Downloaded on manual selection or a user-started library scan. */
 internal enum class RegionModel(val slug:String, val title:String, val size:Long, val labelOffset:Long, val sha:String) {
     ASIA("asia","아시아",49672026,42500616,"1ae50c9a4f11890560636712fe770356a1bd3d322f8753b088d1b51f53d7cc14"),
     NORTH("north-america","북아메리카",50908148,48684363,"f0c8df5bc0de1fee3a53db904f600896b7b57eedea9afe422d9aed6f94669021"),
@@ -31,10 +31,33 @@ internal enum class RegionModel(val slug:String, val title:String, val size:Long
     fun file(context: Context) = File(context.noBackupFilesDir,"landmarks-$slug-${sha.take(10)}.tflite")
     fun installed(c: Context) = file(c).length() == size
 
+    private suspend fun valid(file: File): Boolean {
+        if (file.length() != size) return false
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use { input ->
+            val buffer = ByteArray(65536)
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val n = input.read(buffer)
+                if (n < 0) break
+                digest.update(buffer, 0, n)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) } == sha
+    }
+
+    suspend fun remove(c: Context) = withContext(Dispatchers.IO) {
+        lock.withLock { check(file(c).delete() || !file(c).exists()) }
+    }
+
     suspend fun install(c: Context, progress: (Float)->Unit) = withContext(Dispatchers.IO) {
         lock.withLock {
             val dest=file(c)
-            if (installed(c)) return@withLock
+            if (valid(dest)) return@withLock
+            // Only this installer owns these temporary files, and installs share one lock.
+            c.noBackupFilesDir.listFiles()?.filter { it.name.startsWith("sights-") && it.name.endsWith(".part") }
+                ?.forEach { it.delete() }
+            check(c.noBackupFilesDir.usableSpace >= size + 8L * 1024 * 1024) { "저장 공간이 부족합니다." }
             val temp=File.createTempFile("sights-", ".part", c.noBackupFilesDir)
             try {
                 val link="https://www.kaggle.com/api/v1/models/google/landmarks/TfLite/classifier-$slug-v1/1/download"
@@ -107,6 +130,7 @@ internal class LandmarkVision(private val context: Context) : Closeable {
     private var model:RegionModel?=null
     private var engine:Classifier?=null
     private val broken=mutableSetOf<RegionModel>()
+    fun failed(region: RegionModel) = region in broken
     fun recognize(region:RegionModel, bitmap: Bitmap): Recognition? {
         if(region in broken) return null
         try {

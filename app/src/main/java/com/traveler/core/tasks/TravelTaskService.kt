@@ -61,10 +61,15 @@ class TravelTaskService : Service() {
                     try {
                         foreground(task.kind == "VIDEO", task.label)
                         TravelTasks.update(this@TravelTaskService, task.id) { it.copy(status = "RUNNING", message = task.label) }
-                        withContext(Dispatchers.IO) { execute(task) }
-                        TravelTasks.update(this@TravelTaskService, task.id) { it.copy(status = "DONE", progress = 1f, message = "완료했습니다.") }
+                        lastProgress = 0L
+                        val summary = withContext(Dispatchers.IO) {
+                            if (task.kind == REANALYZE) reanalyze(task)
+                            else { execute(task); "완료했습니다." }
+                        }
+                        TravelTasks.update(this@TravelTaskService, task.id) { it.copy(status = "DONE", progress = 1f, message = summary) }
                     } catch (e: CancellationException) {
-                        TravelTasks.update(this@TravelTaskService, task.id) { it.copy(status = "CANCELLED", message = "중단했습니다. 완료된 항목은 유지됩니다. 영상은 재시작하면 처음부터 제작합니다.") }
+                        TravelTasks.update(this@TravelTaskService, task.id) { it.copy(status = "CANCELLED", message = if (task.kind == REANALYZE) "중단됨 · 여행 ${it.completed.size}/${it.trips.size}개 처리. 남은 여행부터 이어갈 수 있습니다."
+                            else "중단했습니다. 완료된 항목은 유지됩니다. 영상은 재시작하면 처음부터 제작합니다.") }
                     } catch (e: Exception) {
                         TravelTasks.update(this@TravelTaskService, task.id) { it.copy(status = "FAILED", message = e.message ?: "작업에 실패했습니다.") }
                     }
@@ -89,6 +94,16 @@ class TravelTaskService : Service() {
     }
     private fun done(task: TravelTask, key: String, output: String) {
         TravelTasks.update(this, task.id) { it.copy(completed = it.completed + key, outputs = it.outputs + output) }
+    }
+    private suspend fun reanalyze(task: TravelTask): String {
+        val repo = TripRepositoryImpl(TravelerDatabase.getDatabase(this))
+        return libraryReanalysis(this) { repo.getTripById(it) }.run(
+            task.trips, task.completed, task.analysis ?: AnalysisTotals(),
+            progress = { ratio, text -> progress(task.id, ratio, text) },
+            checkpoint = { id, totals ->
+                TravelTasks.update(this, task.id) { it.copy(completed = it.completed + id, analysis = totals) }
+            }
+        )
     }
     private suspend fun execute(task: TravelTask) {
         val repo = TripRepositoryImpl(TravelerDatabase.getDatabase(this))

@@ -36,6 +36,6 @@ Select **받지 않음** or use offline mode to rely on bundled and cached data.
 
 ## 사진 속 명소와 일기 초안 · Landmarks and diary drafts
 
-**명소 인식 → 받기**를 누르면 Kaggle과 파일 제공 서버가 IP 주소와 선택한 지역 모델의 요청을 받습니다. 사진과 GPS 좌표는 요청에 포함하지 않습니다. 내려받은 모델은 앱 내부에 저장하며 같은 창에서 삭제할 수 있습니다. 명소 인식과 일기 초안 생성은 기기에서 처리합니다. **위키백과에서 지명 검색**을 누르면 브라우저가 해당 지명으로 위키백과에 검색을 요청합니다.
+**명소 인식 → 받기**를 누르거나 **전체 여행 재분석 → 시작** 후 필요한 모델을 자동으로 받을 때 Kaggle과 파일 제공 서버가 IP 주소와 지역별 모델 요청을 받습니다. 사진과 GPS 좌표는 요청에 포함하지 않습니다. 내려받은 모델은 앱 내부에 저장하며 같은 창에서 삭제할 수 있습니다. 명소 인식과 일기 초안 생성은 기기에서 처리합니다. **위키백과에서 지명 검색**을 누르면 브라우저가 해당 지명으로 위키백과에 검색을 요청합니다.
 
-When you choose a landmark model, Kaggle and its file hosts receive your IP address and the requested region model. The request contains no photos or GPS coordinates. You can delete downloaded models from the same dialog. Landmark inference and diary drafts run on the device. Choosing the Wikipedia lookup opens a search for that place name in your browser.
+When you download a model manually or start a library scan that downloads missing models, Kaggle and its file hosts receive your IP address and the requested region model. The request contains no photos or GPS coordinates. You can delete downloaded models from the same dialog. Landmark inference and diary drafts run on the device. Choosing the Wikipedia lookup opens a search for that place name in your browser.

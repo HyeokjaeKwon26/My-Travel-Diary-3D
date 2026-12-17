@@ -22,7 +22,11 @@ import java.security.MessageDigest
 class PhotoVisualAnalyzer(private val context: Context, private val useCache: Boolean = true) {
     private val directory=File(context.cacheDir,"photo_features_v2").apply { mkdirs() }
     private val json=Json { ignoreUnknownKeys=true }
-    suspend fun analyze(items: List<MediaItem>, progress: (Int,Int)->Unit = {_,_->}): List<MediaItem> = withContext(Dispatchers.IO) {
+    suspend fun analyze(items: List<MediaItem>, progress: (Int,Int)->Unit = {_,_->}): List<MediaItem> =
+        analyzePlanned(items, null, progress)
+
+    internal suspend fun analyzePlanned(items: List<MediaItem>, plan: Map<String, RegionModel>?,
+                                        progress: (Int,Int)->Unit): List<MediaItem> = withContext(Dispatchers.IO) {
         val labeler by lazy { ImageLabeling.getClient(ImageLabelerOptions.DEFAULT_OPTIONS) }
         val detector = lazy {
             FaceDetection.getClient(FaceDetectorOptions.Builder()
@@ -40,7 +44,8 @@ class PhotoVisualAnalyzer(private val context: Context, private val useCache: Bo
                 if(item.isVideo) return@mapIndexed item
                 val feature = try {
                     val uri=Uri.parse(item.contentUriString)
-                    val region=if (item.location==null) available.singleOrNull()
+                    val region=if (plan != null) plan[item.id]
+                        else if (item.location==null) available.singleOrNull()
                         else RegionModel.suggested(item.location).takeIf { it in available }
                     val key=fingerprint(uri,item) + (region?.sha?.take(10) ?: "")
                     val cached=File(directory,"$key.json")
@@ -85,6 +90,7 @@ class PhotoVisualAnalyzer(private val context: Context, private val useCache: Bo
                         features=features.copy(category=category,labels=labels,labelsComputed=labelsComputed)
                         if (region != null) {
                             val subject=vision.recognize(region,bitmap)?.takeIf { it.supported(item.location) }
+                            if (plan != null && vision.failed(region)) error("명소 모델을 실행하지 못했습니다.")
                             features=features.copy(subjectCandidate=subject?.name,subjectScore=subject?.score ?: 0f,subjectModel=region.slug)
                         }
                         val temp=File.createTempFile(key,".tmp",directory)

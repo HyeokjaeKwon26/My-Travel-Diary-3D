@@ -71,12 +71,16 @@ class TravelDiaryViewModel(application: Application) : AndroidViewModel(applicat
 
     init {
         viewModelScope.launch {
+            var knownBatch = emptySet<String>()
             var known = com.traveler.core.tasks.TravelTasks.state.value.filter { it.status == "DONE" }.map { it.id }.toSet()
             com.traveler.core.tasks.TravelTasks.state.collect { tasks ->
                 val completed = tasks.filter { it.status == "DONE" }
                 val changed = completed.any { it.id !in known && currentTripId in it.trips && it.kind in setOf("ADD_MEDIA", "KEEP") }
                 known = completed.map { it.id }.toSet()
-                if (changed) currentTripId?.let { loadTrip(it) }
+                val refreshed = tasks.filter { it.kind == com.traveler.core.tasks.REANALYZE && currentTripId in it.completed }
+                    .map { it.id }.toSet()
+                if (changed || (refreshed - knownBatch).isNotEmpty()) currentTripId?.let { loadTrip(it) }
+                knownBatch = refreshed
             }
         }
     }

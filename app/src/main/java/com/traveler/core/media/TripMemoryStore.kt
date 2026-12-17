@@ -48,7 +48,7 @@ class TripMemoryStore(
     // Browsing the whole library should never start photo analysis or modify the saved selection.
     internal fun withCachedFeatures(trip: Trip): Trip {
         val saved = readSnapshot(file(trip.id)) ?: return trip
-        return trip.withMemoryPhotos(trip.memoryPhotos().associate { photo ->
+        return trip.withMemoryPhotos(trip.allMedia().associate { photo ->
             val cached = saved.photos[photo.id]
             photo.id to if (cached?.features != null && cached.sourceKey == sourceKey(photo))
                 photo.copy(visualFeatures = cached.features) else photo
@@ -57,7 +57,8 @@ class TripMemoryStore(
 
     suspend fun prepare(trip: Trip, refresh: Boolean = false, progress: (Int, Int) -> Unit = { _, _ -> }): Trip =
         withContext(Dispatchers.IO) { lock.withLock {
-            val originals = trip.memoryPhotos().sortedBy { it.id }
+            // Include photos waiting for a date in the feature cache, never in the film timeline.
+            val originals = trip.allMedia().sortedBy { it.id }
             // Saved metadata detects additions, removal, overrides, and changed route/visit membership.
             // Image edits in the phone gallery are intentionally picked up only by explicit refresh.
             val inputModel = trip.memoryRenderModel()
@@ -121,8 +122,10 @@ fun Trip.memoryPhotos(): List<MediaItem> = days.flatMap { day -> day.items.flatM
     is TripDayItem.UnassignedPhotosItem -> item.photos
 } } }.distinctBy { it.id }
 
-private fun Trip.withMemoryPhotos(photos: Map<String, MediaItem>) = copy(days = days.map { day ->
-    day.copy(items = day.items.map { item ->
+private fun Trip.withMemoryPhotos(photos: Map<String, MediaItem>) = copy(
+    uncertainDateMedia = uncertainDateMedia.map { photos[it.id] ?: it },
+    days = days.map { day ->
+    day.copy(unassignedPhotos = day.unassignedPhotos.map { photos[it.id] ?: it }, items = day.items.map { item ->
         fun mapped(items: List<MediaItem>) = items.map { photos[it.id] ?: it }
             .sortedWith(compareBy<MediaItem> { it.timestampEpochMs ?: Long.MAX_VALUE }.thenBy { it.id })
         when (item) {

@@ -153,6 +153,8 @@ internal fun AlbumLibrary(vm: HomeViewModel, trips: List<Trip>, sort: TripSort, 
                     IconButton({ options=true }) { Icon(Icons.Default.Tune,"서재 보기와 정렬") }
                 }
                 com.traveler.feature.atlas.AtlasEntry(atlas)
+                Spacer(Modifier.height(8.dp))
+                LibraryAnalysisCard(trips)
                 if(selected.isNotEmpty()) InputChip(true,{year=null;month=null;country=null},{Text(selected)},trailingIcon={Icon(Icons.Default.Close,"필터 해제")})
             }
         }

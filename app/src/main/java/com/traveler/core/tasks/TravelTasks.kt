@@ -12,12 +12,15 @@ import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.UUID
 
+internal const val REANALYZE = "REANALYZE"
+
 @Serializable
 data class TravelTask(val id: String = UUID.randomUUID().toString(), val kind: String, val label: String,
     val trips: List<String> = emptyList(), val uris: List<String> = emptyList(), val destination: String = "",
     val options: Map<String, String> = emptyMap(), val status: String = "QUEUED", val progress: Float = 0f,
     val message: String = "대기 중", val completed: List<String> = emptyList(), val outputs: List<String> = emptyList(),
-    val created: Long = System.currentTimeMillis(), val operationId: String = id) {
+    val created: Long = System.currentTimeMillis(), val operationId: String = id,
+    val analysis: com.traveler.core.media.AnalysisTotals? = null) {
     val active get() = status in setOf("QUEUED", "RUNNING")
 }
 
@@ -52,6 +55,10 @@ object TravelTasks {
     }
     @Synchronized fun enqueue(c: Context, task: TravelTask): String {
         initialize(c)
+        if (task.kind == REANALYZE) {
+            require(task.trips.isNotEmpty()) { "분석할 여행이 없습니다." }
+            require(mutable.value.none { it.active && it.kind == REANALYZE }) { "이미 전체 여행을 분석 중입니다." }
+        }
         require(mutable.value.none { it.active && it.operationId == task.operationId }) { "이미 재시작 중인 작업입니다." }
         require(mutable.value.count { it.active } < 10) { "진행 중인 작업을 마친 뒤 다시 시도하세요." }
         val next = (listOf(task) + mutable.value).let { list -> list.filter { it.active } + list.filterNot { it.active }.take(30) }.sortedByDescending { it.created }
@@ -62,8 +69,9 @@ object TravelTasks {
     }
     fun retry(c: Context, task: TravelTask) = enqueue(c, task.copy(id = UUID.randomUUID().toString(), status = "QUEUED", progress = 0f,
         message = "재시작 대기 중", created = System.currentTimeMillis()))
-    fun cancel(c: Context, task: TravelTask) {
-        if (task.status == "QUEUED") update(c, task.id) { it.copy(status = "CANCELLED", message = "취소했습니다.") }
+    @Synchronized fun cancel(c: Context, task: TravelTask) {
+        val current = mutable.value.firstOrNull { it.id == task.id && it.active } ?: return
+        if (current.status == "QUEUED") update(c, task.id) { it.copy(status = "CANCELLED", message = "취소했습니다.") }
         else c.startService(Intent(c, TravelTaskService::class.java).setAction("CANCEL").putExtra("id", task.id))
     }
 }

@@ -148,26 +148,29 @@ internal fun spreads(trip:Trip):List<VisitSpread> {
 @Composable private fun ModelManager(trip:Trip,close:()->Unit,apply:()->Unit) {
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
-    val suggested=remember(trip) { trip.days.flatMap { it.items }.filterIsInstance<TripDayItem.VisitItem>()
-        .map { RegionModel.suggested(it.visit.location) }.toSet() }
+    val suggested=remember(trip) { trip.landmarkPlan().values.toSet() }
+    val jobs by com.traveler.core.tasks.TravelTasks.state.collectAsState()
+    val running = jobs.any { it.kind == com.traveler.core.tasks.REANALYZE && it.active }
     var active by remember { mutableStateOf<RegionModel?>(null) }
     var progress by remember { mutableFloatStateOf(0f) }
     var state by remember { mutableStateOf(RegionModel.entries.filter { it.installed(context) }) }
     var error by remember { mutableStateOf("") }
+    LaunchedEffect(running) { state = RegionModel.entries.filter { it.installed(context) } }
     AlertDialog(onDismissRequest=close,title={Text("사진 속 명소 찾기")},text={
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Text("필요한 대륙만 받으세요. Google Landmarks 모델을 Kaggle에서 내려받고 사진은 기기에서 분석합니다. 추천 지역은 대략적인 위치 기준입니다.",fontSize=13.sp)
+            if (running) Text("전체 여행을 분석 중입니다. 작업이 끝나면 모델을 변경할 수 있습니다.")
             for(region in RegionModel.entries.sortedByDescending { it in suggested }) {
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(region.title,fontWeight=FontWeight.SemiBold)
                         Text((if(region in suggested) "추천  ·  " else "")+"${region.size/1000000} MB",fontSize=12.sp)
                     }
-                    TextButton(enabled=active==null,onClick={
+                    TextButton(enabled=active==null && !running,onClick={
                         active=region;progress=0f;error=""
                         scope.launch {
                             try {
-                                if(region in state) check(withContext(Dispatchers.IO) { region.file(context).delete() })
+                                if(region in state) region.remove(context)
                                 else region.install(context) { progress=it }
                                 state=RegionModel.entries.filter { it.installed(context) }
                             } catch(e:CancellationException) { throw e }
@@ -182,6 +185,6 @@ internal fun spreads(trip:Trip):List<VisitSpread> {
             Text("모델을 바꾼 후 이 여행을 다시 분석하세요. 삭제해도 이전 분석 기록은 다시 분석할 때까지 남습니다. 인식 결과는 후보이며 원본과 지명을 바꾸지 않습니다.",fontSize=12.sp)
             Text("장소 자료  ·  GeoNames (geonames.org), CC BY 4.0, 발췌·가공\nGoogle Landmarks v1  ·  Apache 2.0",fontSize=11.sp)
         }
-    },confirmButton={Button(apply,enabled=active==null){Text("이 여행 다시 분석")}},
+    },confirmButton={Button(apply,enabled=active==null && !running){Text("이 여행 다시 분석")}},
         dismissButton={TextButton(close){Text(if(active==null) "닫기" else "취소")}})
 }
