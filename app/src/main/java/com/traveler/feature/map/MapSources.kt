@@ -50,7 +50,7 @@ internal fun MapSourceButton(sources: MapSources, modifier: Modifier, onOpen: ()
                 if (sources.status.isNotBlank()) Text(sources.status, color = Atlas.secondary)
                 HorizontalDivider()
                 Text("기본 지도와 행정구역은 Natural Earth, 도시와 산 이름은 GeoNames(CC BY 4.0) 자료를 사용합니다. 지명 일부를 번역하고 위치와 표시 순서를 조정했습니다.")
-                Text("테마 상세 지도는 OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors 자료로 그립니다.")
+                Text("상세 지도는 OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors 자료로 그립니다.")
                 TextButton({ uri.openUri("https://openfreemap.org/") }, contentPadding = PaddingValues(0.dp)) {
                     Text("OpenFreeMap 지도 자료 ↗")
                 }
@@ -58,6 +58,8 @@ internal fun MapSourceButton(sources: MapSources, modifier: Modifier, onOpen: ()
                 TextButton({ runCatching { uri.openUri(osm) } }, contentPadding = PaddingValues(0.dp)) {
                     Text("OpenStreetMap 저작권과 이용 조건 ↗")
                 }
+                TextButton({ uri.openUri("https://github.com/HyeokjaeKwon26/My-Travel-Diary-Maps/releases/tag/charts-v1.0.0") },
+                    contentPadding=PaddingValues(0.dp)) { Text("해안선과 하천 · GSHHG 2.3.7 · LGPL v3+ ↗") }
                 Text("지형과 자연환경", style = MaterialTheme.typography.titleSmall)
                 Text("고도와 음영은 NOAA ETOPO 2022 및 Mapzen / USGS 자료를 사용합니다. 토지 피복은 MODIS MCD12Q1을 가공한 Rolf Simoes / OpenGeoHub 자료(CC BY-SA 4.0), 기후는 Beck 외(2023)의 자료(CC BY 4.0)를 사용합니다.")
                 TextButton({ runCatching { uri.openUri("https://github.com/HyeokjaeKwon26/My-Travel-Diary-Maps") } },

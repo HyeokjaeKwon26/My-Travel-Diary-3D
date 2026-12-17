@@ -1,14 +1,31 @@
 # My Travel Diary 3D
 
-**한국어** · [English](README.en.md) · Android 8.0 이상 · **5.5.0**
+**한국어** · [English](README.en.md) · Android 8.0 이상 · **6.0.0**
 
 휴대폰 사진이나 Google 지도 타임라인으로 여행 일기를 만드세요. 입체 지형 위에서 지나온 길을 다시 따라가고, 여러 여행에서 고른 사진을 한 권의 화보나 음악이 흐르는 영상으로 남길 수 있습니다.
 
-**[Android APK 다운로드](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v5.5.0/My-Travel-Diary-3D-5.5.0.apk)** · [5.5.0 변경 사항](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v5.5.0) · [설치와 사용법](docs/INSTALLATION_3D.md) · [문제 신고](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
+**[Android APK 다운로드](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v6.0.0/My-Travel-Diary-3D-6.0.0.apk)** · [6.0.0 변경 사항](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v6.0.0) · [설치와 사용법](docs/INSTALLATION_3D.md) · [문제 신고](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
 
-<img src="docs/screenshots/5.5.0/playback.png" width="950" alt="그랜드 캐니언 예시 경로 재생" />
+<img src="docs/screenshots/6.0.0/playback.png" width="950" alt="그랜드 캐니언 예시 경로 재생" />
 
-5.5.0에서 그랜드 캐니언 예시 경로를 재생한 미리보기입니다. 아래 휴대폰 화면은 같은 버전의 Android 앱에서 촬영했습니다.
+*6.0.0 렌더러로 그린 그랜드 캐니언 예시 경로입니다. 아래는 Android 에뮬레이터에서 배포용 앱을 실행해 촬영한 화면입니다.*
+
+## 6.0.0에서 바닷가 여행 다시 보기
+
+보스턴에서 공항으로 가는 길을 재생해 보세요. 지도를 확대하면 잘게 꺾이는 해안선과 항구가 보입니다. 기본 지도를 다른 테마로 바꿔도 같은 위치에 육지와 바다를 그립니다.
+
+1. 기존 여행을 열고 **지도 설정 → 오프라인 지도**를 누르세요. 영상 제작 창에서도 같은 메뉴를 열 수 있습니다.
+2. 용량을 확인하고 **지도 받기**를 누르세요. 휴대폰에서 경로를 계산해 필요한 [지도 구역](https://github.com/HyeokjaeKwon26/My-Travel-Diary-Maps/releases/tag/charts-v1.0.0)만 받습니다. Wi-Fi 자동 준비는 선택 사항입니다.
+3. **준비 완료**가 뜨면 재생하세요. 저장한 해안선·호수·하천은 기본 지도와 다섯 테마, 내보낸 영상에 함께 쓰입니다. 여행을 다시 만들 필요가 없습니다.
+
+<table>
+<tr><th>받기 전 용량 확인</th><th>저장한 구역</th><th>오프라인 재생</th></tr>
+<tr><td width="33%"><img src="docs/screenshots/6.0.0/coast.png" width="300" alt="받기 전 용량 확인" /></td><td width="33%"><img src="docs/screenshots/6.0.0/ready.png" width="300" alt="저장한 구역" /></td><td width="33%"><img src="docs/screenshots/6.0.0/coastalplaying.png" width="300" alt="오프라인 재생" /></td></tr>
+</table>
+
+**도로와 건물**은 지도 설정에서 **인터넷 상세 지도**를 켠 다음 재생을 멈추고 해당 구간을 둘러보세요. 여행을 재생하거나 영상을 만들 때는 기기에 있는 자료를 씁니다. 넓은 지역을 보거나 저장한 구역을 벗어나면 내장 지도가 나타납니다.
+
+[5.5.0과 비교한 테스트 결과](docs/VERIFICATION_6_0.md)
 
 ## 사진으로 시작하는 여행 일기
 
@@ -16,23 +33,23 @@
 
 <table>
 <tr><th>여행 서재</th><th>여행 만들기</th><th>여행 일기</th></tr>
-<tr><td width="33%"><img src="docs/screenshots/5.5.0/home.png" width="300" alt="여행 서재" /></td><td width="33%"><img src="docs/screenshots/5.5.0/import.png" width="300" alt="여행 만들기" /></td><td width="33%"><img src="docs/screenshots/5.5.0/journal.png" width="300" alt="여행 일기" /></td></tr>
+<tr><td width="33%"><img src="docs/screenshots/6.0.0/home.png" width="300" alt="여행 서재" /></td><td width="33%"><img src="docs/screenshots/6.0.0/import.png" width="300" alt="여행 만들기" /></td><td width="33%"><img src="docs/screenshots/6.0.0/journal.png" width="300" alt="여행 일기" /></td></tr>
 </table>
 
-## 5.5.0에서 한 해의 여행 묶기
+## 한 해의 여행 묶기
 
 **나의 세계 지도 → 연도 → 연간 하이라이트**를 여세요. 여행이나 달이 바뀌는 곳에 새 장이 시작됩니다. 첫 네 장까지는 한 장의 포스터로도 만들 수 있습니다. 사진 순서를 바꿔 표지를 고르고, 가장자리가 어떻게 잘리는지 확인한 뒤 PNG로 저장하세요.
 
 <table>
 <tr><th>나의 세계 지도</th><th>사진과 장 순서</th><th>포스터 미리보기</th></tr>
-<tr><td width="33%"><img src="docs/screenshots/5.5.0/globe.png" width="300" alt="나의 세계 지도" /></td><td width="33%"><img src="docs/screenshots/5.5.0/album.png" width="300" alt="사진과 장 순서" /></td><td width="33%"><img src="docs/screenshots/5.5.0/poster.png" width="300" alt="포스터 미리보기" /></td></tr>
+<tr><td width="33%"><img src="docs/screenshots/6.0.0/globe.png" width="300" alt="나의 세계 지도" /></td><td width="33%"><img src="docs/screenshots/6.0.0/album.png" width="300" alt="사진과 장 순서" /></td><td width="33%"><img src="docs/screenshots/6.0.0/poster.png" width="300" alt="포스터 미리보기" /></td></tr>
 </table>
 
 **여행 회고 쓰기**는 기기에서 분석한 사진 주제와 여행 기록을 참고해 초안을 만듭니다. 사진 중심과 월별 기록을 오가며 글을 고치고 저장하세요. 분류 결과는 틀릴 수 있습니다. 글을 만들기 위해 사진을 외부 AI 서비스에 보내지 않습니다.
 
 <table>
 <tr><th>연간 여행 통계</th><th>사진 중심 회고</th><th>월별 기록</th></tr>
-<tr><td width="33%"><img src="docs/screenshots/5.5.0/year.png" width="300" alt="연간 여행 통계" /></td><td width="33%"><img src="docs/screenshots/5.5.0/memoir.png" width="300" alt="사진 중심 회고" /></td><td width="33%"><img src="docs/screenshots/5.5.0/months.png" width="300" alt="월별 기록" /></td></tr>
+<tr><td width="33%"><img src="docs/screenshots/6.0.0/year.png" width="300" alt="연간 여행 통계" /></td><td width="33%"><img src="docs/screenshots/6.0.0/memoir.png" width="300" alt="사진 중심 회고" /></td><td width="33%"><img src="docs/screenshots/6.0.0/months.png" width="300" alt="월별 기록" /></td></tr>
 </table>
 
 ## 기존 여행에서 빠진 사진 찾기
@@ -49,23 +66,23 @@
 
 <table>
 <tr><th>작업 메뉴</th><th>사진 다시 고르기</th><th>백업과 복원</th></tr>
-<tr><td width="33%"><img src="docs/screenshots/5.5.0/tasks.png" width="300" alt="작업 메뉴" /></td><td width="33%"><img src="docs/screenshots/5.5.0/modes.png" width="300" alt="사진 다시 고르기" /></td><td width="33%"><img src="docs/screenshots/5.5.0/backup.png" width="300" alt="백업과 복원" /></td></tr>
+<tr><td width="33%"><img src="docs/screenshots/6.0.0/tasks.png" width="300" alt="작업 메뉴" /></td><td width="33%"><img src="docs/screenshots/6.0.0/modes.png" width="300" alt="사진 다시 고르기" /></td><td width="33%"><img src="docs/screenshots/6.0.0/backup.png" width="300" alt="백업과 복원" /></td></tr>
 </table>
 
 ## 지도에서 영상까지
 
-3D의 **위에서 내려다보기**를 켜면 카메라 회전 없이 경로를 따라갑니다. 영상 설정에서 구간당 최대 다섯 지점의 지도 준비 상태를 확인하세요. 상세 지도가 필요한 구간은 먼저 온라인에서 둘러보세요. 영상을 저장할 때는 기기에 있는 지도 자료를 사용합니다.
+3D에서는 지형을 그리는 해상도가 달라져도 재생 화면의 크기는 유지됩니다. 영상 설정의 **지도 준비 상태**에서 구간마다 최대 다섯 지점의 상세 자료를 확인할 수 있습니다.
 
 <table>
 <tr><th>지도 설정</th><th>지도 테마</th><th>영상 만들기</th></tr>
-<tr><td width="33%"><img src="docs/screenshots/5.5.0/settings.png" width="300" alt="지도 설정" /></td><td width="33%"><img src="docs/screenshots/5.5.0/themes.png" width="300" alt="지도 테마" /></td><td width="33%"><img src="docs/screenshots/5.5.0/export.png" width="300" alt="영상 만들기" /></td></tr>
+<tr><td width="33%"><img src="docs/screenshots/6.0.0/settings.png" width="300" alt="지도 설정" /></td><td width="33%"><img src="docs/screenshots/6.0.0/themes.png" width="300" alt="지도 테마" /></td><td width="33%"><img src="docs/screenshots/6.0.0/export.png" width="300" alt="영상 만들기" /></td></tr>
 </table>
 
 **음악에 맞춰 사진 전환**을 켜면 기본 음악에서 소리가 강해지는 지점에 맞춰 사진 길이를 최대 0.18초 조정합니다. 동영상 클립과 직접 지정한 사진 길이는 유지합니다.
 
 <table>
 <tr><th>장면 편집</th><th>음악과 움직임</th><th>공개 전 위치 보호</th></tr>
-<tr><td width="33%"><img src="docs/screenshots/5.5.0/editor.png" width="300" alt="장면 편집" /></td><td width="33%"><img src="docs/screenshots/5.5.0/motion.png" width="300" alt="음악과 움직임" /></td><td width="33%"><img src="docs/screenshots/5.5.0/public.png" width="300" alt="공개 전 위치 보호" /></td></tr>
+<tr><td width="33%"><img src="docs/screenshots/6.0.0/editor.png" width="300" alt="장면 편집" /></td><td width="33%"><img src="docs/screenshots/6.0.0/motion.png" width="300" alt="음악과 움직임" /></td><td width="33%"><img src="docs/screenshots/6.0.0/public.png" width="300" alt="공개 전 위치 보호" /></td></tr>
 </table>
 
 **공개 전 위치 보호**는 출발지, 도착지, 집·직장과 직접 고른 장소 주변을 제외합니다. 반경은 500m, 1km, 2km 중에서 선택하세요. GPS가 불확실한 사진과 동영상은 빠집니다. 공개용 사진 화보와 영상에는 지도나 장소명이 들어가지 않습니다. 사진 속 얼굴과 간판은 직접 확인하세요.
@@ -76,10 +93,10 @@
 
 <table>
 <tr><th>분할 백업</th><th>완성 영상과 저장 공간</th><th>앱 정보</th></tr>
-<tr><td width="33%"><img src="docs/screenshots/5.5.0/folder.png" width="300" alt="분할 백업" /></td><td width="33%"><img src="docs/screenshots/5.5.0/storage.png" width="300" alt="완성 영상과 저장 공간" /></td><td width="33%"><img src="docs/screenshots/5.5.0/about.png" width="300" alt="앱 정보" /></td></tr>
+<tr><td width="33%"><img src="docs/screenshots/6.0.0/folder.png" width="300" alt="분할 백업" /></td><td width="33%"><img src="docs/screenshots/6.0.0/storage.png" width="300" alt="완성 영상과 저장 공간" /></td><td width="33%"><img src="docs/screenshots/6.0.0/about.png" width="300" alt="앱 정보" /></td></tr>
 </table>
 
-[5.5.0 검증 범위와 결과](docs/VERIFICATION_5_5.md)
+[6.0.0 검증 범위와 결과](docs/VERIFICATION_6_0.md)
 
 ## 설치와 업데이트
 
@@ -110,7 +127,7 @@
 
 **[설치·사용 안내](docs/INSTALLATION_3D.md)** · **[다운로드와 버전 소식](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases)** · **[문제·의견 보내기](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)**
 
-지도에는 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), Natural Earth, [GeoNames](https://www.geonames.org/export/) 자료를 사용합니다. [지형](docs/TERRAIN_PACKS.md) · [음악](docs/MUSIC_LICENSES.md) · [AGPL-3.0](LICENSE).
+지도에는 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), Natural Earth, [GSHHG](https://www.soest.hawaii.edu/pwessel/gshhg/), [OpenFreeMap](https://openfreemap.org/), [GeoNames](https://www.geonames.org/export/) 자료를 사용합니다. [지형](docs/TERRAIN_PACKS.md) · [음악](docs/MUSIC_LICENSES.md) · [AGPL-3.0](LICENSE).
 
 개발에 참여하거나 기술 정보를 찾는 분은 **[개발자 문서](docs/DEVELOPMENT.md)**를 참고해 주세요.
 

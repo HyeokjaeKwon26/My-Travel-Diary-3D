@@ -25,6 +25,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
     // Set only by the offline encoder. Interactive map rendering keeps its own style.
     internal var sources: com.traveler.feature.map.MapSources? = null
     private var previousStreets = false
+    private val lighting=com.traveler.feature.video.LightTrack(scene.timeline)
     private var overviewStreets = false
     internal var diary: com.traveler.feature.map.DiaryJourney? = null
     internal var ecology: com.traveler.feature.map.environment.Ecology? = null
@@ -246,7 +247,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
                     float luminance=dot(raw,vec3(.24,.64,.12));
                     vec3 paper=mix(uLand,uWater,water);
                     float detail=clamp((luminance-.84)*.56,-.28,.12);
-                    if(uFilm.y>.5) detail=clamp((luminance-.72)*.78,-.06,.30);
+                    detail=mix(detail,clamp((luminance-.72)*.78,-.06,.30),uFilm.y);
                     vec3 tint=paper+detail*mix(1.0,.46,uFilm.y);
                     tint=mix(tint,raw,mix(.17,.035,uFilm.y));
                     float haze=smoothstep(.52,1.0,gl_FragCoord.y*uFilm.z);
@@ -421,9 +422,9 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         }
         GL.glUseProgram(program); GL.glUniformMatrix4fv(matrixUniform,1,false,matrix,0)
         val light = shot?.light ?: state?.takeUnless { it.isTitleCardActive || it.isEndCardActive }?.let {
-            com.traveler.feature.video.FilmLight.at(it.storyTimeMs, it.currentPosition.latitude, it.currentPosition.longitude)
+            lighting.at(it.progress*scene.timeline.totalStoryDurationSeconds)
         } ?: com.traveler.feature.video.FilmLight.PAPER
-        val dark = if (light.dark) 1f else 0f
+        val dark = light.duskMix
         GL.glUniform4f(filmUniform, 1f, dark, 1f/height, 0f)
         run {
             fun rgb(id: Int, color: Int) = GL.glUniform3f(id, ((color shr 16) and 255)/255f,
@@ -785,7 +786,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
                     textureAllocated=true
                 } else {
                     val oldRequest = resident[mapTexture]
-                    val patch = if (asyncMaps && geoRevision==0L && oldRequest != null)
+                    val patch = if (asyncMaps && !streets.vectorOnly && geoRevision==0L && oldRequest != null)
                         streetPatch(oldRequest,atlas.request,atlas.bitmap.width) else null
                     if (patch == null) GLUtils.texSubImage2D(GL.GL_TEXTURE_2D,0,0,0,atlas.bitmap)
                     else {
@@ -796,7 +797,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
                 }
                 resident[mapTexture]=atlas.request
                 // Film terrain looks obliquely over many texels. Filter distant edges at their own scale.
-                if (filmExport && !smallPreview && theme!=JourneyTheme.PIXEL) {
+                if ((asyncMaps || filmExport && !smallPreview) && theme!=JourneyTheme.PIXEL) {
                     GL.glGenerateMipmap(GL.GL_TEXTURE_2D)
                     GL.glTexParameteri(GL.GL_TEXTURE_2D,GL.GL_TEXTURE_MIN_FILTER,GL.GL_LINEAR_MIPMAP_LINEAR)
                 }

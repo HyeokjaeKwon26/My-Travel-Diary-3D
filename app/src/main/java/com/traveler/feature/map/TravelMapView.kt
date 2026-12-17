@@ -275,6 +275,7 @@ fun TravelMapView(
             }
         }
             val fallbackTheme = LocalMapTheme.current
+            val savedCoasts = com.traveler.feature.map.threed.LocalFallbackChart.current
             val ecology = com.traveler.feature.map.threed.LocalEcology.current
             val artist = remember(fallbackTheme) { if (fallbackTheme.styled) MapArt(context,fallbackTheme) else null }
             // Main Vector Canvas Render View with safe insets (explicit state observation in draw scope)
@@ -299,6 +300,7 @@ fun TravelMapView(
                     )
 
                     artist?.ecology=ecology
+                    renderer.chart=savedCoasts
                     renderer.art=artist
                     renderer.render(
                         canvas = drawContext.canvas.nativeCanvas,
@@ -368,7 +370,7 @@ fun TravelMapView(
                     },
                     onSpeed = {
                         revealControls()
-                        val speeds = listOf(.5f, 1f, 1.5f, 2f, 3f)
+                        val speeds = listOf(.5f, 1f, 1.5f, 2f, 3f, 4f, 8f)
                         playbackSpeed = speeds[(speeds.indexOf(playbackSpeed) + 1) % speeds.size]
                         timeTracker.playbackSpeed = playbackSpeed
                     },

@@ -1,6 +1,6 @@
 # My Travel Diary 3D user guide
 
-[Download 5.5.0 for Android 8.0 or later](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v5.5.0/My-Travel-Diary-3D-5.5.0.apk) · [Screenshots](../README.en.md) · [한국어](INSTALLATION_3D.md)
+[Download 6.0.0 for Android 8.0 or later](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v6.0.0/My-Travel-Diary-3D-6.0.0.apk) · [Screenshots](../README.en.md) · [한국어](INSTALLATION_3D.md)
 
 ## Update without losing a trip
 
@@ -10,6 +10,17 @@ Install the 3D APK over your existing 3D app. The two editions have independent 
 2. Open the app online. If the startup check is off or the prompt does not appear, use **ⓘ → 업데이트 확인** at the top of the library.
 3. Tap **업데이트 다운로드**. Once the file and signature have been verified, tap **설치** and confirm in Android.
 4. Open an existing trip. Reanalysis is optional. If installation fails, check the edition, available space and Android installer permissions before trying again. Keep the installed app and its data.
+
+## Save a map before a trip in 6.0.0
+
+1. Open a saved trip. Go to map settings and select **오프라인 지도**. The movie setup screen offers the same option.
+2. Check the region count and download size, then tap **지도 받기**. The phone calculates which regions cover the route. Several trips can share one region.
+3. Once the panel says **준비 완료**, turn off the connection and replay the trip. Zoom in to see saved coastlines, lakes and rivers. The default map, all five themes and movie export use the same files.
+4. **저장한 구역 관리** removes the selected regions for all trips that share them. Trips and photos stay in place. The built-in map covers missing regions.
+
+Automatic preparation is optional. When enabled, opening a trip on unmetered Wi-Fi downloads the missing regions. If a transfer stops, completed regions remain available. Tap **지도 받기** again to resume.
+
+For city streets and buildings, turn on **인터넷 상세 지도** and explore while paused. The app caches visible street details separately. Finish preparing the map before starting a new export. Previously saved videos stay as they were.
 
 ## Start with your photos or Timeline
 

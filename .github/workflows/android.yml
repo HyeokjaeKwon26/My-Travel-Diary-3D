@@ -21,10 +21,32 @@ jobs:
       - name: Install Android SDK platform
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;35.0.0' >/dev/null
+      - name: Prepare the two Android runtimes used by Robolectric
+        run: |
+          set -euo pipefail
+          sdk="$RUNNER_TEMP/robolectric"
+          mkdir -p "$sdk"
+          runtime() {
+            local file="android-all-instrumented-$1.jar"
+            curl --fail --show-error --silent --location --retry 3 --max-time 150 \
+              "https://repo.maven.apache.org/maven2/org/robolectric/android-all-instrumented/$1/$file" \
+              --output "$sdk/$file"
+            printf '%s  %s\n' "$2" "$sdk/$file" | sha256sum --check
+          }
+          runtime 13-robolectric-9030017-i4 12464e78dbbaf28680d6c8584e60bc069254866d92dffa426714cbcf4f7bf487
+          runtime 14-robolectric-10818077-i4 a363bb010a3e81e5c45b937020b395f4db0fb00d5bc6aa44c7b5afc4d15c9c89
       - name: Unit tests, debug APK and lint
         run: |
+          export JAVA_TOOL_OPTIONS="-Drobolectric.dependency.dir=$RUNNER_TEMP/robolectric"
+          cat > "$RUNNER_TEMP/test-status.gradle" <<'GROOVY'
+          allprojects {
+              tasks.withType(Test).configureEach {
+                  testLogging.events "started", "failed", "skipped"
+              }
+          }
+          GROOVY
           chmod +x gradlew
-          ./gradlew testDebugUnitTest assembleDebug lintDebug --max-workers=1 '-Dorg.gradle.jvmargs=-Xmx3g -Dfile.encoding=UTF-8' -Pkotlin.compiler.execution.strategy=in-process --console=plain
+          ./gradlew -I "$RUNNER_TEMP/test-status.gradle" testDebugUnitTest assembleDebug lintDebug --max-workers=1 '-Dorg.gradle.jvmargs=-Xmx3g -Dfile.encoding=UTF-8' -Pkotlin.compiler.execution.strategy=in-process --console=plain
       - name: Optimized release APK and packaged contracts
         run: |
           ./gradlew assembleRelease --max-workers=1 '-Dorg.gradle.jvmargs=-Xmx3g -Dfile.encoding=UTF-8' -Pkotlin.compiler.execution.strategy=in-process --console=plain

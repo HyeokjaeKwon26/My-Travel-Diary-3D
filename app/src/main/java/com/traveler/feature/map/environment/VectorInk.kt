@@ -83,9 +83,8 @@ internal object VectorInk {
                 layer(r.sub())?.let { layers.add(it) }
             } else r.skip(tag)
         }
-        val pixel = theme == JourneyTheme.PIXEL
         val pen = Paint().apply {
-            isAntiAlias = !pixel
+            isAntiAlias = true
             strokeJoin = Paint.Join.ROUND
             strokeCap = Paint.Cap.ROUND
         }
@@ -154,8 +153,8 @@ internal object VectorInk {
                             x += stream.delta()
                             y += stream.delta()
                             require(x in -layer.size..2*layer.size && y in -layer.size..2*layer.size)
-                            val px = if (pixel) round(x*scale/2)*2 else x*scale
-                            val py = if (pixel) round(y*scale/2)*2 else y*scale
+                            val px = x*scale
+                            val py = y*scale
                             if (word and 7 == 1) path.moveTo(px,py) else path.lineTo(px,py)
                         }
                         7 -> { check(count == 1); path.close() }

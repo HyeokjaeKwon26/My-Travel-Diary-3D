@@ -82,3 +82,8 @@ and reliable correction of GPS errors along a cliff remain future work.
 
 Outside available grids, a globe is shown without detailed relief. Flight height
 without recorded altitude is a visual arc only and is not reported as a measurement.
+
+
+## 6.0.0 · Regional shorelines
+
+At close scales, optional [regional files and builder](https://github.com/HyeokjaeKwon26/My-Travel-Diary-Maps/releases/tag/charts-v1.0.0) supply shorelines, lakes and river lines from [GSHHG 2.3.7](https://www.soest.hawaii.edu/pwessel/gshhg/) by Paul Wessel and Walter H. F. Smith, with WDBII rivers. See the source notice and LGPL license in [assets/charts](../app/src/main/assets/charts/). The app uses a 16 by 16 Mercator grid. Each region contains 256 indexed cells. Coordinates wrap at the antimeridian. At wider scales the renderer blends back to bundled geography. Administrative boundaries remain generalized. These data are unsuitable for navigation.

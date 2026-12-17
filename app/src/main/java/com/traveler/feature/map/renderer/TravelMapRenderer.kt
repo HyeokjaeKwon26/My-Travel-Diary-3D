@@ -389,6 +389,7 @@ class TravelMapRenderer(
         return prep
     }
 
+    internal var chart: com.traveler.feature.map.environment.ChartLayer? = null
     internal var art: com.traveler.feature.map.MapArt? = null
 
     fun render(
@@ -521,6 +522,10 @@ class TravelMapRenderer(
                     canvas.drawPath(reusablePath, coastlinePaint)
                 }
             }
+
+            chart?.draw(canvas, vpMinX-insetsLeft/scaleX, vpMinY-insetsTop/scaleY,
+                viewport.contentW/viewport.spanX,viewport.contentH/viewport.spanY,
+                basemapPaint.color,lakePaint.color,art)
 
             // 3B. Regional Boundaries (Country Borders & US State Lines)
             for (boundary in activeBasemap.boundaries) {

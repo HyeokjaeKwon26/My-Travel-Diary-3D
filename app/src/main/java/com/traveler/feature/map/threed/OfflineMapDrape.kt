@@ -11,6 +11,8 @@ import kotlin.math.*
 class OfflineMapDrape(context: Context, theme: com.traveler.feature.map.JourneyTheme = com.traveler.feature.map.JourneyTheme.ORIGINAL) {
     internal val art = if (theme.styled) com.traveler.feature.map.MapArt(context,theme,groundOnly=true) else null
     private val maps = BundledBasemapCache.load(context)
+    private val chart by lazy { com.traveler.feature.map.environment.ChartLayer(
+        com.traveler.feature.map.environment.ChartStore.snapshot(context)) }
     private val base = maps.first
     private val detail = maps.second
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -76,6 +78,7 @@ class OfflineMapDrape(context: Context, theme: com.traveler.feature.map.JourneyT
         polygons(detail.polygons,true)
         // Water is above urban areas, including islands/holes preserved by even-odd paths.
         polygons(base.polygons.filter { it.isLake })
+        val coastMix=chart.draw(canvas,w.x,w.y,scale,scale,art?.theme?.land ?: LAND,art?.theme?.water ?: WATER,art)
         art?.relief(canvas)
         val named = mutableListOf<Triple<String, Float, Float>>()
         fun lines(lines: List<PreparedBasemapBoundary>) {
@@ -83,8 +86,9 @@ class OfflineMapDrape(context: Context, theme: com.traveler.feature.map.JourneyT
             for (b in lines) for (shift in -1..1) {
                 if (!intersects(b.minWx,b.maxWx,b.minWy,b.maxWy,shift)) continue
                 path.reset(); line(b.worldCoords,shift,false)
+                if (b.boundaryType=="RIVER" && coastMix>=1f) continue
                 if (b.boundaryType == "RIVER" && art != null) {
-                    art.river(canvas,path,b.name)
+                    art.river(canvas,path,b.name,1f-coastMix)
                     continue
                 }
                 when(b.boundaryType) {
@@ -92,7 +96,7 @@ class OfflineMapDrape(context: Context, theme: com.traveler.feature.map.JourneyT
                         paint.color = if (film) Color.rgb(203,199,179) else ROAD_EDGE; paint.strokeWidth = if (film) 4.5f else 6f; canvas.drawPath(path,paint)
                         paint.color = ROAD; paint.strokeWidth = if (film) 2.7f else 3.5f
                     }
-                    "RIVER" -> { paint.color = WATER_LINE; paint.strokeWidth = 3f }
+                    "RIVER" -> { paint.color = WATER_LINE; paint.alpha=(255*(1f-coastMix)).toInt(); paint.strokeWidth = 3f }
                     else -> { paint.color = BORDER; paint.strokeWidth = 1.7f }
                 }
                 canvas.drawPath(path,paint)

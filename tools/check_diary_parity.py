@@ -2,7 +2,20 @@
 from pathlib import Path
 import sys
 
-FILES = ['app/src/main/java/com/traveler/feature/atlas/PublicAreas.kt',
+FILES = ['app/src/main/java/com/traveler/feature/map/environment/ChartLayer.kt',
+         'app/src/main/java/com/traveler/feature/map/environment/ChartPanel.kt',
+         'app/src/main/java/com/traveler/feature/map/environment/ChartStore.kt',
+         'app/src/main/java/com/traveler/feature/map/environment/DetailZoom.kt',
+         'app/src/main/java/com/traveler/feature/map/environment/VectorInk.kt',
+         'app/src/main/java/com/traveler/feature/map/environment/GeoDetail.kt',
+         'app/src/main/java/com/traveler/feature/map/environment/DetailSwitch.kt',
+         'app/src/main/java/com/traveler/feature/map/environment/EnvironmentRelease.kt',
+         'app/src/test/java/com/traveler/feature/map/environment/ChartPlanningTest.kt',
+         'app/src/main/assets/charts/index.tsv',
+         'app/src/main/assets/charts/LICENSE.TXT',
+         'app/src/main/assets/charts/COPYINGv3',
+         'app/src/main/assets/charts/COPYING.LESSERv3',
+         'app/src/main/java/com/traveler/feature/atlas/PublicAreas.kt',
          'app/src/main/java/com/traveler/feature/atlas/PublicReview.kt',
          'app/src/main/java/com/traveler/feature/atlas/Memoir.kt',
          'app/src/main/java/com/traveler/feature/atlas/Poster.kt',

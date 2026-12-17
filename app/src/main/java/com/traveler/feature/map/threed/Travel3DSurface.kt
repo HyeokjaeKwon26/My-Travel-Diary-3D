@@ -37,11 +37,7 @@ fun Travel3DSurface(scene: SceneGeometry, state: TravelPlaybackState?, calm: Boo
             renderMode=GLSurfaceView.RENDERMODE_WHEN_DIRTY
             addOnLayoutChangeListener { _,_,_,_,_,_,_,_,_ ->
                 bridge.detailWidth=width;bridge.detailHeight=height
-                if(width>0 && height>0) holder.setFixedSize((width*bridge.quality.scale).toInt().coerceAtLeast(1),(height*bridge.quality.scale).toInt().coerceAtLeast(1))
             }
-            bridge.onQuality={ scale -> post {
-                if(width>0 && height>0) holder.setFixedSize((width*scale).toInt().coerceAtLeast(1),(height*scale).toInt().coerceAtLeast(1))
-            } }
         }
     }
     SideEffect {
@@ -103,14 +99,17 @@ private class SceneBridge(val context: android.content.Context,val scene: SceneG
     fun updateNetwork() { streets?.setActive(internetMaps && resumed) }
     fun stopNetwork() { resumed=false;streets?.close() }
     val quality=RenderQuality((context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager).isLowRamDevice)
-    var onQuality:(Float)->Unit={}
+    private var output=PlaybackTarget()
     var qualityStatus:(String)->Unit={}
     private var qualityFrames=0
     private val power=context.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager
     private var width=1;private var height=1
     private var renderer:TravelGlRenderer?=null
     private val main=android.os.Handler(android.os.Looper.getMainLooper())
-    override fun onSurfaceCreated(gl:GL10?,config:EGLConfig?) = initializeScene(false)
+    override fun onSurfaceCreated(gl:GL10?,config:EGLConfig?) {
+        output=PlaybackTarget()
+        initializeScene(false)
+    }
 
     private fun initializeScene(switching: Boolean) {
         try {
@@ -118,7 +117,7 @@ private class SceneBridge(val context: android.content.Context,val scene: SceneG
             main.post { onReady(false) }
             renderer?.release()
             streets?.close()
-            val session=StreetMapSession(context,network=true,theme=theme) { main.post { mapChanged() } }
+            val session=StreetMapSession(context,network=true,theme=theme,vectorOnly=true) { main.post { mapChanged() } }
             streets=session;updateNetwork()
             renderer=TravelGlRenderer(context,scene,session,asyncMaps=true,onMapReady={ main.post { if(resumed) refreshAction() } }).also { it.theme = theme; it.primeAtlas = switching || theme.styled; it.initialize() }
         }
@@ -135,17 +134,19 @@ private class SceneBridge(val context: android.content.Context,val scene: SceneG
             renderer?.sources=sources
             renderer?.motionMode=motion
             renderer?.playbackRate=speed
-            renderer?.render(width,height,state,calm,mapScale,maxOf(width,detailWidth),maxOf(height,detailHeight))
+            output.draw(width,height,quality.scale) { w,h ->
+                renderer?.render(w,h,state,calm,mapScale,maxOf(width,detailWidth),maxOf(height,detailHeight))
+            }
             main.removeCallbacks(blendFrame)
             if (renderer?.blending==true) main.postDelayed(blendFrame,quality.frameIntervalMs)
             if(renderer?.mapAvailable==true && firstFrame) { firstFrame=false;main.post { onReady(true) } }
             val thermal=android.os.Build.VERSION.SDK_INT>=29 && power.currentThermalStatus>=android.os.PowerManager.THERMAL_STATUS_MODERATE
-            if(quality.observe((System.nanoTime()-started)/1_000_000.0,thermal,power.isPowerSaveMode)) onQuality(quality.scale)
+            quality.observe((System.nanoTime()-started)/1_000_000.0,thermal,power.isPowerSaveMode)
             if (++qualityFrames % 60 == 0) main.post { qualityStatus("${quality.mode.label} · 해상도 ${(quality.scale*100).toInt()}%${if (thermal) " · 발열로 품질 조절 중" else ""}") }
         }
         catch(e:Exception) { renderer?.release();renderer=null; main.post { onError(e.message ?: "3D rendering failed") } }
     }
-    fun release() { main.removeCallbacks(blendFrame);renderer?.release();renderer=null }
+    fun release() { output.release();main.removeCallbacks(blendFrame);renderer?.release();renderer=null }
 }
 
 /** Coalesce updates to 30 fps, retaining the final seek even when playback stops. */

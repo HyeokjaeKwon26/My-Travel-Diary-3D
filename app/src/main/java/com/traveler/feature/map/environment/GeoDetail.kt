@@ -22,7 +22,8 @@ internal class GeoDetail(private val directory: File, private val live: Boolean,
         val name get() = "$z-$x-$y.mvt"
     }
     private class Ink(val image: Bitmap, val arrived: Long = android.os.SystemClock.uptimeMillis())
-    private val cache = LruCache<Key,Ink>(32)
+    private val cache = LruCache<Key,Ink>(48)
+    @Volatile private var upcoming=emptyList<Key>()
     private val disk = Channel<Unit>(Channel.CONFLATED)
     private val remote = Channel<Unit>(Channel.CONFLATED)
     private val frozen = if (live) null else directory.list()?.filter { it.endsWith(".mvt") }?.toSet().orEmpty()
@@ -39,12 +40,18 @@ internal class GeoDetail(private val directory: File, private val live: Boolean,
                 for (signal in disk) {
                     val keys = visible
                     var dirty = false
-                    for (key in keys) {
+                    for (key in (keys+upcoming).distinct()) {
                         if (keys !== visible || !isActive) break
                         var k = key
-                        while (k.z >= max(6,key.z-3) && cache.get(k) == null) {
-                            if (read(k)) { dirty=true; break }
-                            k = k.parent()
+                        var found=false
+                        while (k.z >= max(6,key.z-4)) {
+                            if (cache.get(k)!=null) found=true
+                            else if (read(k)) { found=true;dirty=true }
+                            k=k.parent()
+                        }
+                        if (!found && key.z<14) for (dx in 0..1) for (dy in 0..1) {
+                            val child=Key(key.z+1,key.x*2+dx,key.y*2+dy)
+                            if (cache.get(child)==null && read(child)) dirty=true
                         }
                     }
                     if (dirty) publish()
@@ -152,6 +159,13 @@ internal class GeoDetail(private val directory: File, private val live: Boolean,
         if (active) remote.trySend(Unit)
     }
 
+    // Warming never feeds the HTTP channel.
+    fun warm(keys:List<Key>) {
+        if (!live || keys==upcoming) return
+        upcoming=keys
+        disk.trySend(Unit)
+    }
+
     fun viewport(keys: List<Key>) {
         if (!live || keys==visible) return
         visible=keys
@@ -163,9 +177,9 @@ internal class GeoDetail(private val directory: File, private val live: Boolean,
     fun draw(c: Canvas, left: Double, top: Double, span: Double, height: Double,
              invalidate: (() -> Unit)? = null): Boolean {
         if ((live && cache.size()==0) || frozen?.isEmpty()==true || span<=0 || height<=0) return false
-        val zoom = if (live) visible.firstOrNull()?.z ?: return false
-            else ceil(log2(max(c.width,c.height)/256.0/max(span,height))).toInt().coerceAtMost(14)
-        if (zoom < 6 || max(span,height)*(1 shl zoom) > 36) return false
+        val detail=DetailZoom.at(max(span,height),max(c.width,c.height))
+        val zoom=detail.level
+        if(detail.strength<=0f) return false
         val n=1 shl zoom
         val w=c.width / (span*n)
         val h=c.height / (height*n)
@@ -185,16 +199,21 @@ internal class GeoDetail(private val directory: File, private val live: Boolean,
                 val target = RectF(x.toFloat(),y.toFloat(),(x+w).toFloat(),(y+h).toFloat())
                 val exact = lookup(key)
                 // 3D dissolves the entire atlas. Live Canvas can also fade individual arrivals.
-                val mix = if (exact==null) 0f else if (invalidate==null || !live) 1f
-                    else ((now-exact.arrived)/360f).coerceIn(0f,1f)
-                if (mix < 1f) {
-                    fading = fading || exact!=null
-                    filter.alpha = (255*(1f-mix)).roundToInt()
+                val arrival = if (exact==null) 0f else if (invalidate==null || !live) 1f
+                    else DetailZoom.smooth((now-exact.arrived)/380.0)
+                var mix=arrival
+                if (arrival < 1f || detail.mix<1f) {
+                    fading = fading || exact!=null && arrival<1f
+                    filter.alpha=(255*detail.strength*(1f-arrival)).roundToInt()
                     var ancestor = key.parent()
                     var found = false
-                    while (ancestor.z >= max(6,zoom-3)) {
+                    while (ancestor.z >= max(6,zoom-4)) {
                         val ink = lookup(ancestor)?.image
                         if (ink != null) {
+                            // Never fade to a missing parent. Carry the closest available
+                            // ancestor across consecutive missing levels.
+                            mix=arrival*detail.mix
+                            filter.alpha=(255*detail.strength*(1f-mix*mix)).roundToInt()
                             val step=ink.width shr (zoom-ancestor.z)
                             val sx=(key.x*step)%ink.width
                             val sy=(key.y*step)%ink.height
@@ -205,7 +224,7 @@ internal class GeoDetail(private val directory: File, private val live: Boolean,
                         }
                         ancestor=ancestor.parent()
                     }
-                    if (!found && zoom<14) {
+                    if (!found && zoom<14 && arrival<1f) {
                         for (dx in 0..1) for (dy in 0..1) {
                             val child=lookup(Key(zoom+1,key.x*2+dx,key.y*2+dy))?.image ?: continue
                             val ax=x+dx*w/2
@@ -217,7 +236,7 @@ internal class GeoDetail(private val directory: File, private val live: Boolean,
                     }
                 }
                 if (exact != null) {
-                    filter.alpha=(255*mix).roundToInt()
+                    filter.alpha=(255*mix*detail.strength).roundToInt()
                     c.drawBitmap(exact.image,null,target,filter)
                     painted=true
                 }

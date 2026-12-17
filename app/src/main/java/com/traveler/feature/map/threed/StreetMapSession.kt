@@ -20,7 +20,7 @@ class StreetMapSession(context:Context,private val network:Boolean=false,
                        cacheDirectory:File=File(context.cacheDir,"street_maps_v1"),
                        private val connectionFactory:(StreetTile)->HttpURLConnection={ tile ->
                            URL("https://tile.openstreetmap.org/${tile.z}/${tile.x}/${tile.y}.png").openConnection() as HttpURLConnection
-                       }, theme: JourneyTheme = JourneyTheme.ORIGINAL, private val changed:()->Unit={}) {
+                       }, theme: JourneyTheme = JourneyTheme.ORIGINAL, internal val vectorOnly:Boolean=false, private val changed:()->Unit={}) {
     private val directory=cacheDirectory.apply { mkdirs() }
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.IO)
     private val lock=Any()
@@ -38,14 +38,14 @@ class StreetMapSession(context:Context,private val network:Boolean=false,
     @Volatile var status="Reference map · loading street detail";private set
     @Volatile var detailCount=0;private set
     val version get()=revision.get()
-    internal val geo = if (theme.styled) GeoDetail(directory,network,theme,scope) {
+    internal val geo = if (vectorOnly || theme.styled) GeoDetail(directory,network,theme,scope) {
         if (!closed) { revision.incrementAndGet(); changed() }
     } else null
     private val permissions = if (geo != null && network) context.getSharedPreferences("vector_detail",0) else null
     private val consent = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _,_ -> updatePermission() }
     private fun updatePermission() { geo?.allow(!closed && active && permissions?.getBoolean("allow",false) == true) }
     init { permissions?.registerOnSharedPreferenceChangeListener(consent) }
-    private val snapshot=if(network)null else directory.listFiles()?.filter { it.extension=="png" }?.map { it.nameWithoutExtension }?.toSet().orEmpty()
+    private val snapshot=if(network || vectorOnly)null else directory.listFiles()?.filter { it.extension=="png" }?.map { it.nameWithoutExtension }?.toSet().orEmpty()
 
     // A separate, conflated disk queue must never wait behind an HTTP timeout.
     // Only request() can change the network viewport. Warm-up is strictly read-only.
@@ -53,7 +53,7 @@ class StreetMapSession(context:Context,private val network:Boolean=false,
     @Volatile private var ahead: StreetTilePlan? = null
     private val arrivals = HashMap<StreetTile, Long>()
     private val missingUntil = LinkedHashMap<StreetTile, Long>()
-    init { if (network) scope.launch {
+    init { if (network && !vectorOnly) scope.launch {
         for (signal in diskQueue) {
             val visible = wanted
             val upcoming = ahead
@@ -90,6 +90,14 @@ class StreetMapSession(context:Context,private val network:Boolean=false,
 
     fun prepareCached(plan: StreetTilePlan?) {
         if (!network || closed || ahead == plan) return
+        if (vectorOnly) {
+            ahead=plan
+            geo?.warm(plan?.tiles.orEmpty().mapNotNull { t ->
+                val d=(t.z-14).coerceAtLeast(0)
+                if(t.z<6) null else GeoDetail.Key(t.z-d,t.x shr d,t.y shr d)
+            }.distinct())
+            return
+        }
         ahead=plan
         if (plan!=null) diskQueue.trySend(Unit)
     }
@@ -111,7 +119,7 @@ class StreetMapSession(context:Context,private val network:Boolean=false,
 
 
 
-    init { if(network) scope.launch {
+    init { if(network && !vectorOnly) scope.launch {
         while(isActive) {
             val plan=wanted
             if(plan!=null && active) {
@@ -166,6 +174,10 @@ class StreetMapSession(context:Context,private val network:Boolean=false,
                 val d = (t.z-14).coerceAtLeast(0)
                 if (t.z < 6) null else GeoDetail.Key(t.z-d,t.x shr d,t.y shr d)
             }.distinct())
+        }
+        if (vectorOnly) {
+            status=if ((geo?.revision ?: 0L)>0L) "상세 벡터 지도" else "내장 지도"
+            return
         }
         if (network) diskQueue.trySend(Unit)
         requestedTile?.let { if(it !in plan.tiles) cancelConnection() }

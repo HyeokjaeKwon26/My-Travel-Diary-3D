@@ -22,6 +22,7 @@ import com.traveler.feature.map.renderer.*
 import com.traveler.feature.map.story.TravelStoryTimeline
 import kotlinx.coroutines.*
 
+internal val LocalFallbackChart = androidx.compose.runtime.compositionLocalOf<com.traveler.feature.map.environment.ChartLayer?> { null }
 internal val LocalEcology = androidx.compose.runtime.compositionLocalOf<com.traveler.feature.map.environment.Ecology?> { null }
 
 @Composable
@@ -36,6 +37,7 @@ fun Map3DLayer(model:TravelMapRenderModel,timeline:TravelStoryTimeline,state:Tra
     var motion by remember { mutableStateOf(MapMotion.restore(preferences.getString("motion",null))) }
     val offline = motion==MapMotion.OFFLINE
     val theme = com.traveler.feature.map.LocalMapTheme.current
+    val charts = com.traveler.feature.map.environment.rememberCharts(model,playing,offline)
     val environment = com.traveler.feature.map.environment.rememberEnvironment(model,theme.styled,offline,playing)
     val ecology = environment.current?.frame(state)
     var qualityMode by remember { mutableStateOf(runCatching { QualityMode.valueOf(preferences.getString("qualityMode", "AUTO")!!) }.getOrDefault(QualityMode.AUTO)) }
@@ -84,18 +86,20 @@ fun Map3DLayer(model:TravelMapRenderModel,timeline:TravelStoryTimeline,state:Tra
             catch(e:Exception) { message=e.message ?: "Could not import terrain pack" }
         }
     }
-    val scene by produceState<SceneGeometry?>(null,model,timeline,packs) {
+    val scene by produceState<SceneGeometry?>(null,model,timeline,packs,charts?.generation ?: 0L) {
         value=withContext(Dispatchers.Default) { SceneGeometry(model,timeline,packs) }
     }
     Box(Modifier.fillMaxSize()) {
         if(use3D) {
             if(scene!=null && (!theme.styled || ecology!=null)) androidx.compose.runtime.CompositionLocalProvider(
                 LocalEcology provides ecology
-            ) { Travel3DSurface(scene!!,state,calm,Modifier.fillMaxSize(),mapScale,internetMaps && !offline,{mapStatus=it},{sceneReady=it},qualityMode,{qualityStatus=it},
+            ) { Travel3DSurface(scene!!,state,calm,Modifier.fillMaxSize(),mapScale,internetMaps && !offline && !playing,{mapStatus=it},{sceneReady=it},qualityMode,{qualityStatus=it},
                 motion, if (playing) playbackSpeed else 0f) {
                 message=it;use3D=false
             } } else CircularProgressIndicator(Modifier.align(Alignment.Center))
-        } else androidx.compose.runtime.CompositionLocalProvider(LocalEcology provides ecology) { fallback() }
+        } else androidx.compose.runtime.CompositionLocalProvider(
+            LocalEcology provides ecology, LocalFallbackChart provides charts
+        ) { fallback() }
         if(use3D && !sceneReady) Column(Modifier.align(Alignment.Center),horizontalAlignment=Alignment.CenterHorizontally) {
             CircularProgressIndicator()
             Text("지도를 준비하고 있습니다",Modifier.padding(8.dp))
@@ -122,9 +126,10 @@ fun Map3DLayer(model:TravelMapRenderModel,timeline:TravelStoryTimeline,state:Tra
                 .padding(start = 12.dp, bottom = if (state == null) 60.dp else controlsBottomInset + 52.dp)
                 .background(Color(0xDE101A22), RoundedCornerShape(8.dp)).padding(horizontal = 7.dp, vertical = 4.dp))
     }
-    if(showOptions) AlertDialog(onDismissRequest=onDismissOptions,title={Text("3D map & terrain")},text={
+    if(showOptions) AlertDialog(onDismissRequest=onDismissOptions,title={Text("3D 지도와 지형")},text={
         Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             com.traveler.feature.map.ThemePicker()
+            com.traveler.feature.map.environment.ChartPanel(model,offline)
             com.traveler.feature.map.environment.EnvironmentPanel(environment, offline)
             MapMotionPicker(motion) { motion=it;preferences.edit().putString("motion",it.name).apply() }
             HorizontalDivider()
@@ -158,20 +163,18 @@ fun Map3DLayer(model:TravelMapRenderModel,timeline:TravelStoryTimeline,state:Tra
             TextButton(onClick={use3D=!use3D}) { Text(if(use3D) "Switch to 2D map" else "Switch to 3D map") }
             Text("Camera: north up. The map follows your location without rotating or arrival zooms.",fontSize=12.sp)
             Text("다음 구간은 기기에 저장된 지도만 미리 읽습니다. 재생 지도 설정은 영상 내보내기와 별개입니다.",fontSize=12.sp)
-            Row(verticalAlignment=Alignment.CenterVertically) {
-                Text("인터넷 상세 지도",Modifier.weight(1f),fontSize=13.sp)
-                Switch(checked=internetMaps && !offline,enabled=!offline,onCheckedChange={internetMaps=it;preferences.edit().putBoolean("internetMaps",it).apply()})
+
+            com.traveler.feature.map.environment.DetailSwitch(internetMaps,offline) {
+                internetMaps=true; preferences.edit().putBoolean("internetMaps",true).apply()
             }
-            Text("Roads and place names load for the visible screen only, using Wi-Fi or mobile data. Viewed tiles are cached (up to 96 MB). Unseen offline areas use the reference map. Video uses cached detail without downloading new map areas.",fontSize=11.sp)
+            Text("일시 정지 중에 보이는 지역을 준비합니다. 이동 중과 영상 제작 중에는 저장된 지도만 사용합니다.",fontSize=11.sp)
             TextButton(onClick={picker.launch(arrayOf("application/json","application/octet-stream"))}) { Text("Advanced: import terrain file") }
             TextButton(onClick={action { TerrainRepository.clearImported(context);packs=plan?.let { JourneyTerrain.load(context,it.key) } ?: TerrainRepository.load(context) }}) { Text("Remove imported terrain packs") }
             Text("Terrain: Mapzen / USGS and regional contributors. Tile requests reveal the requested area and IP to the provider; photos and Timeline files are never uploaded.",fontSize=11.sp)
             TextButton(onClick={credits=true}) { Text("Terrain data sources & credits") }
             Text("Outside stored regions the globe has no detailed relief. Terrain height is estimated, not measured vehicle altitude.",fontSize=11.sp)
-            if (theme.styled) com.traveler.feature.map.environment.DetailSwitch(internetMaps,offline) {
-                internetMaps=true; preferences.edit().putBoolean("internetMaps",true).apply()
-            }
-            Text("Street map: © OpenStreetMap contributors. Reference map: Natural Earth. Map requests reveal the visible area and your IP to OpenStreetMap; Timeline files and photos stay local.",fontSize=11.sp)
+
+            Text("© OpenStreetMap contributors · OpenFreeMap · Natural Earth · GSHHG",fontSize=11.sp)
             TextButton(onClick={uriHandler.openUri("https://www.openstreetmap.org/fixthemap")}) { Text("Report a map issue") }
             message?.let { Text(it,fontSize=11.sp) }
         }

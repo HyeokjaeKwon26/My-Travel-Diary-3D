@@ -23,7 +23,7 @@ internal fun cacheCell(point: GeoPoint,z: Int): String {
 }
 internal data class Coverage(val label:String,val matches:Int,val count:Int,val heights:Int)
 private fun scan(c: Context, model: TravelMapRenderModel, styled:Boolean):List<Coverage> {
-    val suffix = if (styled) ".mvt" else ".png"
+    val suffix = ".mvt"
     val names = File(c.cacheDir,"street_maps_v1").list().orEmpty().filter { it.endsWith(suffix) }.toHashSet()
     val heights = File(c.filesDir,"terrain_tiles_v2").list().orEmpty().toHashSet()
     fun row(label:String, samples:List<GeoPoint>):Coverage {
@@ -59,6 +59,7 @@ private fun scan(c: Context, model: TravelMapRenderModel, styled:Boolean):List<C
         value = withContext(Dispatchers.IO) { scan(c,model,styled) }
     }
     val samples = rows.orEmpty().sumOf { it.count }
+    com.traveler.feature.map.environment.ChartPanel(model)
     if (samples==0) return
     val covered = rows.orEmpty().sumOf { it.matches }
     OutlinedButton({ revision++; expanded=true },Modifier.fillMaxWidth()){
@@ -67,7 +68,7 @@ private fun scan(c: Context, model: TravelMapRenderModel, styled:Boolean):List<C
     if (expanded) AlertDialog(onDismissRequest={expanded=false}, title={Text("구간별 지도 준비 상태")},text={
         Column {
             Text("경로에서 구간당 최대 다섯 지점을 골라 기기에 저장된 " +
-                (if (styled) "테마 상세 자료" else "상세 지도") + "를 확인합니다. 화면 배율과 실제 이동 경로에 따라 달라질 수 있습니다.",style=MaterialTheme.typography.bodySmall)
+                "상세 벡터 지도" + "를 확인합니다. 화면 배율과 실제 이동 경로에 따라 달라질 수 있습니다.",style=MaterialTheme.typography.bodySmall)
             LazyColumn(Modifier.heightIn(max=328.dp)) {
                 items(rows.orEmpty()) { row ->
                     HorizontalDivider(Modifier.padding(vertical=10.dp))

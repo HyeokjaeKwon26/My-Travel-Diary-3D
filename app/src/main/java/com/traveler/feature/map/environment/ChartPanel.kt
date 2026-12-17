@@ -1,0 +1,123 @@
+package com.traveler.feature.map.environment
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.traveler.feature.map.renderer.TravelMapRenderModel
+import kotlinx.coroutines.*
+import java.util.Locale
+
+private data class LocalCoverage(val ids:Set<Int>,val installed:Set<Int>,val bytes:Long,val disk:Long)
+private fun readable(n:Long) = String.format(Locale.ROOT,"%.2f MB",n/1_000_000.0)
+private fun unmetered(c:Context):Boolean {
+    val net=c.getSystemService(ConnectivityManager::class.java)
+    val caps=net.getNetworkCapabilities(net.activeNetwork) ?: return false
+    return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
+        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+}
+
+/** Read the saved map before playback. No mid-scene swaps, including partial downloads. */
+@Composable internal fun rememberCharts(model:TravelMapRenderModel, playing:Boolean, offline:Boolean):ChartLayer? {
+    val app=LocalContext.current.applicationContext
+    val revision by ChartStore.revision.collectAsState()
+    var layer by remember(model) { mutableStateOf<ChartLayer?>(null) }
+    var mounted by remember(model) { mutableIntStateOf(-1) }
+    LaunchedEffect(model,playing,offline,revision) {
+        if (playing && layer!=null) return@LaunchedEffect
+        val prefs=app.getSharedPreferences("offline_charts",0)
+        val ids=withContext(Dispatchers.Default) { ChartRoute.plan(model) }
+        if (mounted!=revision.toInt()) {
+            val maps=withContext(Dispatchers.IO) { ChartStore.snapshot(app) }
+            layer=ChartLayer(maps)
+            mounted=revision.toInt()
+        }
+        if (!playing && !offline && prefs.getBoolean("wifi",false) && unmetered(app)) {
+            try {
+                ChartStore.prepare(app,ids,{ _,_-> },{ unmetered(app) })
+            } catch (ex:CancellationException) { throw ex } catch (_:Exception) {
+                // Existing maps stay usable. Manual retry and coverage live in ChartPanel.
+            }
+        }
+    }
+    return layer
+}
+
+@Composable internal fun ChartPanel(model:TravelMapRenderModel,offline:Boolean=false) {
+    val app=LocalContext.current.applicationContext
+    val scope=rememberCoroutineScope()
+    val revision by ChartStore.revision.collectAsState()
+    var open by remember { mutableStateOf(false) }
+    var remove by remember { mutableStateOf(false) }
+    var running by remember { mutableStateOf<Job?>(null) }
+    var note by remember { mutableStateOf("") }
+    val prefs=remember { app.getSharedPreferences("offline_charts",0) }
+    var wifi by remember { mutableStateOf(prefs.getBoolean("wifi",false)) }
+    val plan by produceState<LocalCoverage?>(null,model,revision) {
+        value=withContext(Dispatchers.IO) {
+            val ids=ChartRoute.plan(model)
+            val specs=ChartStore.catalog(app)
+            val saved=ChartStore.snapshot(app,ids).keys
+            LocalCoverage(ids,saved,(ids-saved).sumOf { specs.getValue(it).size.toLong() },
+                saved.sumOf { specs.getValue(it).expanded.toLong() })
+        }
+    }
+    val info=plan ?: return
+    if(info.ids.isEmpty()) return
+    val complete=info.installed.size==info.ids.size
+    OutlinedButton({open=true},Modifier.fillMaxWidth()) {
+        Text("오프라인 지도  ·  "+if(complete) "준비 완료" else "${info.installed.size}/${info.ids.size}구역")
+    }
+    if(!open) return
+    fun close(){ running?.cancel(); open=false;remove=false }
+    AlertDialog(onDismissRequest={close()},title={Text("여행 지도 준비")},text={
+        Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+            Text("${info.installed.size} / ${info.ids.size}구역 저장됨  ·  ${readable(info.disk)}")
+            LinearProgressIndicator(progress={ info.installed.size.toFloat()/info.ids.size },modifier=Modifier.fillMaxWidth())
+            Text("해안선·호수·하천을 한 번 저장하면 기본 지도와 모든 테마, 영상 내보내기에서 함께 씁니다. 시내 도로와 건물은 별도의 상세 지도 설정을 따릅니다.")
+            Text("GitHub에 구역 번호와 IP 주소가 전달됩니다. 사진이나 여행 기록은 보내지 않습니다.",style=MaterialTheme.typography.bodySmall)
+            Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+                Text("여행을 열 때 데이터 요금이 없는 Wi-Fi에서 자동 준비",Modifier.weight(1f))
+                Switch(checked=wifi,enabled=!offline,onCheckedChange={
+                    wifi=it; prefs.edit().putBoolean("wifi",it).apply()
+                })
+            }
+            if(offline) Text("오프라인 모드를 해제하면 새 구역을 받을 수 있습니다.")
+            if(note.isNotEmpty()) Text(note,style=MaterialTheme.typography.bodySmall)
+            if(running!=null) {
+                TextButton({running?.cancel()}) { Text("다운로드 취소") }
+            } else if(!complete && !offline) {
+                Button(onClick={
+                    note="파일 확인 중"
+                    running=scope.launch {
+                        try {
+                            ChartStore.prepare(app,info.ids,{ n,total->note="$n/${total}구역 검증 완료" })
+                            note="준비 완료 · 다음 재생부터 적용됩니다."
+                        } catch(ex:CancellationException) {
+                            note="중지했습니다. 저장한 구역은 유지됩니다."
+                            throw ex
+                        } catch(_:Exception) {
+                            note="받지 못한 구역이 있습니다. 연결과 저장 공간을 확인한 뒤 다시 시도하세요."
+                        } finally { running=null }
+                    }
+                },Modifier.fillMaxWidth()) { Text("지도 받기  ·  "+readable(info.bytes)) }
+            }
+            if(info.installed.isNotEmpty() && running==null) {
+                if(remove) Text("다른 여행도 이 구역을 사용합니다. 지도 파일만 지우고 자동 준비를 끕니다.")
+                TextButton(onClick={
+                    if(!remove) remove=true else {
+                        wifi=false; prefs.edit().putBoolean("wifi",false).apply()
+                        scope.launch { ChartStore.remove(app,info.installed);remove=false;note="" }
+                    }
+                }) { Text(if(remove) "선택한 지도 삭제 확인" else "저장한 구역 관리") }
+            }
+        }
+    },confirmButton={TextButton({close()}){Text("닫기")}})
+}

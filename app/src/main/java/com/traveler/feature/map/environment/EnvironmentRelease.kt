@@ -66,6 +66,7 @@ internal fun permittedReleaseUri(uri: URI): Boolean {
     if (uri.scheme != "https" || uri.port != -1 || uri.rawUserInfo != null || uri.rawFragment != null) return false
     return when (uri.host) {
         "github.com" -> uri.rawQuery == null && (uri.toString() == MANIFEST_URL ||
+            uri.rawPath.matches(Regex("${RELEASES}download/charts-v1[.]0[.]0/chart-(?:[01][0-9]{2}|2[0-4][0-9]|25[0-5])[.]mtc")) ||
             uri.rawPath.matches(Regex("${RELEASES}download/${versionTag.pattern}/(?:manifest\\.json|${tileKey.pattern}\\.gz)")))
         "release-assets.githubusercontent.com", "objects.githubusercontent.com" -> true
         else -> false

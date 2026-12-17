@@ -75,7 +75,7 @@ class TravelVideoRenderer(
     private fun renderScene(canvas: Canvas, width: Int, height: Int, storySeconds: Float,
                             preview: Pair<OffscreenFilm, Bitmap>?, exposure: CodecInputSurface? = null) {
         val gl = glRenderer ?: com.traveler.feature.map.threed.TravelGlRenderer(context, sceneGeometry,
-            com.traveler.feature.map.threed.StreetMapSession(context,cacheDirectory=streetCacheDirectory ?: java.io.File(context.cacheDir,"street_maps_v1"), theme=mapTheme))
+            com.traveler.feature.map.threed.StreetMapSession(context,cacheDirectory=streetCacheDirectory ?: java.io.File(context.cacheDir,"street_maps_v1"), theme=mapTheme,vectorOnly=true))
             .also {
                 it.filmExport = true
                 it.aerial = aerial

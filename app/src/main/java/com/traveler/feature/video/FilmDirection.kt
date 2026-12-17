@@ -27,18 +27,21 @@ internal fun easeFilm(value: Float): Float {
     return t * t * (3f - 2f * t)
 }
 
-internal data class FilmLight(val night: Float, val warmth: Float, val morning: Boolean = false) {
+internal data class FilmLight(val night: Float, val warmth: Float, val morning: Boolean = false,
+    private val dawnWeight:Float=if(morning) 1f else 0f) {
     private fun color(day: Long, dawn: Long, dusk: Long, dark: Long): Int {
         val base = mixInk(day.toInt(), dark.toInt(), night)
-        return mixInk(base, (if (morning) dawn else dusk).toInt(), warmth)
+        return mixInk(base,mixInk(dusk.toInt(),dawn.toInt(),dawnWeight),warmth)
     }
 
     val land = color(0xffefe8dc, 0xffeadcd2, 0xff313347, 0xff1b2233)
     val water = color(0xffb9cad6, 0xffb4c0ce, 0xff1e2538, 0xff111726)
     val road = color(0xffd6cbb8, 0xffd1beb1, 0xff454860, 0xff2c354c)
+    // Linear input to the smooth curve avoids a second threshold at twilight.
+    val duskMix = easeFilm((night - .08f) / .84f)
     val dark = ((land shr 8) and 255) < 142
-    val ink = if (dark) 0xfff5efe6.toInt() else 0xff2b2638.toInt()
-    val gold = if (dark) 0xfff3b76b.toInt() else 0xffbb682c.toInt()
+    val ink = mixInk(0xff2b2638.toInt(),0xfff5efe6.toInt(),duskMix)
+    val gold = mixInk(0xffbb682c.toInt(),0xfff3b76b.toInt(),duskMix)
     val coast = mixInk(water, ink, .26f)
 
     companion object {
@@ -62,6 +65,39 @@ internal data class FilmLight(val night: Float, val warmth: Float, val morning: 
     }
 }
 
+/** Resample simulated daylight on the story clock, even when two nearby
+ * frames span an overnight recording gap. Seeking is independent of frame order. */
+internal class LightTrack(private val timeline:TravelStoryTimeline) {
+    private val samples=object:LinkedHashMap<Int,FilmLight>(16,.75f,true) {
+        override fun removeEldestEntry(eldest:MutableMap.MutableEntry<Int,FilmLight>?)=size>24
+    }
+    private fun sample(i:Int)=samples.getOrPut(i) {
+        val at=(i*.25f).coerceIn(0f,timeline.totalStoryDurationSeconds)
+        val state=timeline.evaluateAtStoryTime(at)
+        val p=if(state.isRecordingGap) state.cameraCenter else state.currentPosition
+        FilmLight.at(state.storyTimeMs,p.latitude,p.longitude)
+    }
+    fun at(seconds:Float):FilmLight {
+        val pos=seconds.coerceIn(0f,timeline.totalStoryDurationSeconds)*4
+        val anchor=floor(pos).toInt()
+        var night=0f
+        var glow=0f
+        var dawn=0f
+        var sum=0f
+        for(i in anchor-2..anchor+3) {
+            val weight=easeFilm(1f-abs(pos-i)/3f)
+            if (weight<=0) continue
+            val x=sample(i)
+            night+=weight*x.night
+            glow+=weight*x.warmth
+            if(x.morning) dawn+=weight*x.warmth
+            sum+=weight
+        }
+        val portion=if(glow>.0001f) dawn/glow else 0f
+        return FilmLight(night/sum,glow/sum,portion>.5f,portion)
+    }
+}
+
 internal data class FilmShot(
     val light: FilmLight, val date: String, val title: String, val detail: String,
     val elapsed: Float, val phase: Float, val progress: Float, val media: Float, val mediaPhase: Float,
@@ -69,6 +105,7 @@ internal data class FilmShot(
 )
 
 internal class FilmDirection(private val timeline: TravelStoryTimeline, private val startDate: String?) {
+    private val lighting=LightTrack(timeline)
     private val date = DateTimeFormatter.ofPattern("MMM d, uuuu", Locale.US)
     private val starts = FloatArray(timeline.episodes.size)
     private val moments = timeline.photoMoments.sortedBy { it.displayStartStorySeconds }
@@ -104,8 +141,7 @@ internal class FilmDirection(private val timeline: TravelStoryTimeline, private 
         val episode = timeline.episodes.getOrNull(index)
         val zone = episode?.let { timeline.zoneAt(it, state.storyTimeMs) }
         val local = Instant.ofEpochMilli(state.storyTimeMs).atZone(zone ?: ZoneOffset.UTC)
-        val location = if (state.isRecordingGap) state.cameraCenter else state.currentPosition
-        val light = FilmLight.at(state.storyTimeMs, location.latitude, location.longitude)
+        val light = lighting.at(seconds)
         val day = PlaybackOverlayContent.day(state, timeline, startDate).uppercase(Locale.US)
         val stamp = if (episode == null) "" else day + "   /   " + date.format(local).uppercase(Locale.US) +
             if (zone == null) " UTC" else ""
