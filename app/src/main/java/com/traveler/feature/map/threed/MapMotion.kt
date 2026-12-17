@@ -17,11 +17,11 @@ enum class MapMotion(val label: String, val hint: String) {
         else -> 1.0
     }
     fun fadeMs(speed: Float) = when {
-        speed >= 2f -> 210L
+        speed >= 2f -> 285L
         this == SMOOTH -> 400L
         else -> 310L
     }
-    fun leadSeconds(speed: Float) = (.55f * speed).coerceIn(.35f,1.65f)
+    fun leadSeconds(speed: Float) = (.82f * speed).coerceIn(.45f,2.6f)
     companion object {
         fun restore(value: String?) = entries.firstOrNull { it.name == value } ?: BALANCED
     }

@@ -55,7 +55,8 @@ internal class FilmFlight(
         val sx = CameraRail.smooth(channels[0],fps)
         val sy = CameraRail.smooth(channels[1],fps)
         val sz = CameraRail.smooth(channels[2],fps)
-        for (k in 4..8) channels[k] = CameraRail.smooth(channels[k],fps,if (k==4) .24 else .13)
+        channels[4] = CameraRail.zoom(channels[4],fps)
+        for (k in 5..8) channels[k] = CameraRail.smooth(channels[k],fps,.15)
         var active: Run? = null
         for (i in 0 until count) {
             if (i%128 == 0) check(count)
@@ -88,9 +89,10 @@ internal class FilmFlight(
     fun lead(i: Int) = xyz(i,5)
     fun framing(i: Int) = channels[8][i].toFloat()
     fun run(i: Int) = runs[i]
+    fun next(run: Run) = runs.getOrNull(run.start + run.length)
     fun blend(i: Int): Float {
         val run = runs[i] ?: return 1f
-        val duration = min(max(1,run.length-1),max(1,(.38*fps).roundToInt()))
+        val duration = min(max(1,run.length-1),max(1,(.50*fps).roundToInt()))
         val t = ((i-run.start).toFloat()/duration).coerceIn(0f,1f)
         return t*t*(3f-2f*t)
     }

@@ -118,7 +118,7 @@ private class SceneBridge(val context: android.content.Context,val scene: SceneG
             main.post { onReady(false) }
             renderer?.release()
             streets?.close()
-            val session=StreetMapSession(context,network=true) { main.post { mapChanged() } }
+            val session=StreetMapSession(context,network=true,theme=theme) { main.post { mapChanged() } }
             streets=session;updateNetwork()
             renderer=TravelGlRenderer(context,scene,session,asyncMaps=true,onMapReady={ main.post { if(resumed) refreshAction() } }).also { it.theme = theme; it.primeAtlas = switching || theme.styled; it.initialize() }
         }

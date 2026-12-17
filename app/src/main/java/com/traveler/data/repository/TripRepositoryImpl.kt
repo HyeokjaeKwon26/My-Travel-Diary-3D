@@ -427,7 +427,7 @@ class TripRepositoryImpl(
         }
     }
 
-    private fun mapMediaItemToEntity(tripId: String, m: MediaItem): TripMediaEntity {
+    internal fun mapMediaItemToEntity(tripId: String, m: MediaItem): TripMediaEntity {
         // Enforce exclusive semantic parent invariant (P1-07): matchedVisitId XOR matchedSegmentId
         val effectiveSegmentId = if (m.matchedVisitId != null) null else m.matchedSegmentId
         return TripMediaEntity(

@@ -129,7 +129,7 @@ internal class FilmOverlay {
 
     fun credit(c: Canvas, width: Int, height: Int, relief: Boolean = false) {
         val u = min(width,height)/360f
-        val label = "© OpenStreetMap contributors · Natural Earth" + if (relief) " · GeoNames · MODIS / OpenGeoHub · Beck et al. · NOAA" else ""
+        val label = "© OpenStreetMap contributors · Natural Earth" + if (relief) " · OpenFreeMap · © OpenMapTiles · GeoNames · MODIS / OpenGeoHub · Beck et al. · NOAA" else ""
         text.typeface = Typeface.DEFAULT
         text.textSize = 8f*u
         text.letterSpacing = .01f

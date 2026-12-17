@@ -36,7 +36,8 @@ interface MediaRepository {
 }
 
 class AndroidMediaStoreScanner(
-    private val context: Context
+    private val context: Context,
+    private val strictPhotosOnly: Boolean = false
 ) : MediaRepository {
 
     override suspend fun queryMediaCandidatesForDateRange(
@@ -88,7 +89,7 @@ class AndroidMediaStoreScanner(
         val collectionConfigs = listOf(
             Pair(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "IMG"),
             Pair(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "VID")
-        )
+        ).filter { !strictPhotosOnly || it.second == "IMG" }
 
         // Date range normalization: support both ms and sec representations
         val startSec = (startTimestampEpochMs / 1000L) - 86400L
@@ -126,7 +127,7 @@ class AndroidMediaStoreScanner(
                     selectionFast,
                     selectionArgsFast,
                     sortOrder
-                )?.use { cursor ->
+                ).let { if (it==null && strictPhotosOnly) error("사진 목록을 읽지 못했습니다.") else it }?.use { cursor ->
                     val idCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
                     val nameCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
                     val mimeCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.MIME_TYPE)
@@ -184,12 +185,13 @@ class AndroidMediaStoreScanner(
                     }
                 }
             } catch(e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (_: Exception) {
+            catch (e: Exception) {
+                if (strictPhotosOnly) throw e
             }
         }
 
         // Bounded Fallback Path: If fast path returned 0 candidates despite visible media and permissions
-        if (candidateMap.isEmpty() && (visibleImages > 0 || visibleVideos > 0) && capabilities.images != MediaAccessCapabilities.AccessLevel.DENIED) {
+        if (!strictPhotosOnly && candidateMap.isEmpty() && (visibleImages > 0 || visibleVideos > 0) && capabilities.images != MediaAccessCapabilities.AccessLevel.DENIED) {
             for ((collectionUri, prefix) in collectionConfigs) {
                 try {
                     context.contentResolver.query(

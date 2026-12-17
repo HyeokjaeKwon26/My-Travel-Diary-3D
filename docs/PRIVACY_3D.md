@@ -39,3 +39,14 @@ Select **받지 않음** or use offline mode to rely on bundled and cached data.
 **명소 인식 → 받기**를 누르거나 **전체 여행 재분석 → 시작** 후 필요한 모델을 자동으로 받을 때 Kaggle과 파일 제공 서버가 IP 주소와 지역별 모델 요청을 받습니다. 사진과 GPS 좌표는 요청에 포함하지 않습니다. 내려받은 모델은 앱 내부에 저장하며 같은 창에서 삭제할 수 있습니다. 명소 인식과 일기 초안 생성은 기기에서 처리합니다. **위키백과에서 지명 검색**을 누르면 브라우저가 해당 지명으로 위키백과에 검색을 요청합니다.
 
 When you download a model manually or start a library scan that downloads missing models, Kaggle and its file hosts receive your IP address and the requested region model. The request contains no photos or GPS coordinates. You can delete downloaded models from the same dialog. Landmark inference and diary drafts run on the device. Choosing the Wikipedia lookup opens a search for that place name in your browser.
+
+
+## 테마 상세 지도와 사진 재구성 · 5.0.0
+
+**테마 상세 지도**는 기본적으로 꺼져 있습니다. 켜면 [OpenFreeMap](https://openfreemap.org/)에 IP 주소와 화면에 보이는 지도 구역의 타일 좌표가 전달됩니다. 앱은 도로·물길·건물 등 지도 자료를 최대 64MiB까지 별도로 저장합니다. 오프라인 재생과 영상 제작에는 저장된 자료만 사용합니다.
+
+**전체 재구성**은 접근을 허용한 갤러리에서 여행 기간에 촬영한 사진을 찾아 기기에서 분석합니다. 변경안을 확인하고 적용해야 여행에 반영됩니다. **일반 재분석**은 이미 등록한 사진만 처리합니다.
+
+The optional theme detail layer is off by default. When enabled, OpenFreeMap receives your IP address and the tile coordinates of the visible area. The app caches up to 64 MiB of vector data. Offline playback and exports use cached data only. Full reconstruction scans accessible gallery photos from the trip dates on your device and waits for confirmation before applying changes. Standard reanalysis uses only photos already in the trip.
+
+[OpenFreeMap](https://openfreemap.org/) · © [OpenMapTiles](https://openmaptiles.org/) · © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)

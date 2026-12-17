@@ -23,7 +23,7 @@ internal class UprightGrove(private val scene: SceneGeometry, private val style:
     private val vertices = ByteBuffer.allocateDirect(MAX*12*36).order(ByteOrder.nativeOrder()).asFloatBuffer()
     private var texture = 0
     private var current: Ecology? = null
-    private class Root(val p: Vec3, val index: Int, val width: Float, val tall: Boolean)
+    private class Root(val p: Vec3, val index: Int, val width: Float, val tall: Boolean, val inherited: Boolean)
     private class Item {
         var x=0f; var y=0f; var depth=0f; var size=0f; var opacity=0f; var haze=0f; var index=0
         var tall=false
@@ -43,16 +43,16 @@ internal class UprightGrove(private val scene: SceneGeometry, private val style:
         val key=(z.toLong() shl 54) or (col.toLong() shl 27) or by.toLong()
         blocks[key]?.let { return it }
         val result=ArrayList<Root>(44)
+        val seed = com.traveler.feature.map.environment.GeoSeed()
         for (iy in by*8 until by*8+8) for (ix in col*8 until col*8+8) {
-            var hash=ix*73856093 xor (iy*19349663) xor (n*83492791)
-            hash=(hash xor (hash ushr 16))*0x45d9f3b
-            hash=hash xor (hash ushr 16)
+            seed.locate(ix,iy,z)
+            val hash=seed.code
             val v=(hash ushr 16) and 255
-            val lon=(ix+.12+(hash and 255)*.00298)/n*360-180
-            val lat=Math.toDegrees(atan(sinh(PI*(1-2*(iy+.12+((hash ushr 8) and 255)*.00298)/n))))
+            val lon=(ix+seed.x)/n*360-180
+            val lat=Math.toDegrees(atan(sinh(PI*(1-2*(iy+seed.y)/n))))
             val h=layer.at(lat,lon)
             if (h.cover<2) continue
-            val cluster=sin(ix*.87+iy*.46)+cos(iy*.81-ix*.28)
+            val cluster=seed.cluster
             val grove=h.cover in 2..5
             if (grove && cluster<-.48 && v and 3!=0) continue
             if (h.cover==9 && cluster<-.85) continue
@@ -66,7 +66,7 @@ internal class UprightGrove(private val scene: SceneGeometry, private val style:
                 h.elevation>1100 -> 1.12
                 else -> .82
             }
-            result.add(Root(root,index,((.70+(hash ushr 24)*.0022)*gain).toFloat(),grove || h.cover==9))
+            result.add(Root(root,index,((.70+(hash ushr 24)*.0022)*gain).toFloat(),grove || h.cover==9,seed.inherited))
         }
         blocks[key]=result
         return result
@@ -108,13 +108,12 @@ internal class UprightGrove(private val scene: SceneGeometry, private val style:
         val short=min(width,height)
         val zoom=log2(circumference/(distance*min(1.0,aspect))*(if(board) 8.0 else 9.7)).coerceIn(5.0,23.0)
         val base=floor(zoom).toInt()
-        val t=((zoom-base-.18)/.64).coerceIn(0.0,1.0)
+        val t=((zoom-base-.05)/.90).coerceIn(0.0,1.0)
         val fade=t*t*(3-2*t)
         val visibility=((.15-distance)/.085).coerceIn(0.0,1.0)
         visible.clear()
-        for (z in base..base+1) {
-            val strength=(if(z==base) 1-fade else fade)*visibility
-            if (strength<.015) continue
+        val z = base+1
+        if (visibility > .01) {
             val n=1 shl z
             val x=(center.longitude+180)/360*n
             val y=(1-asinh(tan(lat))/PI)*.5*n
@@ -124,6 +123,8 @@ internal class UprightGrove(private val scene: SceneGeometry, private val style:
             for (by in max(0,floor((y-range)/8).toInt())..min(n/8-1,((y+range)/8).toInt())) {
                 for (bx in floor((x-range)/8).toInt()..floor((x+range)/8).toInt()) {
                     for (root in block(layer,z,bx,by)) {
+                        val strength = visibility * (if (root.inherited) 1.0 else fade)
+                        if (strength < .015) continue
                         val p=root.p
                         val w=row(m,p,3)
                         if (w<distance*.22 || w>distance*2.55 || p.dot(eye)<=p.dot(p)) continue
@@ -134,7 +135,7 @@ internal class UprightGrove(private val scene: SceneGeometry, private val style:
                         if (depth !in -1f..1f || visible.size>=MAX) continue
                         val item=pool[visible.size]
                         item.x=sx.toFloat();item.y=sy.toFloat();item.depth=depth
-                        val perspective=(screenScale/w/short).coerceIn(.039,.174)
+                        val perspective=(screenScale/w/short*(if (root.inherited) 2.0-fade else 1.0)).coerceIn(.039,.174)
                         item.size=(perspective*short*root.width*(if(board) .77 else .70)).toFloat()
                         item.haze=((w/distance-1.02)*.55).coerceIn(0.0,.52).toFloat()
                         item.opacity=(strength*(1-item.haze)*((2.55-w/distance)*2).coerceIn(0.0,1.0)).toFloat()

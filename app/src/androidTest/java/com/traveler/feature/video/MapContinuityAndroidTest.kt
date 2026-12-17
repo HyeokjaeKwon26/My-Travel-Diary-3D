@@ -16,12 +16,13 @@ import java.io.File
 
 /** A synthetic street grid. Alternating inks expose LOD flicker, without network or user data. */
 class MapContinuityAndroidTest {
+    @Test fun cinematic() = render(false, shutter=true)
     @Test fun localZoom() = render(false)
     @Test fun premium() = render(true)
 
     @Test fun highFrameRate() = render(true, true)
 
-    private fun render(premium: Boolean, hd: Boolean = false) = runBlocking {
+    private fun render(premium: Boolean, hd: Boolean = false, shutter: Boolean = false) = runBlocking {
         val spec = if (hd) VideoResolution.LANDSCAPE_HD.select(60)
             else if (premium) VideoResolution.LANDSCAPE_FULL_HD.select(60)
             else VideoResolution.LANDSCAPE_HD.select(30)
@@ -38,7 +39,7 @@ class MapContinuityAndroidTest {
             distanceMeters=18700.0,durationMillis=900000L,transport=TransportPrediction(TransportMode.CAR,.98f,"test"))
         val model = TravelMapRenderModel(emptyList(),listOf(leg))
         val story = TravelStoryTimeline.build(model, StoryDurationProfile.SHORT)
-        val file = File(ctx.getExternalFilesDir(null),if (hd) "smooth.mp4" else if (premium) "premium.mp4" else "grid.mp4")
+        val file = File(ctx.getExternalFilesDir(null),if (shutter) "shutter.mp4" else if (hd) "smooth.mp4" else if (premium) "premium.mp4" else "grid.mp4")
         try {
             val p = WebMercator.project(40.73,-73.91)
             val tile = Bitmap.createBitmap(256,256,Bitmap.Config.ARGB_8888)
@@ -60,7 +61,7 @@ class MapContinuityAndroidTest {
             }
             tile.recycle()
             val renderer = TravelVideoRenderer(ctx,ctx.assets.open("basemap_world.json"),model,story,
-                streetCacheDirectory=directory)
+                streetCacheDirectory=directory).also { it.cinematic=shutter }
             check(TravelVideoEncoder(ctx,story,renderer).encodeToMp4(file,width,height,spec.fps,premium))
             check(file.length()>1024)
             val samples = android.media.MediaExtractor()

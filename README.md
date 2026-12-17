@@ -1,26 +1,35 @@
 # My Travel Diary 3D
 
-**한국어** · [English](README.en.md) · Android 8.0 이상 · **4.5.1**
+**한국어** · [English](README.en.md) · Android 8.0 이상 · **5.0.0**
 
 휴대폰 사진이나 Google 지도 타임라인으로 여행 일기를 만드세요. 입체 지형 위에서 지나온 길을 다시 따라가고, 여러 여행에서 고른 사진을 한 권의 화보나 음악이 흐르는 영상으로 남길 수 있습니다.
 
-**[Android APK 다운로드](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v4.5.1/My-Travel-Diary-3D-4.5.1.apk)** · [4.5.1 변경 사항](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v4.5.1) · [설치와 사용법](docs/INSTALLATION_3D.md) · [문제 신고](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
+**[Android APK 다운로드](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v5.0.0/My-Travel-Diary-3D-5.0.0.apk)** · [5.0.0 변경 사항](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v5.0.0) · [설치와 사용법](docs/INSTALLATION_3D.md) · [문제 신고](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
 
-<img src="docs/screenshots/4.5.1/replay.png" width="960" alt="문명 대륙 테마로 그랜드 캐니언의 예시 경로를 따라가는 자동차" />
+<img src="docs/screenshots/5.0.0/preview.png" width="768" alt="그랜드 캐니언 예시 영상의 지도 화면" />
 
-*3D 4.5.1에서 그랜드 캐니언 예시 경로를 문명 대륙 테마로 재생한 장면입니다. 이 페이지의 화면은 모두 Android 16 에뮬레이터에서 배포용 APK로 촬영했습니다.*
+*3D 5.0.0에서 문명 대륙 테마로 그랜드 캐니언 예시 영상을 미리 본 장면입니다.*
 
-## 4.5.1에서 기존 여행을 한 번에 다시 분석하기
+## 5.0.0에서 여행 사진 다시 고르기
 
-여행을 다시 만들 필요가 없습니다. **여행 서재 → 전체 여행 재분석 → 시작**을 누르면 서재 필터와 관계없이 저장된 여행의 사진을 분석합니다. 휴지통에 있는 여행과 동영상은 건너뜁니다.
+서재의 **작업 → 여행별 일반 재분석 · 전체 재구성**에서 여행을 고르세요.
 
-| 여행 서재에서 시작 | 북아메리카 모델 다운로드 | 여행 2개 분석 완료 |
+- **일반 재분석**은 등록된 사진만 분석해 영상 길이별 추천을 바꿉니다. 경로는 그대로 유지합니다.
+- **전체 재구성**은 여행 기간에 찍은 갤러리 사진을 허용된 범위에서 다시 찾습니다. 중복을 제외하고 촬영 시각과 위치에 따라 사진 배치를 제안합니다. 기존 결과와 비교하고 **변경안 적용**을 눌러야 저장됩니다.
+
+여행을 한꺼번에 분석하려면 **전체 여행 재분석 → 시작**을 누르세요. 완료 후에는 서재의 시작 버튼이 사라집니다. **작업**에서 결과를 확인하거나 다시 실행할 수 있습니다.
+
+| 완료 후 서재 | 작업 기록과 다시 실행 | 여행별 분석 방식 선택 |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/4.5.1/batch-start.png" width="285" alt="전체 여행 재분석 카드와 시작 버튼" /> | <img src="docs/screenshots/4.5.1/batch-progress.png" width="285" alt="북아메리카 명소 모델을 받는 중에 표시되는 진행률과 중단 버튼" /> | <img src="docs/screenshots/4.5.1/batch-success.png" width="285" alt="예시 여행 2개에서 사진 8장을 분석한 결과" /> |
+| <img src="docs/screenshots/5.0.0/complete.png" width="285" alt="완료 후 서재" /> | <img src="docs/screenshots/5.0.0/tasks.png" width="285" alt="작업 기록과 다시 실행" /> | <img src="docs/screenshots/5.0.0/modes.png" width="285" alt="여행별 분석 방식 선택" /> |
 
 - **모델 다운로드**　사진 위치와 방문 기록을 보고 필요한 대륙의 명소 모델만 받습니다. 모델당 약 23~51MB이며 모바일 데이터를 쓸 수 있습니다. 이미 받은 모델은 확인 후 다시 사용합니다. 사진은 휴대폰에서 분석합니다.
 - **중단과 재개**　다른 화면에서도 분석은 계속됩니다. 서재나 **작업**에서 진행 상황을 확인하세요. 직접 중단했거나 연결이 끊겼다면 **이어하기**를 눌러 남은 여행만 처리할 수 있습니다.
 - **기존 기록**　원본 사진, 직접 고른 대표 사진, 작성한 일기와 이미 내보낸 영상·PDF는 그대로 남습니다. 자동 추천 사진은 바뀔 수 있습니다. [모델 선택 기준과 문제 해결](docs/PLACE_STORIES.md)
+
+**테마 상세 지도**를 켜면 OpenFreeMap의 도로·물길·건물 자료를 지도에 표시합니다. 동영상에는 저장된 지도 자료만 사용합니다. 영상 설정의 **지도 모션 블러**를 켜면 빠른 이동이 부드러워지며 제작 시간이 늘어납니다.
+
+*위 화면은 5.0.0에서 확인했습니다. 아래 사용 예시는 4.5.1에서 촬영했습니다.*
 
 ## 하루의 사진을 일기로 남기기
 

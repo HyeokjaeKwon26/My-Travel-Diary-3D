@@ -1,4 +1,4 @@
-﻿package com.traveler.feature.video
+package com.traveler.feature.video
 
 import android.graphics.Bitmap
 import android.opengl.*
@@ -27,6 +27,7 @@ class CodecInputSurface(
     private var textureId = 0
     private var aPositionLoc = 0
     private var aTexCoordLoc = 0
+    private var uploaded = false
     private var uTextureLoc = 0
 
     private val vertexBuffer: FloatBuffer
@@ -126,8 +127,11 @@ class CodecInputSurface(
             precision mediump float;
             varying vec2 vTexCoord;
             uniform sampler2D uTexture;
+            uniform float uExposure;
             void main() {
-                gl_FragColor = texture2D(uTexture, vTexCoord);
+                gl_FragColor = uExposure>0.0
+                    ? vec4(texture2D(uTexture, vec2(vTexCoord.x,1.0-vTexCoord.y)).rgb*uExposure,uExposure)
+                    : texture2D(uTexture, vTexCoord);
             }
         """.trimIndent()
 
@@ -176,6 +180,21 @@ class CodecInputSurface(
         return shader
     }
 
+    private var held = false
+    private val exposureLoc by lazy { GLES20.glGetUniformLocation(program,"uExposure") }
+    // Reuse the overlay texture before uploading the next frame. Never read back to CPU.
+    internal fun holdMap() {
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,textureId)
+        if (!uploaded) {
+            GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D,0,GLES20.GL_RGBA,width,height,0,
+                GLES20.GL_RGBA,GLES20.GL_UNSIGNED_BYTE,null)
+            uploaded=true
+        }
+        GLES20.glCopyTexSubImage2D(GLES20.GL_TEXTURE_2D,0,0,0,0,0,width,height)
+        held=true
+    }
+
     fun makeCurrent() {
         if (!EGL14.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)) {
             throw RuntimeException("eglMakeCurrent failed")
@@ -199,7 +218,6 @@ class CodecInputSurface(
 
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textureId)
-        GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0)
         GLES20.glUniform1i(uTextureLoc, 0)
 
         GLES20.glEnableVertexAttribArray(aPositionLoc)
@@ -208,6 +226,14 @@ class CodecInputSurface(
         GLES20.glEnableVertexAttribArray(aTexCoordLoc)
         GLES20.glVertexAttribPointer(aTexCoordLoc, 2, GLES20.GL_FLOAT, false, 8, texCoordBuffer)
 
+        if (held) {
+            GLES20.glUniform1f(exposureLoc,.365f)
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP,0,4)
+            GLES20.glUniform1f(exposureLoc,0f)
+            held=false
+        }
+        if (uploaded) GLUtils.texSubImage2D(GLES20.GL_TEXTURE_2D,0,0,0,bitmap)
+        else { GLUtils.texImage2D(GLES20.GL_TEXTURE_2D,0,bitmap,0); uploaded=true }
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
 
         GLES20.glDisableVertexAttribArray(aPositionLoc)

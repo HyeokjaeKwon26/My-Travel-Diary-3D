@@ -28,6 +28,21 @@ internal object CameraRail {
         return src
     }
 
+    // Anticipate the next wide view, rather than diving toward a short intermediate stop.
+    // The envelope is in log scale and can only widen a shot, never crop the recorded route.
+    fun zoom(samples: DoubleArray, fps: Int): DoubleArray {
+        val safe = samples.copyOf()
+        val maxStep = ln(2.0) * 1.35 / fps
+        for (i in 1 until safe.size) safe[i] = max(safe[i], safe[i-1] - maxStep)
+        for (i in safe.lastIndex-1 downTo 0) safe[i] = max(safe[i], safe[i+1] - maxStep)
+        return smooth(safe, fps, .31)
+    }
+
+    fun ease(x: Double): Double {
+        val t = x.coerceIn(0.0, 1.0)
+        return t*t*t*(10.0 + t*(6*t-15))
+    }
+
     fun unwrap(previous: Double, next: Double) = next + round(previous - next)
 
     /** Bound drift on hairpins and extreme scale changes without clipping the trajectory. */
@@ -35,7 +50,7 @@ internal object CameraRail {
         if (limit <= 0.0) 0.0 else limit * tanh(delta / limit)
 }
 
-/** Four local cubic B-spline knots. Seeking is stateless and a pan adds just one knot per 0.24s. */
+/** Four local cubic B-spline knots. Seeking is stateless and a pan adds just one knot per 0.34s. */
 internal class LiveCamera<T> {
     private val samples = LinkedHashMap<Int,T>()
     private var width = 0
@@ -47,12 +62,12 @@ internal class LiveCamera<T> {
             width = w
             height = h
         }
-        val tick = seconds.toDouble() / .24
+        val tick = seconds.toDouble() / .34
         val i = floor(tick).toInt()
         val t = tick - i
         val u = 1-t
         fun add(index: Int,weight: Double) {
-            val value = samples.getOrPut(index) { at((index*.24).toFloat()) }
+            val value = samples.getOrPut(index) { at((index*.34).toFloat()) }
             accumulate(value,weight/6)
             if (samples.size > 8) samples.remove(samples.keys.first())
         }

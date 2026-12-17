@@ -43,7 +43,7 @@ internal class MapAtlasPainter(context: Context, private val streets: StreetMapS
             val canvas = Canvas(bitmap)
             canvas.drawBitmap(reference!!, 0f, 0f, null)
             val wash = if (theme.styled && request.tiles.isNotEmpty())
-                canvas.saveLayerAlpha(0f,0f,size.toFloat(),size.toFloat(),48) else null
+                canvas.saveLayerAlpha(0f,0f,size.toFloat(),size.toFloat(),99) else null
             if (film) {
                 // Decode, draw and release in bounded batches. A late batch cannot evict
                 // an earlier tile before its pixels have been copied into the atlas.
@@ -54,6 +54,7 @@ internal class MapAtlasPainter(context: Context, private val streets: StreetMapS
                 }
             } else streets.paint(canvas, request.window, bitmap.width, StreetTilePlan(request.tiles.toList(), 0))
             if (wash != null) canvas.restoreToCount(wash)
+            with(request.window) { streets.geo?.draw(canvas,x,y,span,span) }
             return MapAtlas(request, bitmap, base!!)
         } catch (e: Throwable) { recycle(bitmap); throw e }
     }

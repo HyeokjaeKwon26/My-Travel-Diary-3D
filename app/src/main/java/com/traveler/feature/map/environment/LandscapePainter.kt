@@ -9,7 +9,37 @@ import kotlin.random.Random
  * habitat samples or illustration work. The same shaders fill every mainland,
  * island and peninsula in a frame, using the basemap's exact shoreline. */
 internal class LandscapePainter(val theme: JourneyTheme, val ecology: Ecology, private val groundOnly: Boolean = false,
-                                private val relief: ReliefLight.Sampler? = null) {
+                                private val relief: ReliefLight.Sampler? = null,
+                                private val tiles: android.util.LruCache<Long, Bitmap> = android.util.LruCache(48)) {
+    private val seed = GeoSeed()
+    private fun patch(z: Int, x: Int, y: Int): Bitmap {
+        val n = 1 shl z
+        val col = x and (n-1)
+        val key = (z.toLong() shl 52) or (col.toLong() shl 26) or (y.toLong() and 0x3ffffff)
+        tiles.get(key)?.let { return it }
+        val result = Bitmap.createBitmap(TILE, TILE, Bitmap.Config.ARGB_8888)
+        tile(Canvas(result), col, y, n)
+        tiles.put(key, result)
+        return result
+    }
+
+    // Worker and foreground share only finished, immutable-in-use tiles.
+    fun predictor(sun: ReliefLight.Sampler) = LandscapePainter(theme, ecology, groundOnly, sun, tiles)
+    fun warm(left: Double, top: Double, pixels: Double, width: Int, height: Int, stale: () -> Boolean) {
+        prepare(left,top,pixels,min(width,height).toFloat())
+        for (z in zoom..zoom+1) {
+            if (z == zoom && blend == 255 || z > zoom && blend == 0) continue
+            val n = 1 shl z
+            val side = pixels / n
+            val x = left * n
+            val y = top * n
+            for (row in floor(y-.01).toInt() until ceil(y+height/side+.01).toInt())
+                for (col in floor(x-.01).toInt() until ceil(x+width/side+.01).toInt()) {
+                    if (stale()) return
+                    patch(z,col,row)
+                }
+        }
+    }
     private val pixel = theme == JourneyTheme.PIXEL
     private val illustrations = LandscapeSymbols(theme)
     private val paper by lazy { paperTexture() }
@@ -35,7 +65,7 @@ internal class LandscapePainter(val theme: JourneyTheme, val ecology: Ecology, p
         scale = pixels
         val z = log2(pixels / max(1f, shortSide) * 1.22).coerceIn(0.0, 21.0)
         zoom = z.toInt()
-        val t = ((z - zoom - .18) / .64).coerceIn(0.0, 1.0)
+        val t = ((z - zoom - .05) / .90).coerceIn(0.0, 1.0)
         blend = (255 * t*t*(3 - 2*t)).roundToInt()
         ready = false
     }
@@ -75,11 +105,7 @@ internal class LandscapePainter(val theme: JourneyTheme, val ecology: Ecology, p
                 if (z == level) image?.let { canvas.drawBitmap(it, (x0-l)*TILE.toFloat(), (y0-t)*TILE.toFloat(), null) }
                 for (row in t until b) for (col in l until r) {
                     if (level == z && col in x0 until x1 && row in y0 until y1) continue
-                    canvas.save()
-                    canvas.translate((col-l)*TILE.toFloat(), (row-t)*TILE.toFloat())
-                    canvas.clipRect(0, 0, TILE, TILE)
-                    tile(canvas, col and (count-1), row, count)
-                    canvas.restore()
+                    canvas.drawBitmap(patch(z,col,row), (col-l)*TILE.toFloat(), (row-t)*TILE.toFloat(), null)
                 }
                 x0 = l
                 y0 = t
@@ -162,18 +188,17 @@ internal class LandscapePainter(val theme: JourneyTheme, val ecology: Ecology, p
             val gx = Math.floorMod(tx*CELLS + col, count*CELLS)
             val gy = ty*CELLS + row
             if (gy !in 0 until count*CELLS) continue
-            var hash = gx*73856093 xor (gy*19349663) xor (count*83492791)
-            hash = (hash xor (hash ushr 16)) * 0x45d9f3b
-            hash = hash xor (hash ushr 16)
-            val fx = .17f + (hash and 255)*.00258f
-            val fy = .17f + ((hash ushr 8) and 255)*.00258f
+            seed.locate(gx,gy,Integer.numberOfTrailingZeros(count))
+            val hash = seed.code
+            val fx = seed.x.toFloat()
+            val fy = seed.y.toFloat()
             val lat = latitude((gy+fy.toDouble())/(count*CELLS))
             val lon = (gx+fx.toDouble())/(count*CELLS)*360 - 180
             if (lon in -112.25..-111.75 && lat in 35.96..36.23) continue
             val h = ecology.at(lat, lon)
             if (h.cover <= 1) continue
             val v = (hash ushr 16) and 255
-            val density = sin(gx*.92 + gy*.44) + cos(gy*.81 - gx*.27)
+            val density = seed.cluster
             val grove = h.cover in 2..5
             if (grove && density < -.76 && v and 3 != 0) continue
             val size = step*(.54f + (hash ushr 24)*.0022f) *

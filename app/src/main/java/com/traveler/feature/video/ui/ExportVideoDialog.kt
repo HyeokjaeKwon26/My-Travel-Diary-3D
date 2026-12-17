@@ -73,6 +73,7 @@ fun ExportVideoDialog(
     var editing by rememberSaveable(trip.id) { mutableStateOf(false) }
     var selectedProfile by rememberSaveable(trip.id) { mutableStateOf(StoryDurationProfile.STANDARD) }
     var movieTheme by rememberSaveable(trip.id) { mutableStateOf(ThemeTarget.EXPORT.read(context)) }
+    var cinematic by rememberSaveable(trip.id) { mutableStateOf(false) }
     var prefer60 by rememberSaveable(trip.id) { mutableStateOf(false) }
     var resolution by rememberSaveable(trip.id) { mutableStateOf(VideoResolution.FULL_HD) }
     var includeMusic by rememberSaveable(trip.id) { mutableStateOf(true) }
@@ -88,6 +89,7 @@ fun ExportVideoDialog(
         activeTaskId = task.id
         movieTheme = JourneyTheme.from(task.options["mapTheme"])
         prefer60 = task.options["fps"] == "60"
+            cinematic = task.options["cinematic"] == "true"
         VideoResolution.values().find { it.name == task.options["resolution"] }?.let { resolution = it }
         StoryDurationProfile.values().find { it.name == task.options["profile"] }?.let { selectedProfile = it }
         task.options["music"]?.toBooleanStrictOrNull()?.let { includeMusic = it }
@@ -178,7 +180,7 @@ fun ExportVideoDialog(
         runCatching {
             activeTaskId = TravelTasks.enqueue(context, TravelTask(
                 kind = "VIDEO", label = "${trip.title} 영상 제작", trips = listOf(trip.id), options = mapOf(
-                    "mapTheme" to movieTheme.id, "profile" to selectedProfile.name, "resolution" to resolution.name, "fps" to fps.toString(),
+                    "mapTheme" to movieTheme.id, "profile" to selectedProfile.name, "resolution" to resolution.name, "fps" to fps.toString(), "cinematic" to cinematic.toString(),
                     "music" to includeMusic.toString(), "privacy" to generalizeHomeAddress.toString()) +
                     (edits[selectedProfile]?.let { mapOf("filmEdit" to it.encode()) } ?: emptyMap())))
         }.onFailure { exportState = VideoExportState.Error(it.message ?: "작업을 시작하지 못했습니다.") }
@@ -301,7 +303,8 @@ fun ExportVideoDialog(
                                                 }
                                             }
                                             Panel {
-                                                StudioSwitch("배경 음악", "여정에 맞춰 음악을 넣습니다.", includeMusic) { includeMusic = it }
+                                                StudioSwitch("지도 모션 블러", "이동 중인 지도를 두 번 그려 빠른 움직임을 부드럽게 합니다. 사진과 자막은 선명하게 유지합니다. 제작 시간이 늘어납니다.", cinematic) { cinematic = it }
+                                                    StudioSwitch("배경 음악", "여정에 맞춰 음악을 넣습니다.", includeMusic) { includeMusic = it }
                                                 HorizontalDivider(color = Atlas.rule)
                                                 StudioSwitch("집 주소 간략히 표시", "장소 이름만 줄입니다. 경로와 사진은 그대로 보입니다.", generalizeHomeAddress) { generalizeHomeAddress = it }
                                                 OutlinedButton({ privateEdition=true }, Modifier.fillMaxWidth()) {

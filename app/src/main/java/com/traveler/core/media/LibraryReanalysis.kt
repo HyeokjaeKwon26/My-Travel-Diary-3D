@@ -144,12 +144,10 @@ internal fun libraryReanalysis(context: Context, read: suspend (String) -> Trip?
             val results = PhotoVisualAnalyzer(context, useCache = false).analyzePlanned(photos, plan, report)
             misses = results.count { it.visualFeatures == null }
             candidates = results.count { it.visualFeatures?.subjectCandidate != null }
-            if (misses == photos.size) throw PhotoReadFailure(misses)
+            if (misses != 0) throw PhotoReadFailure(misses)
             results
         }
         store.prepare(trip, refresh = true)
-        // Good photos have been saved. Missing files keep their last available features.
-        if (misses != 0) throw PhotoReadFailure(misses)
         AnalysisTotals(photos = trip.allMedia().count { !it.isVideo }, landmarks = candidates)
     }
 )

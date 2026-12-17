@@ -16,21 +16,36 @@ import android.content.Intent
 import android.net.Uri
 import java.io.File
 
-@Composable fun TaskCenterButton(onOpenTrip: (String) -> Unit) {
+@Composable fun TaskCenterButton(onOpenTrip: (String) -> Unit, trips: List<com.traveler.core.model.Trip>) {
     val context = LocalContext.current
     remember { TravelTasks.initialize(context); true }
     val tasks by TravelTasks.state.collectAsState()
-    var open by remember { mutableStateOf((context as? android.app.Activity)?.intent?.getBooleanExtra("showTasks", false) == true) }
+    var open by remember { mutableStateOf(false) }
+    LaunchedEffect(context) {
+        val request = (context as? android.app.Activity)?.intent
+        if (request?.getBooleanExtra("showTasks", false) == true) {
+            request.removeExtra("showTasks")
+            open = true
+        }
+    }
     var error by remember { mutableStateOf("") }
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     TextButton(onClick = { open = true; if (android.os.Build.VERSION.SDK_INT >= 33) notifications.launch(android.Manifest.permission.POST_NOTIFICATIONS) }) { Text("작업${tasks.count { it.active }.takeIf { it > 0 }?.let { " $it" } ?: ""}") }
+    var photos by remember { mutableStateOf(false) }
+    if (photos) RebuildDialog(trips,{ photos=false },onOpenTrip)
     if (open) AlertDialog(onDismissRequest = { open = false }, title = { Text("진행 중인 작업·완료 기록") },
         text = { Column(Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (trips.isNotEmpty() && tasks.none { it.photoAnalysis && it.active }) {
+                OutlinedButton({ open=false;photos=true },Modifier.fillMaxWidth()) {
+                    Text("여행별 일반 재분석 · 전체 재구성")
+                }
+                LibraryAnalysisCard(trips, manual = true)
+            }
             if (tasks.isEmpty()) Text("진행한 작업이 없습니다.")
             tasks.forEach { task ->
                 Text(task.label, style = MaterialTheme.typography.titleSmall); Text(task.message)
                 if (task.active) { LinearProgressIndicator(progress = { task.progress }, modifier = Modifier.fillMaxWidth()); TextButton(onClick = { TravelTasks.cancel(context, task) }) { Text("작업 중단") } }
-                if (task.kind != "NOTICE" && task.status in setOf("FAILED", "INTERRUPTED", "CANCELLED")) TextButton(onClick = { runCatching { TravelTasks.retry(context, task) }.onFailure { error = it.message ?: "재시작하지 못했습니다." } }) { Text(if (task.kind == "VIDEO") "처음부터 다시 제작" else "완료된 항목 유지하고 다시 시작") }
+                if (task.kind != "NOTICE" && task.kind != REANALYZE && task.status in setOf("FAILED", "INTERRUPTED", "CANCELLED")) TextButton(onClick = { runCatching { TravelTasks.retry(context, task) }.onFailure { error = it.message ?: "재시작하지 못했습니다." } }) { Text(if (task.kind == "VIDEO") "처음부터 다시 제작" else "완료된 항목 유지하고 다시 시작") }
                 task.outputs.distinct().forEach { output -> TextButton(onClick = {
                     runCatching {
                         if (output.startsWith("trip:")) { open = false; onOpenTrip(output.removePrefix("trip:")) }

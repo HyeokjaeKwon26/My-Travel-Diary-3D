@@ -1,6 +1,8 @@
 package com.traveler.feature.map.threed
 
 import android.content.Context
+import com.traveler.feature.map.JourneyTheme
+import com.traveler.feature.map.environment.GeoDetail
 import android.graphics.*
 import com.traveler.BuildConfig
 import kotlinx.coroutines.*
@@ -18,7 +20,7 @@ class StreetMapSession(context:Context,private val network:Boolean=false,
                        cacheDirectory:File=File(context.cacheDir,"street_maps_v1"),
                        private val connectionFactory:(StreetTile)->HttpURLConnection={ tile ->
                            URL("https://tile.openstreetmap.org/${tile.z}/${tile.x}/${tile.y}.png").openConnection() as HttpURLConnection
-                       },private val changed:()->Unit={}) {
+                       }, theme: JourneyTheme = JourneyTheme.ORIGINAL, private val changed:()->Unit={}) {
     private val directory=cacheDirectory.apply { mkdirs() }
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.IO)
     private val lock=Any()
@@ -36,6 +38,13 @@ class StreetMapSession(context:Context,private val network:Boolean=false,
     @Volatile var status="Reference map · loading street detail";private set
     @Volatile var detailCount=0;private set
     val version get()=revision.get()
+    internal val geo = if (theme.styled) GeoDetail(directory,network,theme,scope) {
+        if (!closed) { revision.incrementAndGet(); changed() }
+    } else null
+    private val permissions = if (geo != null && network) context.getSharedPreferences("vector_detail",0) else null
+    private val consent = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _,_ -> updatePermission() }
+    private fun updatePermission() { geo?.allow(!closed && active && permissions?.getBoolean("allow",false) == true) }
+    init { permissions?.registerOnSharedPreferenceChangeListener(consent) }
     private val snapshot=if(network)null else directory.listFiles()?.filter { it.extension=="png" }?.map { it.nameWithoutExtension }?.toSet().orEmpty()
 
     // A separate, conflated disk queue must never wait behind an HTTP timeout.
@@ -134,8 +143,9 @@ class StreetMapSession(context:Context,private val network:Boolean=false,
     }
     fun setActive(value:Boolean) {
         val enabled=network && value
-        if(active==enabled) return
+        if(active==enabled) { updatePermission(); return }
         active=enabled
+        updatePermission()
         if(!enabled) cancelConnection()
         diskQueue.trySend(Unit)
     }
@@ -151,6 +161,12 @@ class StreetMapSession(context:Context,private val network:Boolean=false,
     fun request(plan:StreetTilePlan) {
         if (closed || (network && wanted == plan)) return
         wanted=plan
+        if (network && geo != null) {
+            geo.viewport(plan.tiles.mapNotNull { t ->
+                val d = (t.z-14).coerceAtLeast(0)
+                if (t.z < 6) null else GeoDetail.Key(t.z-d,t.x shr d,t.y shr d)
+            }.distinct())
+        }
         if (network) diskQueue.trySend(Unit)
         requestedTile?.let { if(it !in plan.tiles) cancelConnection() }
         if(!network) for(tile in plan.tiles) {
@@ -341,5 +357,5 @@ class StreetMapSession(context:Context,private val network:Boolean=false,
         }
     }
 
-    fun close() { closed=true;active=false;cancelConnection();diskQueue.close();scope.cancel();synchronized(lock) { if(!network) bitmaps.values.forEach { it.recycle() };bitmaps.clear();arrivals.clear() } }
+    fun close() { closed=true;active=false;permissions?.unregisterOnSharedPreferenceChangeListener(consent);geo?.allow(false);cancelConnection();diskQueue.close();scope.cancel();synchronized(lock) { if(!network) bitmaps.values.forEach { it.recycle() };bitmaps.clear();arrivals.clear() } }
 }

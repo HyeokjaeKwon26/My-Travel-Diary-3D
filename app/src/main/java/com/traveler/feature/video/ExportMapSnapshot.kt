@@ -12,15 +12,16 @@ object ExportMapSnapshot {
         val dir=File(TravelVideoExporter.getExportTempDir(context),"maps_${java.util.UUID.randomUUID()}").apply { mkdirs() }
         try {
             val source=File(context.cacheDir,"street_maps_v1")
-            val files=source.listFiles().orEmpty().filter { it.extension=="png" && it.length()<=1_048_576 }
+            val files=source.listFiles().orEmpty().filter { (it.extension=="png" && it.length()<=1_048_576) || (it.extension=="mvt" && it.length()<=3_145_728) }
                 .sortedByDescending { it.lastModified() }
-            var bytes=0L
+            val bytes=LongArray(2)
             for((index,file) in files.withIndex()) {
                 currentCoroutineContext().ensureActive()
-                if(bytes+file.length()>96L*1024*1024) break
+                val indexOfType = if (file.extension=="mvt") 1 else 0
+                if(bytes[indexOfType]+file.length()>(if (indexOfType==1) 64L else 96L)*1024*1024) continue
                 // A concurrent eviction may remove a source file. A partial copy is never retained.
                 val target=File(dir,file.name)
-                try { file.copyTo(target);bytes+=target.length() } catch(e:java.io.IOException) { target.delete();if(file.exists()) throw e }
+                try { file.copyTo(target);bytes[indexOfType]+=target.length() } catch(e:java.io.IOException) { target.delete();if(file.exists()) throw e }
                 onProgress((index+1f)/maxOf(1,files.size))
             }
             return dir

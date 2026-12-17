@@ -18,12 +18,13 @@ import com.traveler.core.tasks.*
 import com.traveler.feature.map.Atlas
 
 @Composable
-internal fun LibraryAnalysisCard(trips: List<Trip>) {
+internal fun LibraryAnalysisCard(trips: List<Trip>, manual: Boolean = false) {
     val context = LocalContext.current
     remember(context) { TravelTasks.initialize(context); true }
     val tasks by TravelTasks.state.collectAsState()
     val task = tasks.firstOrNull { it.kind == REANALYZE && it.active }
         ?: tasks.firstOrNull { it.kind == REANALYZE }
+    if (trips.isEmpty() || (!manual && !showAnalysisPrompt(task, TravelTasks.alreadyAnalyzed(context)))) return
     val running = task?.active == true
     val retry = task != null && task.status in setOf("FAILED", "CANCELLED", "INTERRUPTED")
     var error by remember { mutableStateOf<String?>(null) }
@@ -59,7 +60,7 @@ internal fun LibraryAnalysisCard(trips: List<Trip>) {
                 LinearProgressIndicator(progress = { task!!.progress }, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), color = Atlas.pine)
             } else {
                 Text("대륙당 약 23~51MB · 모바일 데이터 사용 가능", color = Atlas.secondary, fontSize = 12.sp)
-                if (task != null) Text(task.message, color = Atlas.pine, fontSize = 13.sp, lineHeight = 18.sp)
+                if (task != null && !task.finishedAnalysis) Text(task.message, color = Atlas.pine, fontSize = 13.sp, lineHeight = 18.sp)
                 if (retry) TextButton(onClick = { start() }) { Text("전체 여행 처음부터 다시 분석", color = Atlas.pine) }
             }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }

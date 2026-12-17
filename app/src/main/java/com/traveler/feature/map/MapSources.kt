@@ -50,6 +50,10 @@ internal fun MapSourceButton(sources: MapSources, modifier: Modifier, onOpen: ()
                 if (sources.status.isNotBlank()) Text(sources.status, color = Atlas.secondary)
                 HorizontalDivider()
                 Text("기본 지도와 행정구역은 Natural Earth, 도시와 산 이름은 GeoNames(CC BY 4.0) 자료를 사용합니다. 지명 일부를 번역하고 위치와 표시 순서를 조정했습니다.")
+                Text("테마 상세 지도는 OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors 자료로 그립니다.")
+                TextButton({ uri.openUri("https://openfreemap.org/") }, contentPadding = PaddingValues(0.dp)) {
+                    Text("OpenFreeMap 지도 자료 ↗")
+                }
                 Text("상세 도로 지도는 © OpenStreetMap contributors의 자료를 사용합니다. 지도 데이터는 ODbL로 제공됩니다.")
                 TextButton({ runCatching { uri.openUri(osm) } }, contentPadding = PaddingValues(0.dp)) {
                     Text("OpenStreetMap 저작권과 이용 조건 ↗")

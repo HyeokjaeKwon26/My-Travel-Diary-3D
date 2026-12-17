@@ -77,7 +77,7 @@ class TravelDiaryViewModel(application: Application) : AndroidViewModel(applicat
                 val completed = tasks.filter { it.status == "DONE" }
                 val changed = completed.any { it.id !in known && currentTripId in it.trips && it.kind in setOf("ADD_MEDIA", "KEEP") }
                 known = completed.map { it.id }.toSet()
-                val refreshed = tasks.filter { it.kind == com.traveler.core.tasks.REANALYZE && currentTripId in it.completed }
+                val refreshed = tasks.filter { it.kind in listOf(com.traveler.core.tasks.REANALYZE,com.traveler.core.tasks.SINGLE_ANALYSIS) && currentTripId in it.completed }
                     .map { it.id }.toSet()
                 if (changed || (refreshed - knownBatch).isNotEmpty()) currentTripId?.let { loadTrip(it) }
                 knownBatch = refreshed

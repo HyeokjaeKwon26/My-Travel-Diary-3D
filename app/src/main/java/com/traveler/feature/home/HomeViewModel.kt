@@ -86,7 +86,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             var last: Pair<String, Int>? = null
             com.traveler.core.tasks.TravelTasks.state.collect { tasks ->
-                val batch = tasks.firstOrNull { it.kind == com.traveler.core.tasks.REANALYZE }
+                val batch = tasks.firstOrNull { it.kind in listOf(com.traveler.core.tasks.REANALYZE,com.traveler.core.tasks.SINGLE_ANALYSIS) }
                 val revision = batch?.let { it.id to it.completed.size }
                 if (revision != last && revision != null && revision.second > 0) albumRevision.value++
                 last = revision

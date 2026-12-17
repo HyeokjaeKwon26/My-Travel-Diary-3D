@@ -36,7 +36,7 @@ class TravelTaskService : Service() {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).putExtra("showTasks", true), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         return NotificationCompat.Builder(this, "travel_work").setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle("My Travel Diary").setContentText(message).setContentIntent(open).setOngoing(ongoing)
-            .setOnlyAlertOnce(true).apply {
+            .setOnlyAlertOnce(true).setAutoCancel(!ongoing).apply {
                 if (ongoing) setProgress(100, (progress * 100).toInt(), progress <= 0f)
                 activeId?.takeIf { ongoing }?.let { id -> addAction(android.R.drawable.ic_delete, "취소",
                     PendingIntent.getService(this@TravelTaskService, id.hashCode(), Intent(this@TravelTaskService, TravelTaskService::class.java)
@@ -54,6 +54,7 @@ class TravelTaskService : Service() {
         foreground(false, "여행 작업 준비 중")
         wakeLock = getSystemService(android.os.PowerManager::class.java).newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "$packageName:travel-work").apply { acquire(6 * 60 * 60 * 1000L) }
         if (runner?.isActive != true) runner = scope.launch {
+            var announce: TravelTask? = null
             while (true) {
                 val task = TravelTasks.state.value.lastOrNull { it.status == "QUEUED" } ?: break
                 activeId = task.id
@@ -63,23 +64,26 @@ class TravelTaskService : Service() {
                         TravelTasks.update(this@TravelTaskService, task.id) { it.copy(status = "RUNNING", message = task.label) }
                         lastProgress = 0L
                         val summary = withContext(Dispatchers.IO) {
-                            if (task.kind == REANALYZE) reanalyze(task)
+                            if (task.photoAnalysis) reanalyze(task)
                             else { execute(task); "완료했습니다." }
                         }
                         TravelTasks.update(this@TravelTaskService, task.id) { it.copy(status = "DONE", progress = 1f, message = summary) }
                     } catch (e: CancellationException) {
-                        TravelTasks.update(this@TravelTaskService, task.id) { it.copy(status = "CANCELLED", message = if (task.kind == REANALYZE) "중단됨 · 여행 ${it.completed.size}/${it.trips.size}개 처리. 남은 여행부터 이어갈 수 있습니다."
+                        TravelTasks.update(this@TravelTaskService, task.id) { it.copy(status = "CANCELLED", message = if (task.photoAnalysis) "중단됨 · 여행 ${it.completed.size}/${it.trips.size}개 처리. 남은 여행부터 이어갈 수 있습니다."
                             else "중단했습니다. 완료된 항목은 유지됩니다. 영상은 재시작하면 처음부터 제작합니다.") }
                     } catch (e: Exception) {
                         TravelTasks.update(this@TravelTaskService, task.id) { it.copy(status = "FAILED", message = e.message ?: "작업에 실패했습니다.") }
                     }
                 }
                 operation?.join(); operation = null
+                TravelTasks.state.value.firstOrNull { it.id == task.id && !(it.photoAnalysis && it.status=="DONE") }?.let { announce = it }
             }
             activeId = null
             stopForeground(STOP_FOREGROUND_REMOVE)
-            val last = TravelTasks.state.value.firstOrNull()
-            getSystemService(NotificationManager::class.java).notify(7102, notification(last?.let { "${it.label}: ${it.message}" } ?: "작업 완료", ongoing = false))
+            announce?.let { last ->
+                getSystemService(NotificationManager::class.java).notify(7102,
+                    notification("${last.label}: ${last.message}", ongoing = false))
+            }
             wakeLock?.let { if (it.isHeld) it.release() }; wakeLock = null
             stopSelfResult(latestStartId)
         }
@@ -191,6 +195,7 @@ class TravelTaskService : Service() {
                     profile, task.options["music"] != "false",
                     VideoResolution.valueOf(task.options.getValue("resolution")), task.options["privacy"] != "false",
                     mapTheme = com.traveler.feature.map.JourneyTheme.from(task.options["mapTheme"]),
+                    cinematic = task.options["cinematic"] == "true",
                     fps = if (task.options["fps"] == "60") 60 else 30,
                     onProgress = { progress(task.id, it, "영상 제작 · ${(it * 100).toInt()}%") }) ?: error("영상을 만들지 못했습니다.")
                 val destination = File(File(filesDir, "finished_videos").apply { mkdirs() }, "${task.id}.mp4")

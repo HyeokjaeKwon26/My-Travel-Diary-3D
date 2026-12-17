@@ -23,14 +23,13 @@ class OfflineMapDrape(context: Context, theme: com.traveler.feature.map.JourneyT
         fun overlaps(other: Window): Boolean {
             val dx=x+span*.5-other.x-other.span*.5
             val dy=y+span*.5-other.y-other.span*.5
-            return abs(dx-round(dx)) < (span+other.span)*.5 && abs(dy) < (span+other.span)*.5 &&
-                span/other.span in .4..2.5
+            return abs(dx-round(dx)) < (span+other.span)*.5 && abs(dy) < (span+other.span)*.5
         }
         fun containsCenter(wx: Double, wy: Double, wantedSpan: Double): Boolean {
             val dx = wx - (x + span / 2)
             val wrapped = dx - round(dx)
             return abs(wrapped) < span * .18 && abs(wy - (y + span / 2)) < span * .18 &&
-                wantedSpan / span in .75..1.3
+                wantedSpan / span in .63..1.48
         }
     }
 

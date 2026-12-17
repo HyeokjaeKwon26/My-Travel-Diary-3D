@@ -99,6 +99,7 @@ object TravelVideoExporter {
         generalizeHomeAddress: Boolean = true,
         fps: Int = 30,
         mapTheme: com.traveler.feature.map.JourneyTheme = com.traveler.feature.map.JourneyTheme.ORIGINAL,
+        cinematic: Boolean = false,
         encoderRef: ((TravelVideoEncoder) -> Unit)? = null,
         onProgress: ((Float) -> Unit)? = null
     ): File? = withContext(Dispatchers.IO) {
@@ -128,7 +129,7 @@ object TravelVideoExporter {
             sceneGeometry = com.traveler.feature.map.threed.SceneGeometry(safeModel, timeline, terrain),
             streetCacheDirectory = frozenMaps,
             tripStartDateIso = trip.startDateIso, mapTheme = mapTheme
-        ).also { it.environment=environment }
+        ).also { it.environment=environment; it.cinematic = cinematic }
         val tempDir = getExportTempDir(context)
         val sanitizedTitle = trip.title.replace(Regex("[^a-zA-Z0-9_-]"), "_")
         val tempFile = File(tempDir, "temp_export_${sanitizedTitle}_${System.currentTimeMillis()}.mp4")

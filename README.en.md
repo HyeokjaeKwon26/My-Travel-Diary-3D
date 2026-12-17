@@ -1,26 +1,35 @@
 # My Travel Diary 3D
 
-[한국어](README.md) · **English** · Android 8.0+ · **4.5.1**
+[한국어](README.md) · **English** · Android 8.0+ · **5.0.0**
 
 Build a travel diary from your phone's photos or Google Maps Timeline. Replay a route on 3D terrain, then gather photos from several trips into a PDF or a short film with music.
 
-**[Download the Android APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v4.5.1/My-Travel-Diary-3D-4.5.1.apk)** · [What's new in 4.5.1](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v4.5.1) · [Installation and user guide](docs/INSTALLATION_3D.en.md) · [Report an issue](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
+**[Download the Android APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v5.0.0/My-Travel-Diary-3D-5.0.0.apk)** · [What's new in 5.0.0](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v5.0.0) · [Installation and user guide](docs/INSTALLATION_3D.en.md) · [Report an issue](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
 
-<img src="docs/screenshots/4.5.1/replay.png" width="960" alt="A car follows the Grand Canyon sample route in the illustrated hex map theme" />
+<img src="docs/screenshots/5.0.0/preview.png" width="768" alt="Map in the Grand Canyon video preview" />
 
-*The Grand Canyon demo running in My Travel Diary 3D 4.5.1. All screenshots on this page come from the signed release APK on an Android 16 emulator. The captions below match the Korean interface.*
+*The Grand Canyon demo in the 5.0.0 3D video preview with the illustrated hex map theme.*
 
-## Reanalyze your existing trips in 4.5.1
+## Review your trip photos in 5.0.0
 
-In the library, tap **시작** (Start) under **전체 여행 재분석** (Reanalyze all trips). You can keep every trip you already made. The app checks photos across your library, including trips hidden by filters. It skips videos and trips in the trash.
+Open **작업** (Tasks) in the library, tap **여행별 일반 재분석 · 전체 재구성** and choose a trip.
 
-| Start in the library | Download the model | Review the results |
+- **일반 재분석** refreshes recommendations for each video length using only photos already in the trip. Your route stays intact.
+- **전체 재구성** looks for accessible gallery photos from the trip dates, skips duplicates and proposes placements based on time and location. Compare the results and tap **변경안 적용** to save them.
+
+For all trips, tap **시작** under **전체 여행 재분석**. The library prompt disappears after completion. Open **작업** to review the results or run the analysis again.
+
+| Library after analysis | Task history and rerun | Choose a mode for one trip |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/4.5.1/batch-start.png" width="285" alt="Start button on the library reanalysis card" /> | <img src="docs/screenshots/4.5.1/batch-progress.png" width="285" alt="Progress and Stop controls during the North America model download" /> | <img src="docs/screenshots/4.5.1/batch-success.png" width="285" alt="Two sample trips and eight photos processed" /> |
+| <img src="docs/screenshots/5.0.0/complete.png" width="285" alt="Library after analysis" /> | <img src="docs/screenshots/5.0.0/tasks.png" width="285" alt="Task history and rerun" /> | <img src="docs/screenshots/5.0.0/modes.png" width="285" alt="Choose a mode for one trip" /> |
 
 - **Downloads.** The app uses photo locations and stops to choose regional landmark models. It checks and reuses installed models. Each missing model takes about 23–51 MB and may use mobile data. Your photos stay on your phone.
 - **Progress.** You can browse while analysis runs. Check the library or **작업** (Tasks). If you stop or lose your connection, tap **이어하기** (Resume) to skip completed trips.
 - **Your edits.** Automatic suggestions may change. Your originals, handpicked photos, diary entries and previously exported videos and PDFs stay intact. [Model selection and troubleshooting in Korean](docs/PLACE_STORIES.md)
+
+Enable **테마 상세 지도** to see roads, waterways and buildings from OpenFreeMap. Exports use cached map data. **지도 모션 블러** smooths fast movement and takes longer to render.
+
+*The screens above show 5.0.0. The examples below were captured in 4.5.1.*
 
 ## Turn a day of photos into a diary entry
 

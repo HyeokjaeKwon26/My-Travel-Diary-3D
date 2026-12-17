@@ -45,6 +45,38 @@ class TripMemoryStore(
         json.decodeFromString<TripMemorySnapshot>(target.readText())
     }.getOrNull()?.takeIf { it.version in 1..2 }
 
+    internal fun snapshot(id: String) = readSnapshot(file(id))
+
+    // A preview never touches the active snapshot. Swap under the normal writer lock, and
+    // restore it if Room cannot commit. The input digest invalidates stale cache after a crash.
+    internal suspend fun publish(id: String, value: TripMemorySnapshot,
+                                 transaction: suspend (() -> Unit) -> Unit) = lock.withLock {
+        directory.mkdirs()
+        val target = file(id)
+        val temp = File.createTempFile("rebuild-", ".tmp", directory)
+        val backup = File.createTempFile("previous-", ".tmp", directory)
+        val existed = target.isFile
+        var swapped = false
+        try {
+            temp.writeText(json.encodeToString(value))
+            if (existed) target.copyTo(backup,overwrite=true)
+            currentCoroutineContext().ensureActive()
+            withContext(kotlinx.coroutines.NonCancellable) {
+                try {
+                    transaction {
+                        Files.move(temp.toPath(),target.toPath(),StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE)
+                        swapped=true
+                    }
+                } catch (failure: Throwable) {
+                    if (swapped && existed) Files.move(backup.toPath(),target.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE)
+                    else if (swapped) target.delete()
+                    throw failure
+                }
+            }
+        } finally { temp.delete(); backup.delete() }
+    }
+
     // Browsing the whole library should never start photo analysis or modify the saved selection.
     internal fun withCachedFeatures(trip: Trip): Trip {
         val saved = readSnapshot(file(trip.id)) ?: return trip

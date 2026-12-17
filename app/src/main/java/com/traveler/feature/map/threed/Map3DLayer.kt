@@ -168,6 +168,9 @@ fun Map3DLayer(model:TravelMapRenderModel,timeline:TravelStoryTimeline,state:Tra
             Text("Terrain: Mapzen / USGS and regional contributors. Tile requests reveal the requested area and IP to the provider; photos and Timeline files are never uploaded.",fontSize=11.sp)
             TextButton(onClick={credits=true}) { Text("Terrain data sources & credits") }
             Text("Outside stored regions the globe has no detailed relief. Terrain height is estimated, not measured vehicle altitude.",fontSize=11.sp)
+            if (theme.styled) com.traveler.feature.map.environment.DetailSwitch(internetMaps,offline) {
+                internetMaps=true; preferences.edit().putBoolean("internetMaps",true).apply()
+            }
             Text("Street map: © OpenStreetMap contributors. Reference map: Natural Earth. Map requests reveal the visible area and your IP to OpenStreetMap; Timeline files and photos stay local.",fontSize=11.sp)
             TextButton(onClick={uriHandler.openUri("https://www.openstreetmap.org/fixthemap")}) { Text("Report a map issue") }
             message?.let { Text(it,fontSize=11.sp) }

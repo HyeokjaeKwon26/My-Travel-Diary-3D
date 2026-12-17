@@ -51,15 +51,19 @@ class TravelVideoRenderer(
 
     private var flight: com.traveler.feature.map.threed.FilmFlight? = null
 
+    internal var cinematic = false
+    private var shutter = 0f
     internal fun prepareFrames(w: Int, h: Int, fps: Int, count: Int, check: (Int) -> Unit) {
         clips.outputRate = fps
-        flight = com.traveler.feature.map.threed.FilmFlight(sceneGeometry,w,h,fps,count,::mapState,direction::shot,check)
+        shutter = if (cinematic) .5f/fps else 0f
+        val samples = if (cinematic) 2 else 1
+        flight = com.traveler.feature.map.threed.FilmFlight(sceneGeometry,w,h,fps*samples,count*samples,::mapState,direction::shot,check)
     }
 
     fun renderGlFrame(surface: CodecInputSurface, bitmap: Bitmap, canvas: Canvas, width: Int, height: Int,
                       storySeconds: Float, ptsNs: Long) {
         surface.makeCurrent()
-        renderScene(canvas, width, height, storySeconds, null)
+        renderScene(canvas, width, height, storySeconds, null, surface)
         surface.drawFrame(bitmap, ptsNs, clear = false)
     }
 
@@ -68,12 +72,31 @@ class TravelVideoRenderer(
     }
 
     private fun renderScene(canvas: Canvas, width: Int, height: Int, storySeconds: Float,
-                            preview: Pair<OffscreenFilm, Bitmap>?) {
+                            preview: Pair<OffscreenFilm, Bitmap>?, exposure: CodecInputSurface? = null) {
         val gl = glRenderer ?: com.traveler.feature.map.threed.TravelGlRenderer(context, sceneGeometry,
-            com.traveler.feature.map.threed.StreetMapSession(context,cacheDirectory=streetCacheDirectory ?: java.io.File(context.cacheDir,"street_maps_v1")))
-            .also { it.filmExport = true; it.theme = mapTheme; it.initialize(); glRenderer = it }
+            com.traveler.feature.map.threed.StreetMapSession(context,cacheDirectory=streetCacheDirectory ?: java.io.File(context.cacheDir,"street_maps_v1"), theme=mapTheme))
+            .also {
+                it.filmExport = true
+                it.smallPreview = preview!=null && maxOf(width,height)<=768
+                it.theme = mapTheme
+                it.initialize()
+                glRenderer = it
+            }
         val state = mapState(storySeconds)
         val shot = direction.shot(state, storySeconds)
+        if (shutter > 0 && exposure != null && state.currentSegment != null && !state.isRecordingGap &&
+            storySeconds > (timeline.titleCard?.durationSeconds ?: 0f)+shutter) {
+            val time = storySeconds-shutter
+            val prior = mapState(time)
+            if (prior.episodeIndex == state.episodeIndex) {
+                gl.ecology=environment?.frame(prior)
+                gl.flight=flight
+                gl.flightIndex=flight?.index(time) ?: 0
+                gl.filmShot=direction.shot(prior,time)
+                gl.render(width,height,prior,calmCamera,mapScale)
+                exposure.holdMap()
+            }
+        }
         gl.ecology=environment?.frame(state)
         gl.flight = flight
         gl.flightIndex = flight?.index(storySeconds) ?: 0

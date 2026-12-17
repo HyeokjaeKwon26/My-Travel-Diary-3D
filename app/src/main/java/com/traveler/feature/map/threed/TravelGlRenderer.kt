@@ -40,9 +40,34 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         scene.model.visits.map { EarthGeometry.position(it.location,scene.ground(it.location) ?: 0.0) }
     }
     internal var filmExport = false
+    internal var smallPreview = false
     internal var flight: FilmFlight? = null
     internal var flightIndex = 0
     private var plannedRun: FilmFlight.Run? = null
+    // The encoder knows the exact next window. Only one CPU atlas can be in flight.
+    // GL uploads remain on the render thread and always wait for the matching request.
+    private var aheadPainter: java.util.concurrent.ExecutorService? = null
+    private var upcoming: java.util.concurrent.Future<MapAtlas>? = null
+    private fun prepared(request: AtlasRequest): MapAtlas {
+        val future = upcoming
+        if (future != null) {
+            upcoming = null
+            val ready = future.get()
+            if (ready.request == request) return ready
+            atlasPainter.recycle(ready.bitmap)
+        }
+        return atlasPainter.prepare(request)
+    }
+    private fun forecastFilm(run: FilmFlight.Run) {
+        if (asyncMaps || !filmExport || upcoming != null || Runtime.getRuntime().maxMemory() < 192L*1024*1024) return
+        val next = flight?.next(run) ?: return
+        val tiles = if (next.level < 0) emptySet() else streets.cached(next.plan()).tiles.toSet()
+        val request = AtlasRequest(next.window,tiles,0L,ecology)
+        val worker = aheadPainter ?: java.util.concurrent.Executors.newSingleThreadExecutor { job ->
+            Thread(job, "film-next-map").apply { isDaemon=true }
+        }.also { aheadPainter=it }
+        upcoming=worker.submit<MapAtlas> { atlasPainter.prepare(request) }
+    }
     private var plannedTiles = StreetTilePlan(emptyList(),0)
     internal var filmShot: com.traveler.feature.video.FilmShot? = null
     private var filmEye = Vec3(0.0,0.0,0.0)
@@ -67,6 +92,9 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
     private var forecast: OfflineMapDrape.Window?=null
     private var previousWindow: OfflineMapDrape.Window?=null
     private var lastWindow: OfflineMapDrape.Window?=null
+    // The spare texture is two updates old. Track the contents by actual GL name.
+    private val resident = HashMap<Int,AtlasRequest>()
+    private var geoRevision = 0L
     private var lastContent=emptySet<StreetTile>()
     private var lastRequest: AtlasRequest?=null
     private val stableZoom=StableZoom()
@@ -278,7 +306,14 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         }
         mapDrape=OfflineMapDrape(context,theme)
         val lowRam=(context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).isLowRamDevice
-        atlasPainter=MapAtlasPainter(context,streets,filmExport,if (asyncMaps && lowRam) 1024 else 2048,theme)
+        // The 768px scrub preview needs neither a full production atlas nor a mip chain.
+        // Keep two texture pixels per output pixel. Production exports retain full detail.
+        val size = when {
+            asyncMaps && lowRam -> 1024
+            smallPreview -> 1536
+            else -> 2048
+        }
+        atlasPainter=MapAtlasPainter(context,streets,filmExport,size,theme)
         if(asyncMaps) atlasWorker=MapAtlasWorker(atlasPainter::prepare,
             { atlasPainter.recycle(it.bitmap) },atlasPainter::close,onMapReady)
         if (asyncMaps || filmExport) {
@@ -410,7 +445,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
             mapFrameReady=true
         }
         sources?.streets?.value = (regional || distance < .1) && mapWindow != null &&
-            (paintedTiles.isNotEmpty() || (blending && previousStreets) || (overviewWindow != null && overviewStreets))
+            (geoRevision != 0L || paintedTiles.isNotEmpty() || (blending && previousStreets) || (overviewWindow != null && overviewStreets))
         if (theme.styled && distance<.15 && mapWindow!=null) ecology?.let { layer ->
             val vegetation = grove ?: UprightGrove(scene,theme).also { grove=it }
             vegetation.render(layer,matrix,center,eye,distance,width,height) { data,n ->
@@ -688,7 +723,9 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         // A changing visible tile list alone does not change the pixels. Avoid full uploads
         // as the viewport moves over uncached streets, or while the device is offline.
         val content=if (asyncMaps) streets.visibleContent(plan) else plan.tiles.toSet()
-        if (lastContent != content || lastWindow != requestWindow || !asyncMaps || lastRequest?.ecology !== ecology) {
+        val detail = streets.geo?.revision ?: 0L
+        if (geoRevision != detail || lastContent != content || lastWindow != requestWindow || !asyncMaps || lastRequest?.ecology !== ecology) {
+            geoRevision=detail
             lastContent=content
             lastWindow=requestWindow
             // A prepared reference atlas is already final until a visible cached tile arrives.
@@ -707,13 +744,13 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         }
         val atlas=if (primeAtlas && changed) {
             primeAtlas=false
-            atlasPainter.prepare(request)
+            prepared(request)
         } else if(asyncMaps) {
             atlasWorker!!.request(request)
             // Coalesce rapid tile arrivals during a dissolve. A seek outside coverage wins immediately.
             if (mix>=1f || mapWindow?.containsCenter(p.x,p.y,wanted.span)!=true)
                 atlasWorker!!.take(requestWindow,ecology) else null
-        } else if(changed) atlasPainter.prepare(request) else null
+        } else if(changed) prepared(request) else null
         GL.glActiveTexture(GL.GL_TEXTURE1)
         if (atlas!=null) {
             try {
@@ -730,7 +767,23 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
                 if(!textureAllocated) {
                     GLUtils.texImage2D(GL.GL_TEXTURE_2D,0,atlas.bitmap,0)
                     textureAllocated=true
-                } else GLUtils.texSubImage2D(GL.GL_TEXTURE_2D,0,0,0,atlas.bitmap)
+                } else {
+                    val oldRequest = resident[mapTexture]
+                    val patch = if (asyncMaps && geoRevision==0L && oldRequest != null)
+                        streetPatch(oldRequest,atlas.request,atlas.bitmap.width) else null
+                    if (patch == null) GLUtils.texSubImage2D(GL.GL_TEXTURE_2D,0,0,0,atlas.bitmap)
+                    else {
+                        val image=android.graphics.Bitmap.createBitmap(atlas.bitmap,patch.left,patch.top,patch.width(),patch.height())
+                        try { GLUtils.texSubImage2D(GL.GL_TEXTURE_2D,0,patch.left,patch.top,image) }
+                        finally { if (image !== atlas.bitmap) image.recycle() }
+                    }
+                }
+                resident[mapTexture]=atlas.request
+                // Film terrain looks obliquely over many texels. Filter distant edges at their own scale.
+                if (filmExport && !smallPreview && theme!=JourneyTheme.PIXEL) {
+                    GL.glGenerateMipmap(GL.GL_TEXTURE_2D)
+                    GL.glTexParameteri(GL.GL_TEXTURE_2D,GL.GL_TEXTURE_MIN_FILTER,GL.GL_LINEAR_MIPMAP_LINEAR)
+                }
                 if (asyncMaps && offlineOnly && overviewTexture==0) {
                     // Reuse the regional raster already on the worker. No extra map request,
                     // disk read or re-rasterization during the rapid zoom out of a city.
@@ -753,6 +806,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
                 paintedEcology=atlas.request.ecology
                 mapRevision=atlas.request.revision;paintedTiles=atlas.request.tiles
             } finally { atlasPainter.recycle(atlas.bitmap) }
+            if (run != null) forecastFilm(run)
         } else GL.glBindTexture(GL.GL_TEXTURE_2D,mapTexture)
         mapFrameReady=paintedEcology === ecology && mapWindow==requestWindow && mapRevision==request.revision && paintedTiles==request.tiles
         val w=mapWindow
@@ -881,9 +935,42 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         val status=IntArray(1);GL.glGetShaderiv(id,GL.GL_COMPILE_STATUS,status,0)
         check(status[0]!=0) { GL.glGetShaderInfoLog(id) };return id
     }
+    /** Only street pixels can change while the underlying geography stays fixed.
+     * Include both coverage sets so evicted street detail is also erased. */
+    private fun streetPatch(a: AtlasRequest,b: AtlasRequest,size: Int): android.graphics.Rect? {
+        if (!a.matches(b)) return null
+        val w=b.window
+        val r=android.graphics.Rect()
+        for (tile in a.tiles+b.tiles) {
+            val n=(1 shl tile.z).toDouble()
+            val x=tile.x/n
+            val px=(x+round(w.x+.5*w.span-x-.5/n)-w.x)*size/w.span
+            val py=(tile.y/n-w.y)*size/w.span
+            val side=size/n/w.span
+            r.union(floor(px).toInt()-2,floor(py).toInt()-2,ceil(px+side).toInt()+2,ceil(py+side).toInt()+2)
+        }
+        if (!r.intersect(0,0,size,size) || r.width()*r.height()>size*size*.6) return null
+        return r
+    }
+
     fun release() {
+        aheadPainter?.let { executor ->
+            executor.shutdown()
+            // A seek or cancellation can leave a finished atlas unused. Drain it before
+            // releasing its painter or the cache, even if this thread was interrupted.
+            var interrupted=false
+            while (!executor.isTerminated) {
+                try { executor.awaitTermination(1,java.util.concurrent.TimeUnit.SECONDS) }
+                catch (_: InterruptedException) { interrupted=true }
+            }
+            upcoming?.let { task -> runCatching { atlasPainter.recycle(task.get().bitmap) } }
+            upcoming=null
+            aheadPainter=null
+            if (interrupted) Thread.currentThread().interrupt()
+        }
         if(atlasWorker!=null) { atlasWorker?.close();atlasWorker=null }
         else if(::atlasPainter.isInitialized) atlasPainter.close()
+        resident.clear()
         streets.close();terrain.clear();routes=emptyList();world=null;localBase=null;mapWindow=null;requestedWindow=null
         if(program!=0) GL.glDeleteProgram(program)
         grove?.release();grove=null

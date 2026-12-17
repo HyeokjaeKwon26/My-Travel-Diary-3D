@@ -150,7 +150,7 @@ internal fun spreads(trip:Trip):List<VisitSpread> {
     val scope=rememberCoroutineScope()
     val suggested=remember(trip) { trip.landmarkPlan().values.toSet() }
     val jobs by com.traveler.core.tasks.TravelTasks.state.collectAsState()
-    val running = jobs.any { it.kind == com.traveler.core.tasks.REANALYZE && it.active }
+    val running = jobs.any { it.kind in listOf(com.traveler.core.tasks.REANALYZE,com.traveler.core.tasks.SINGLE_ANALYSIS) && it.active }
     var active by remember { mutableStateOf<RegionModel?>(null) }
     var progress by remember { mutableFloatStateOf(0f) }
     var state by remember { mutableStateOf(RegionModel.entries.filter { it.installed(context) }) }

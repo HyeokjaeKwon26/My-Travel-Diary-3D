@@ -6,6 +6,9 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface TripDao {
+    @Query("UPDATE trips SET totalMediaCount = (SELECT COUNT(*) FROM trip_media WHERE tripId = :tripId) WHERE id = :tripId")
+    suspend fun refreshCount(tripId: String)
+
     @Query("UPDATE trips SET title = :title WHERE id = :tripId")
     suspend fun rename(tripId: String, title: String): Int
 

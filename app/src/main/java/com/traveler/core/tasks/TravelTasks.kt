@@ -13,6 +13,8 @@ import java.io.File
 import java.util.UUID
 
 internal const val REANALYZE = "REANALYZE"
+internal const val SINGLE_ANALYSIS = "SINGLE_ANALYSIS"
+internal val TravelTask.photoAnalysis get() = kind == REANALYZE || kind == SINGLE_ANALYSIS
 
 @Serializable
 data class TravelTask(val id: String = UUID.randomUUID().toString(), val kind: String, val label: String,
@@ -24,8 +26,18 @@ data class TravelTask(val id: String = UUID.randomUUID().toString(), val kind: S
     val active get() = status in setOf("QUEUED", "RUNNING")
 }
 
+internal val TravelTask.finishedAnalysis get() = kind == REANALYZE && status == "DONE"
+internal fun showAnalysisPrompt(last: TravelTask?, completed: Boolean) =
+    if (last == null) !completed else !last.finishedAnalysis
+
 /** Durable user-started work. Process death requires an explicit retry, never a silent duplicate import. */
 object TravelTasks {
+    // The home prompt is for the initial backfill only. History is capped at 30 jobs.
+    private fun flags(c: Context) = c.getSharedPreferences("library_analysis", Context.MODE_PRIVATE)
+    internal fun alreadyAnalyzed(c: Context) = flags(c).getBoolean("completed", false)
+    private fun markComplete(c: Context) {
+        if (!alreadyAnalyzed(c)) flags(c).edit().putBoolean("completed", true).apply()
+    }
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val mutable = MutableStateFlow<List<TravelTask>>(emptyList())
     val state = mutable.asStateFlow()
@@ -41,6 +53,7 @@ object TravelTasks {
             listOf(TravelTask(kind = "NOTICE", label = "작업 기록 복구", status = "FAILED", message = "작업 기록을 읽지 못했습니다. 여행 데이터는 유지됩니다. 백업·복원 결과를 확인한 후 새 작업을 시작하세요."))
         }
         mutable.value = loaded.map { if (it.active) it.copy(status = "INTERRUPTED", message = "앱 종료로 중단됐습니다. 다시 시작할 수 있습니다.") else it }
+        if (loaded.any { it.finishedAnalysis }) markComplete(c) // Migrate 4.5.1.
         initialized = true
         save(c, mutable.value)
     }
@@ -51,13 +64,15 @@ object TravelTasks {
     }
     @Synchronized fun update(c: Context, id: String, transform: (TravelTask) -> TravelTask) {
         val next = mutable.value.map { if (it.id == id) transform(it) else it }
-        save(c, next); mutable.value = next
+        save(c, next)
+        if (next.any { it.id == id && it.finishedAnalysis }) markComplete(c)
+        mutable.value = next
     }
     @Synchronized fun enqueue(c: Context, task: TravelTask): String {
         initialize(c)
-        if (task.kind == REANALYZE) {
+        if (task.photoAnalysis) {
             require(task.trips.isNotEmpty()) { "분석할 여행이 없습니다." }
-            require(mutable.value.none { it.active && it.kind == REANALYZE }) { "이미 전체 여행을 분석 중입니다." }
+            require(mutable.value.none { it.active && it.photoAnalysis }) { "이미 여행 사진을 분석 중입니다." }
         }
         require(mutable.value.none { it.active && it.operationId == task.operationId }) { "이미 재시작 중인 작업입니다." }
         require(mutable.value.count { it.active } < 10) { "진행 중인 작업을 마친 뒤 다시 시도하세요." }

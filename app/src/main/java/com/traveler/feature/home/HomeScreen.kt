@@ -53,7 +53,7 @@ fun HomeScreen(
         topBar = {
             TopAppBar(
                 title = { AppInfoTitle(onCheckUpdate = { updateViewModel.check() }) },
-                actions = { com.traveler.feature.update.UpdateButton(updateViewModel); TaskCenterButton(onNavigateToTripDetail); TextButton(onClick = { showLibrary = true }) { Text("백업") } },
+                actions = { com.traveler.feature.update.UpdateButton(updateViewModel); TaskCenterButton(onNavigateToTripDetail, trips); TextButton(onClick = { showLibrary = true }) { Text("백업") } },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface
                 )
