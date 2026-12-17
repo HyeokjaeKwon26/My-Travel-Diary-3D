@@ -64,6 +64,15 @@ class TravelVideoRenderer(
     fun renderGlFrame(surface: CodecInputSurface, bitmap: Bitmap, canvas: Canvas, width: Int, height: Int,
                       storySeconds: Float, ptsNs: Long) {
         surface.makeCurrent()
+        // Only the encoder can skip a fully opaque card. Keep the preview warm and
+        // render every frame of both dissolves, with unchanged timestamps and credits.
+        if (coveredByCard(storySeconds)) {
+            canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
+            val state = mapState(storySeconds)
+            composite(canvas,width,height,storySeconds,false,state,direction.shot(state,storySeconds))
+            surface.drawFrame(bitmap,ptsNs,clear=true)
+            return
+        }
         renderScene(canvas, width, height, storySeconds, null, surface)
         surface.drawFrame(bitmap, ptsNs, clear = false)
     }
@@ -72,6 +81,9 @@ class TravelVideoRenderer(
         renderScene(Canvas(image), image.width, image.height, storySeconds, surface to image)
     }
 
+    // Overlay is drawn into a separate, transparent CPU bitmap. All GL commands
+    // stay on the surface owner, including the final ordered frame submission.
+    private var compositor:java.util.concurrent.ExecutorService?=null
     private fun renderScene(canvas: Canvas, width: Int, height: Int, storySeconds: Float,
                             preview: Pair<OffscreenFilm, Bitmap>?, exposure: CodecInputSurface? = null) {
         val gl = glRenderer ?: com.traveler.feature.map.threed.TravelGlRenderer(context, sceneGeometry,
@@ -99,15 +111,26 @@ class TravelVideoRenderer(
                 exposure.holdMap()
             }
         }
-        gl.ecology=environment?.frame(state)
-        gl.flight = flight
-        gl.flightIndex = flight?.index(storySeconds) ?: 0
-        gl.filmShot = shot
-        gl.render(width, height, state, calmCamera, mapScale)
-        if (preview == null) canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
-        else preview.first.capture(preview.second)
-        gl.annotate(canvas,state)
-        composite(canvas, width, height, storySeconds, false, state, shot)
+        val overlayTask=if(preview==null) {
+            val worker=compositor ?: java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+                Thread(r,"film-overlay").apply { isDaemon=true }
+            }.also { compositor=it }
+            worker.submit {
+                canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
+                composite(canvas,width,height,storySeconds,false,state,shot)
+            }
+        } else null
+        try {
+            gl.ecology=environment?.frame(state)
+            gl.flight = flight
+            gl.flightIndex = flight?.index(storySeconds) ?: 0
+            gl.filmShot = shot
+            gl.render(width, height, state, calmCamera, mapScale)
+        } finally { overlayTask?.get() }
+        if(preview!=null) {
+            preview.first.capture(preview.second)
+            composite(canvas,width,height,storySeconds,false,state,shot)
+        }
     }
 
     fun loadRegionalBasemap(stream: InputStream) {
@@ -116,7 +139,7 @@ class TravelVideoRenderer(
 
     private val filmTitles = FilmTitles()
     private val direction = FilmDirection(timeline, tripStartDateIso)
-    private val regions = if (mapTheme.styled) com.traveler.feature.map.JourneyPlaces.load(context) else null
+    private val regions = com.traveler.feature.map.JourneyPlaces.load(context)
     private val overlay = FilmOverlay()
 
     fun renderFrame(canvas: Canvas, width: Int, height: Int, storyTimeSeconds: Float, renderMap: Boolean = true) {
@@ -132,13 +155,15 @@ class TravelVideoRenderer(
         return timeline.evaluateAtStoryTime(seconds.coerceIn(start,maxOf(start,end-.001f)))
     }
 
+    private fun coveredByCard(time: Float) =
+        timeline.titleCard?.let { time <= it.durationSeconds - .25f } == true ||
+            timeline.endCard?.let { time >= timeline.totalStoryDurationSeconds - it.durationSeconds + .5f } == true
+
     private fun composite(canvas: Canvas, width: Int, height: Int, storyTimeSeconds: Float,
                           renderMap: Boolean, state: TravelPlaybackState, shot: FilmShot) {
         frameStorySeconds = storyTimeSeconds
         val totalSec = timeline.totalStoryDurationSeconds
-        val fullyCovered = (timeline.titleCard?.let { storyTimeSeconds <= it.durationSeconds - .25f } == true) ||
-            (timeline.endCard?.let { storyTimeSeconds >= totalSec - it.durationSeconds + .5f } == true)
-        if (!fullyCovered) {
+        if (!coveredByCard(storyTimeSeconds)) {
             if (renderMap) {
                 mapRenderer.render(canvas, width, height, renderModel, state)
             }
@@ -151,7 +176,7 @@ class TravelVideoRenderer(
                 }
                 val media = shot.photo?.let(::decode)
                 val prior = if (shot.crossfade < 1f) shot.previousPhoto?.let(::decode) else null
-                overlay.draw(canvas,width,height,shot,media,prior,false,regions?.label(state),regions?.country(state))
+                overlay.draw(canvas,width,height,shot,media,prior,false,regions.label(state),regions.country(state))
             }
         }
         // Keep the attribution on every map frame, including the dissolves.
@@ -188,6 +213,14 @@ class TravelVideoRenderer(
     }
 
     fun release() {
+        compositor?.let { worker ->
+            worker.shutdown()
+            var interrupted=false
+            while(!worker.isTerminated) try { worker.awaitTermination(1,java.util.concurrent.TimeUnit.SECONDS) }
+                catch (_:InterruptedException) { interrupted=true }
+            if(interrupted) Thread.currentThread().interrupt()
+            compositor=null
+        }
         clips.close()
         photoBitmapCache.evictAll()
         glRenderer?.release()

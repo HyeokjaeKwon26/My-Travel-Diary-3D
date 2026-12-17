@@ -243,7 +243,8 @@ class TravelVideoEncoder private constructor(
                 }
 
                 // Drain video encoder outputs
-                var vOutIdx = videoEncoder.dequeueOutputBuffer(vBufferInfo, 10_000L)
+                // Keep the codec busy between frames. EOS is drained with a bounded wait below.
+                var vOutIdx = videoEncoder.dequeueOutputBuffer(vBufferInfo, 0L)
                 while (vOutIdx >= 0 || vOutIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                     if (vOutIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                         if (videoTrackIndex < 0) {

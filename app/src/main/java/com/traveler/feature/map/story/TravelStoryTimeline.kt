@@ -120,6 +120,21 @@ class TravelStoryTimeline private constructor(
         return (episodeStartTimes[index] / totalStoryDurationSeconds).coerceIn(0f, 1f)
     }
 
+    /** First visible moving shot after a stationary intro, including custom visit durations. */
+    internal fun firstMotion(start:Float,end:Float):Float? {
+        for ((i,episode) in episodes.withIndex()) {
+            val at=episodeStartTimes[i]
+            if (at>=end || at>=start+12f) break
+            if (episode !is StoryEpisode.MovementEpisode || episode.segment.isRecordingGap) continue
+            val stop=minOf(end,at+episode.durationStorySeconds)
+            if (stop<=start) continue
+            if (at<=start) return null // The first displayed image already rendered this leg.
+            val inside=at+minOf(.18f,(stop-at)*.5f)
+            if (inside<stop) return inside
+        }
+        return null
+    }
+
     internal val marks by lazy {
         val span = totalStoryDurationSeconds.coerceAtLeast(.001f)
         var prior: java.time.LocalDate? = null

@@ -1,31 +1,33 @@
 # My Travel Diary 3D
 
-[한국어](README.md) · **English** · Android 8.0+ · **6.0.0**
+[한국어](README.md) · **English** · Android 8.0+ · **7.0.0**
 
 Build a travel diary from your phone's photos or Google Maps Timeline. Replay a route on 3D terrain, then gather photos from several trips into a PDF or a short film with music.
 
-**[Download the Android APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v6.0.0/My-Travel-Diary-3D-6.0.0.apk)** · [What's new in 6.0.0](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v6.0.0) · [Installation and user guide](docs/INSTALLATION_3D.en.md) · [Report an issue](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
+**[Download the Android APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v7.0.0/My-Travel-Diary-3D-7.0.0.apk)** · [What's new in 7.0.0](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v7.0.0) · [Installation and user guide](docs/INSTALLATION_3D.en.md) · [Report an issue](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
 
-<img src="docs/screenshots/6.0.0/playback.png" width="950" alt="Playback on the Grand Canyon sample route" />
+<img src="docs/screenshots/7.0.0/playback.png" width="950" alt="Playback on the Grand Canyon sample route" />
 
-*The 6.0.0 renderer draws the Grand Canyon example above. The phone screenshots below show the signed Android release running on an emulator.*
+*The 7.0.0 renderer draws the Grand Canyon example above. The phone screenshots below show the signed Android release running on an emulator.*
 
-## Follow the coastline in 6.0.0
+## Place names and streets in 7.0.0
 
-Replay the drive from Boston to the airport and zoom into the harbor. Switch themes to change the illustration while keeping the same land and water outlines.
+Open an existing trip to see regional and local names on the default map. You can keep your current photo selection.
 
-1. Open an existing trip and select **오프라인 지도** in map settings or movie setup.
-2. Check the download size and tap **지도 받기**. Your phone selects the [regions along the route](https://github.com/HyeokjaeKwon26/My-Travel-Diary-Maps/releases/tag/charts-v1.0.0). Automatic preparation on unmetered Wi-Fi is optional.
-3. Once you see **준비 완료**, replay your trip. The default map, all five themes and movie export share saved coastlines, lakes and rivers. Existing trips work as they are.
+1. Open **오프라인 지도** in map settings or movie setup.
+2. Tap **지도 받기** to save [coastlines, lakes and rivers](https://github.com/HyeokjaeKwon26/My-Travel-Diary-Maps/releases/tag/charts-v1.0.0). **준비 완료** refers to these regional files.
+3. For streets and buildings, tap **경로 상세 지도 저장**, review the notice and select **동의하고 상세 지도 받기**. The app saves additional detail around stops and along selected stretches of the journey.
 
 <table>
-<tr><th>Download size</th><th>Saved regions</th><th>Offline replay</th></tr>
-<tr><td width="33%"><img src="docs/screenshots/6.0.0/coast.png" width="300" alt="Download size" /></td><td width="33%"><img src="docs/screenshots/6.0.0/ready.png" width="300" alt="Saved regions" /></td><td width="33%"><img src="docs/screenshots/6.0.0/coastalplaying.png" width="300" alt="Offline replay" /></td></tr>
+<tr><th>Offline maps</th><th>Saved route detail</th><th>Offline replay</th></tr>
+<tr><td width="33%"><img src="docs/screenshots/7.0.0/coast.png" width="300" alt="Offline maps" /></td><td width="33%"><img src="docs/screenshots/7.0.0/pack.png" width="300" alt="Saved route detail" /></td><td width="33%"><img src="docs/screenshots/7.0.0/coastalplaying.png" width="300" alt="Offline replay" /></td></tr>
 </table>
 
-For **streets and buildings**, enable **인터넷 상세 지도** and browse the area while paused. Playback and movie export use local data. At wider scales or outside saved regions the app draws the built-in map.
+The default map and five themes use the same saved data for playback and export. The app selects up to 96 tiles per trip. Some sections of long routes may have only the built-in map. Pinned street tiles use up to 128 MiB across trips.
 
-[See the comparison with 5.5.0](docs/VERIFICATION_6_0.md)
+[OpenFreeMap](https://openfreemap.org/) receives your IP address and the requested tile coordinates, which may reveal your route. **인터넷 상세 지도** is a separate option for exploring the visible area while paused.
+
+[Compare the results with 6.0.0](docs/VERIFICATION_7_0.md)
 
 ## Start with photographs
 
@@ -33,7 +35,7 @@ Choose photos or a Timeline file when starting a trip. Photo imports group image
 
 <table>
 <tr><th>Library</th><th>New trip</th><th>Diary</th></tr>
-<tr><td width="33%"><img src="docs/screenshots/6.0.0/home.png" width="300" alt="Library" /></td><td width="33%"><img src="docs/screenshots/6.0.0/import.png" width="300" alt="New trip" /></td><td width="33%"><img src="docs/screenshots/6.0.0/journal.png" width="300" alt="Diary" /></td></tr>
+<tr><td width="33%"><img src="docs/screenshots/7.0.0/home.png" width="300" alt="Library" /></td><td width="33%"><img src="docs/screenshots/7.0.0/import.png" width="300" alt="New trip" /></td><td width="33%"><img src="docs/screenshots/7.0.0/journal.png" width="300" alt="Diary" /></td></tr>
 </table>
 
 ## Look back on a year of travel
@@ -42,14 +44,14 @@ Open the atlas, select a year and open the annual highlights. The film starts a 
 
 <table>
 <tr><th>World atlas</th><th>Annual selection</th><th>Poster preview</th></tr>
-<tr><td width="33%"><img src="docs/screenshots/6.0.0/globe.png" width="300" alt="World atlas" /></td><td width="33%"><img src="docs/screenshots/6.0.0/album.png" width="300" alt="Annual selection" /></td><td width="33%"><img src="docs/screenshots/6.0.0/poster.png" width="300" alt="Poster preview" /></td></tr>
+<tr><td width="33%"><img src="docs/screenshots/7.0.0/globe.png" width="300" alt="World atlas" /></td><td width="33%"><img src="docs/screenshots/7.0.0/album.png" width="300" alt="Annual selection" /></td><td width="33%"><img src="docs/screenshots/7.0.0/poster.png" width="300" alt="Poster preview" /></td></tr>
 </table>
 
 The retrospective uses local photo classifications and trip statistics. Edit a photo-based draft or a monthly account, check the categories and save your text. This feature does not send photographs to an external AI service.
 
 <table>
 <tr><th>Year in review</th><th>Photo recap</th><th>Monthly notes</th></tr>
-<tr><td width="33%"><img src="docs/screenshots/6.0.0/year.png" width="300" alt="Year in review" /></td><td width="33%"><img src="docs/screenshots/6.0.0/memoir.png" width="300" alt="Photo recap" /></td><td width="33%"><img src="docs/screenshots/6.0.0/months.png" width="300" alt="Monthly notes" /></td></tr>
+<tr><td width="33%"><img src="docs/screenshots/7.0.0/year.png" width="300" alt="Year in review" /></td><td width="33%"><img src="docs/screenshots/7.0.0/memoir.png" width="300" alt="Photo recap" /></td><td width="33%"><img src="docs/screenshots/7.0.0/months.png" width="300" alt="Monthly notes" /></td></tr>
 </table>
 
 ## Find photos missing from an existing trip
@@ -66,7 +68,7 @@ Standard reanalysis can download regional models. Confirm the changes you want t
 
 <table>
 <tr><th>Tasks</th><th>Photo review</th><th>Backup and restore</th></tr>
-<tr><td width="33%"><img src="docs/screenshots/6.0.0/tasks.png" width="300" alt="Tasks" /></td><td width="33%"><img src="docs/screenshots/6.0.0/modes.png" width="300" alt="Photo review" /></td><td width="33%"><img src="docs/screenshots/6.0.0/backup.png" width="300" alt="Backup and restore" /></td></tr>
+<tr><td width="33%"><img src="docs/screenshots/7.0.0/tasks.png" width="300" alt="Tasks" /></td><td width="33%"><img src="docs/screenshots/7.0.0/modes.png" width="300" alt="Photo review" /></td><td width="33%"><img src="docs/screenshots/7.0.0/backup.png" width="300" alt="Backup and restore" /></td></tr>
 </table>
 
 ## From the map to a movie
@@ -75,14 +77,14 @@ In 3D the playback surface keeps its size as terrain rendering resolution change
 
 <table>
 <tr><th>Map settings</th><th>Map themes</th><th>Film settings</th></tr>
-<tr><td width="33%"><img src="docs/screenshots/6.0.0/settings.png" width="300" alt="Map settings" /></td><td width="33%"><img src="docs/screenshots/6.0.0/themes.png" width="300" alt="Map themes" /></td><td width="33%"><img src="docs/screenshots/6.0.0/export.png" width="300" alt="Film settings" /></td></tr>
+<tr><td width="33%"><img src="docs/screenshots/7.0.0/settings.png" width="300" alt="Map settings" /></td><td width="33%"><img src="docs/screenshots/7.0.0/themes.png" width="300" alt="Map themes" /></td><td width="33%"><img src="docs/screenshots/7.0.0/export.png" width="300" alt="Film settings" /></td></tr>
 </table>
 
 Photo cuts can follow musical accents in the built-in score. The adjustment is limited to 0.18 seconds. Video clips and durations you set yourself stay unchanged.
 
 <table>
 <tr><th>Scene editor</th><th>Music and motion</th><th>Location review</th></tr>
-<tr><td width="33%"><img src="docs/screenshots/6.0.0/editor.png" width="300" alt="Scene editor" /></td><td width="33%"><img src="docs/screenshots/6.0.0/motion.png" width="300" alt="Music and motion" /></td><td width="33%"><img src="docs/screenshots/6.0.0/public.png" width="300" alt="Location review" /></td></tr>
+<tr><td width="33%"><img src="docs/screenshots/7.0.0/editor.png" width="300" alt="Scene editor" /></td><td width="33%"><img src="docs/screenshots/7.0.0/motion.png" width="300" alt="Music and motion" /></td><td width="33%"><img src="docs/screenshots/7.0.0/public.png" width="300" alt="Location review" /></td></tr>
 </table>
 
 The protected photo editor excludes images around the start, end, home, work and stops you choose. Set the radius to 500 m, 1 km or 2 km. Videos and photos without confirmed GPS stay out. The protected edition omits maps and place names. Check visible faces and signs yourself.
@@ -93,10 +95,10 @@ Review backup status in the library. A dedicated folder can hold a large trip in
 
 <table>
 <tr><th>Folder backup</th><th>Finished films</th><th>About this build</th></tr>
-<tr><td width="33%"><img src="docs/screenshots/6.0.0/folder.png" width="300" alt="Folder backup" /></td><td width="33%"><img src="docs/screenshots/6.0.0/storage.png" width="300" alt="Finished films" /></td><td width="33%"><img src="docs/screenshots/6.0.0/about.png" width="300" alt="About this build" /></td></tr>
+<tr><td width="33%"><img src="docs/screenshots/7.0.0/folder.png" width="300" alt="Folder backup" /></td><td width="33%"><img src="docs/screenshots/7.0.0/storage.png" width="300" alt="Finished films" /></td><td width="33%"><img src="docs/screenshots/7.0.0/about.png" width="300" alt="About this build" /></td></tr>
 </table>
 
-[6.0.0 verification notes](docs/VERIFICATION_6_0.md)
+[7.0.0 verification notes](docs/VERIFICATION_7_0.md)
 
 ## Install or update
 

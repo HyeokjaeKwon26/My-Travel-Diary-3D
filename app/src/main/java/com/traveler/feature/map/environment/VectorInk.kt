@@ -4,7 +4,8 @@ import android.graphics.*
 import com.traveler.feature.map.JourneyTheme
 import kotlin.math.*
 
-/** Bounded Mapbox vector tile reader. No text, addresses, tracking IDs or external styles. */
+/** Decode public geometry and a bounded set of geographic names. No house numbers,
+ * business listings, raw OSM IDs or remote styles are retained. */
 internal object VectorInk {
     private class Reader(val data: ByteArray, var p: Int = 0, val end: Int = data.size) {
         fun number(): Int {
@@ -45,8 +46,8 @@ internal object VectorInk {
     }
 
     private class Layer(val name: String, val size: Int, val features: List<Reader>,
-                        val key: Int, val values: List<String>)
-    private val order = listOf("landcover","landuse","park","water","waterway","building","transportation")
+                        val key: Int, val values: List<String>, val keys:List<String>)
+    private val order = listOf("landcover","landuse","park","water","waterway","building","transportation","water_name","transportation_name","place")
 
     private fun layer(r: Reader): Layer? {
         var name = ""
@@ -69,10 +70,11 @@ internal object VectorInk {
             }
         }
         if (name !in order || extent !in 256..65536) return null
-        return Layer(name,extent,features,keys.indexOf("class"),values)
+        return Layer(name,extent,features,keys.indexOf("class"),values,keys)
     }
 
-    fun draw(bytes: ByteArray, theme: JourneyTheme): Bitmap {
+    data class Anchor(val x:Float,val y:Float,val text:String,val kind:String)
+    fun draw(bytes: ByteArray, theme: JourneyTheme, anchors:MutableList<Anchor>?=null): Bitmap {
         require(bytes.size in 1..3_145_728)
         val r = Reader(bytes)
         val layers = ArrayList<Layer>()
@@ -90,6 +92,11 @@ internal object VectorInk {
         }
         val bitmap = Bitmap.createBitmap(384,384,Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
+        // A coastline is a complete land/sea mask, not translucent paint over a
+        // different shoreline. Keep transparent interiors on non-coastal line tiles.
+        if (layers.any { it.name=="water" && it.features.isNotEmpty() &&
+                it.values.any { name -> name=="ocean" || name=="sea" || name=="lake" || name=="river" } })
+            canvas.drawColor(theme.land)
         val path = Path()
         val ink = theme.ink
         val paper = theme.land
@@ -116,9 +123,15 @@ internal object VectorInk {
         }
         var budget = 420000
         for (layer in layers.sortedBy { order.indexOf(it.name) }) {
+            val textLayer=layer.name=="place" || layer.name.endsWith("_name")
+            if (textLayer && anchors==null) continue
+            val localKey=layer.keys.indexOf("name")
+            val koreanKey=layer.keys.indexOf("name:ko")
             val scale = 384f / layer.size
             for (feature in layer.features) {
                 var kind = ""
+                var local=""
+                var korean=""
                 var type = 0
                 var geom: Reader? = null
                 while (feature.p < feature.end) {
@@ -128,7 +141,10 @@ internal object VectorInk {
                             while (tags.p < tags.end) {
                                 val key = tags.number()
                                 val value = tags.number()
-                                if (key == layer.key) kind = layer.values.getOrNull(value).orEmpty()
+                                val word=layer.values.getOrNull(value).orEmpty()
+                                if (key == layer.key) kind=word
+                                if (key == localKey) local=word
+                                if (key == koreanKey) korean=word
                             }
                         }
                         24 -> type = feature.number()
@@ -137,6 +153,42 @@ internal object VectorInk {
                     }
                 }
                 val stream = geom ?: continue
+                if (textLayer) {
+                    val output=anchors ?: continue
+                    if (output.size>=64 || type !in 1..2) continue
+                    if (layer.name=="transportation_name" &&
+                        kind !in listOf("motorway","primary","trunk","secondary","tertiary")) continue
+                    val title=when {
+                        korean.isBlank() -> local
+                        local.isBlank() || local==korean || (local.length+korean.length)>22 -> korean
+                        else -> "$korean · $local"
+                    }
+                    if (title.isBlank() || title.length>48 || title.any { it.isISOControl() || it in '\u202a'..'\u202e' }) continue
+                    // Anchor on a real feature vertex, in this tile only.
+                    var x=0;var y=0;var best=Double.POSITIVE_INFINITY
+                    var point:Anchor?=null
+                    while (stream.p<stream.end) {
+                        val cmd=stream.number()
+                        val count=cmd ushr 3
+                        check(count in 1..budget)
+                        budget-=count
+                        if (cmd and 7 == 7) continue
+                        check(cmd and 7 in 1..2)
+                        repeat(count) {
+                            x+=stream.delta();y+=stream.delta()
+                            if (x in 0 until layer.size && y in 0 until layer.size) {
+                                val dx=x.toDouble()/layer.size-.5;val dy=y.toDouble()/layer.size-.5
+                                val dist=dx*dx+dy*dy
+                                if (dist<best) {
+                                    best=dist
+                                    point=Anchor(x.toFloat()/layer.size,y.toFloat()/layer.size,title,layer.name)
+                                }
+                            }
+                        }
+                    }
+                    point?.let { output.add(it) }
+                    continue
+                }
                 if (type != 2 && type != 3) continue
                 if (layer.name == "transportation" && kind in listOf("ferry","aerialway","path","track")) continue
                 path.rewind()
@@ -162,7 +214,7 @@ internal object VectorInk {
                     }
                 }
                 when (layer.name) {
-                    "water" -> fill(theme.water,245)
+                    "water" -> fill(theme.water,255)
                     "waterway" -> line(theme.water,if (kind == "river") 2.7f else 1.1f,220)
                     "building" -> {
                         if (theme == JourneyTheme.MINI || theme == JourneyTheme.REALM) {

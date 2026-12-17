@@ -1,6 +1,6 @@
 # My Travel Diary 3D user guide
 
-[Download 6.0.0 for Android 8.0 or later](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v6.0.0/My-Travel-Diary-3D-6.0.0.apk) · [Screenshots](../README.en.md) · [한국어](INSTALLATION_3D.md)
+[Download 7.0.0 for Android 8.0 or later](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v7.0.0/My-Travel-Diary-3D-7.0.0.apk) · [Screenshots](../README.en.md) · [한국어](INSTALLATION_3D.md)
 
 ## Update without losing a trip
 
@@ -11,7 +11,7 @@ Install the 3D APK over your existing 3D app. The two editions have independent 
 3. Tap **업데이트 다운로드**. Once the file and signature have been verified, tap **설치** and confirm in Android.
 4. Open an existing trip. Reanalysis is optional. If installation fails, check the edition, available space and Android installer permissions before trying again. Keep the installed app and its data.
 
-## Save a map before a trip in 6.0.0
+## Save a map before a trip in 7.0.0
 
 1. Open a saved trip. Go to map settings and select **오프라인 지도**. The movie setup screen offers the same option.
 2. Check the region count and download size, then tap **지도 받기**. The phone calculates which regions cover the route. Several trips can share one region.
@@ -20,7 +20,7 @@ Install the 3D APK over your existing 3D app. The two editions have independent 
 
 Automatic preparation is optional. When enabled, opening a trip on unmetered Wi-Fi downloads the missing regions. If a transfer stops, completed regions remain available. Tap **지도 받기** again to resume.
 
-For city streets and buildings, turn on **인터넷 상세 지도** and explore while paused. The app caches visible street details separately. Finish preparing the map before starting a new export. Previously saved videos stay as they were.
+Tap **경로 상세 지도 저장 → 동의하고 상세 지도 받기** to save streets, buildings and names around stops and along selected parts of the journey. OpenFreeMap receives your IP address and tile coordinates, which may reveal the route. The app selects up to 96 tiles per journey and retains up to 128 MiB across trips. Completed tiles remain after cancellation. Removing data through **상세 지도 관리** affects other trips using those tiles. **인터넷 상세 지도** separately caches the visible area while paused.
 
 ## Start with your photos or Timeline
 

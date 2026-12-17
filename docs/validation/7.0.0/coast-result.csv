@@ -1,0 +1,13 @@
+edition,theme,sourceWater,renderedWaterPixels,interiorMismatches,comparedInteriorPixels
+2D,jeju-atlas,118746,118011,0,141421
+2D,jeju-mini,118746,118010,0,141421
+2D,jeju-original,118746,118014,0,141421
+2D,jeju-pixel,118746,118010,0,141421
+2D,jeju-realm,118746,118009,0,141421
+2D,jeju-scroll,118746,118010,0,141421
+3D,jeju-atlas,118746,118011,0,141421
+3D,jeju-mini,118746,118010,0,141421
+3D,jeju-original,118746,118014,0,141421
+3D,jeju-pixel,118746,118010,0,141421
+3D,jeju-realm,118746,118009,0,141421
+3D,jeju-scroll,118746,118010,0,141421

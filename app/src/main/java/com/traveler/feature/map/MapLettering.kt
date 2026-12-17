@@ -19,7 +19,9 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
     private val window by lazy { Localities.load(app).Window() }
     private val ink = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
     private val stamp = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
-    private val names = HashSet<String>()
+    private val names = LinkedHashSet<String>()
+    internal val visibleNames: Set<String> get() = names
+    private val retained = HashSet<String>()
     private val occupied = ArrayList<RectF>()
     private val point = FloatArray(2)
     private val pathX = FloatArray(65)
@@ -28,7 +30,8 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
     private val sprites = object : android.util.LruCache<String,Bitmap>(1536) {
         override fun sizeOf(key: String, value: Bitmap) = max(1,value.allocationByteCount/1024)
     }
-    private enum class Kind { STOP, CAPITAL, TOWN, PEAK }
+    var detail: com.traveler.feature.map.environment.GeoDetail?=null
+    private enum class Kind { STOP, CAPITAL, TOWN, PEAK, STREET, WATER }
     private fun image(text: String, kind: Kind): Bitmap {
         val key = kind.name+text
         sprites[key]?.let { return it }
@@ -41,7 +44,7 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
         val gold = 0xffffce75.toInt()
         ink.typeface = if (pixel) Typeface.create(Typeface.MONOSPACE,Typeface.BOLD)
             else Typeface.create(if (style==JourneyTheme.SCROLL) "serif" else "sans-serif",Typeface.BOLD)
-        ink.textSize = if (stop) 14.4f else if (big) 15f else 12.9f
+        ink.textSize = if (stop) 14.4f else if (big) 15f else if(kind==Kind.STREET) 11.5f else 12.9f
         ink.letterSpacing = if (stop) .012f else .02f
         ink.style = Paint.Style.FILL
         val name = TextUtils.ellipsize(text,ink,if (stop) 146f else 117f,TextUtils.TruncateAt.END).toString()
@@ -79,7 +82,7 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
             ink.strokeWidth = if (big) 3.8f else 3.25f
             c.drawText(name,15f,base,ink)
             ink.style = Paint.Style.FILL
-            ink.color = dark
+            ink.color = if(kind==Kind.WATER) 0xff114e70.toInt() else dark
             c.drawText(name,15f,base,ink)
             if (peak) {
                 val triangle = Path().apply {
@@ -92,7 +95,7 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
                 ink.style = Paint.Style.FILL
                 ink.color = dark
                 c.drawPath(triangle,ink)
-            } else {
+            } else if(kind!=Kind.STREET && kind!=Kind.WATER) {
                 ink.color = ivory
                 c.drawCircle(7f,y,if (big) 6f else 4.6f,ink)
                 ink.color = dark
@@ -120,14 +123,18 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
     fun layout(w: Int, h: Int, model: TravelMapRenderModel, state: TravelPlaybackState?,
                center: GeoPoint, latRadius: Double, lonRadius: Double, film: Boolean, symbols: Boolean,
                project: (GeoPoint,FloatArray)->Boolean, draw: (Bitmap,RectF)->Unit) {
-        if (state?.isRecordingGap==true || state?.currentVisit?.placeName=="Private place" ||
+        // Hysteresis only within a prominence band, never displace a more important city.
+        retained.clear()
+        retained.addAll(names)
+        names.clear()
+        if (state?.isTitleCardActive == true || state?.isEndCardActive == true ||
+            state?.isRecordingGap==true || state?.currentVisit?.placeName=="Private place" ||
             state?.activePhoto!=null || min(w,h)<100) return
         val u = min(w,h)/360f
         val wide = w>h*1.4f
-        val top = if (film) 43f else if (state==null) 41f else if (wide) 65f else 77f
-        val bottom = if (film) 92f else if (state==null) 49f else if (wide) 85f else 161f
-        val maxNames = if (wide) 8 else 6
-        names.clear()
+        val top = if (film) 50f else if (state==null) 26f else if (wide) 65f else 77f
+        val bottom = if (film) 85f else if (state==null) 42f else if (wide) 85f else min(150f,h/u*.32f)
+        val maxNames = if (wide) 10 else 7
         occupied.clear()
         fun visible(p: GeoPoint): Boolean = project(p,point) &&
             point[0] in 0f..w.toFloat() && point[1] in 0f..h.toFloat()
@@ -187,15 +194,37 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
             occupied += RectF(x-15*u,y-(if (symbols) 36 else 5)*u,x+15*u,y+6*u)
         }
         for (v in model.visits) {
-            if (names.size>=min(5,maxNames)) break
+            if (names.size>=min(4,maxNames-2)) break
             val text=v.placeName ?: continue
             if (text=="Private place" || text=="Stop" || !visible(v.location)) continue
             place(text,Kind.STOP,point[0],point[1])
         }
+        // The regional index fills offline gaps. Reserve at most two slots for
+        // nearby streets and waterways, and avoid repeating translated town names.
+        if (max(latRadius,lonRadius)<.35) {
+            var streetNames=0
+            var towns=0
+            for (item in detail?.names().orEmpty()) {
+                if (names.size>=maxNames-2 || (towns>=2 && streetNames>=2)) break
+                val town=item.layer=="place"
+                if ((town && towns>=2) || (!town && streetNames>=2)) continue
+                if (abs(item.point.latitude-center.latitude)>latRadius ||
+                    abs(Math.IEEEremainder(item.point.longitude-center.longitude,360.0))>lonRadius ||
+                    !visible(item.point)) continue
+                val kind=if(town) Kind.TOWN else if(item.layer=="water_name") Kind.WATER else Kind.STREET
+                if(place(item.text,kind,point[0],point[1])) {
+                    if (town) towns++ else streetNames++
+                }
+            }
+        }
         val nearby=window.around(center,latRadius,lonRadius)
-        for (place in nearby) {
-            if (names.size>=maxNames) break
-            if (!visible(place.point)) continue
+        // Keep previous labels ahead of new rivals within each band while panning.
+        for (band in 2 downTo 0) for (known in 1 downTo 0) for (place in nearby) {
+            if (place.rank.let { if (it>=165) 2 else if (it>=110) 1 else 0 } != band) continue
+            if ((place.text in retained) != (known==1)) continue
+            if (names.size>=maxNames) return
+            if (!visible(place.point) || names.any { it.substringBefore(" · ")==place.text ||
+                    it.substringAfter(" · ")==place.text }) continue
             val x=point[0];val y=point[1]
             if (x<12*u || x>w-35*u || y<(top+11)*u || y>h-(bottom+11)*u) continue
             if (occupied.any { it.contains(x,y) }) continue

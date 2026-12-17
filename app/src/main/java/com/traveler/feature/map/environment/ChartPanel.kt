@@ -69,6 +69,14 @@ private fun unmetered(c:Context):Boolean {
                 saved.sumOf { specs.getValue(it).expanded.toLong() })
         }
     }
+    val routes by produceState<Pair<List<GeoDetail.Key>,Int>?>(null,model,revision) {
+        value=withContext(Dispatchers.IO) {
+            val keys=RoutePack.plan(model)
+            keys to RoutePack.saved(app,keys)
+        }
+    }
+    var confirmStreets by remember(model) { mutableStateOf(false) }
+    var deleteStreets by remember(model) { mutableStateOf(false) }
     val info=plan ?: return
     if(info.ids.isEmpty()) return
     val complete=info.installed.size==info.ids.size
@@ -76,12 +84,12 @@ private fun unmetered(c:Context):Boolean {
         Text("오프라인 지도  ·  "+if(complete) "준비 완료" else "${info.installed.size}/${info.ids.size}구역")
     }
     if(!open) return
-    fun close(){ running?.cancel(); open=false;remove=false }
+    fun close(){ running?.cancel(); open=false;remove=false;confirmStreets=false;deleteStreets=false }
     AlertDialog(onDismissRequest={close()},title={Text("여행 지도 준비")},text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
             Text("${info.installed.size} / ${info.ids.size}구역 저장됨  ·  ${readable(info.disk)}")
             LinearProgressIndicator(progress={ info.installed.size.toFloat()/info.ids.size },modifier=Modifier.fillMaxWidth())
-            Text("해안선·호수·하천을 한 번 저장하면 기본 지도와 모든 테마, 영상 내보내기에서 함께 씁니다. 시내 도로와 건물은 별도의 상세 지도 설정을 따릅니다.")
+            Text("해안선·호수·하천을 한 번 저장하면 기본 지도와 모든 테마, 영상 내보내기에서 함께 씁니다. 도로와 건물은 아래에서 따로 저장할 수 있습니다.")
             Text("GitHub에 구역 번호와 IP 주소가 전달됩니다. 사진이나 여행 기록은 보내지 않습니다.",style=MaterialTheme.typography.bodySmall)
             Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
                 Text("여행을 열 때 데이터 요금이 없는 Wi-Fi에서 자동 준비",Modifier.weight(1f))
@@ -108,6 +116,42 @@ private fun unmetered(c:Context):Boolean {
                         } finally { running=null }
                     }
                 },Modifier.fillMaxWidth()) { Text("지도 받기  ·  "+readable(info.bytes)) }
+            }
+            routes?.let { (keys,count) ->
+                if (keys.isNotEmpty()) {
+                    HorizontalDivider()
+                    Text("여행 경로 상세 지도",style=MaterialTheme.typography.titleMedium)
+                    Text("$count / ${keys.size}개 저장됨 · 방문지와 경로 주요 구간의 도로, 건물, 지명, 물길을 담습니다. 앱 전체에서 최대 128MB를 사용합니다.",style=MaterialTheme.typography.bodySmall)
+                    if (!offline && running==null && count<keys.size) {
+                        if (confirmStreets) Text("OpenFreeMap에 경로의 지도 구역 번호와 IP 주소를 전송합니다. 구역 조합으로 이동 경로를 추정할 수 있습니다. 모바일 데이터가 사용될 수 있습니다.",style=MaterialTheme.typography.bodySmall)
+                        OutlinedButton(onClick={
+                            if(!confirmStreets) confirmStreets=true else {
+                                confirmStreets=false
+                                note="상세 지도를 확인하고 있습니다."
+                                running=scope.launch {
+                                    try {
+                                        val n=RoutePack.prepare(app,keys) { done,total->note="상세 지도 $done / $total" }
+                                        note=if(n==keys.size) "상세 지도를 저장했습니다." else "일부 구역에 제공되는 지도가 없습니다."
+                                    } catch(ex:CancellationException) {
+                                        note="중단했습니다. 저장한 지도는 유지됩니다."
+                                        throw ex
+                                    } catch(_:Exception) {
+                                        note="저장한 지도는 유지됩니다. 연결과 저장 공간을 확인한 뒤 다시 시도하세요."
+                                    } finally { running=null }
+                                }
+                            }
+                        }) { Text(if(confirmStreets) "동의하고 상세 지도 받기" else "경로 상세 지도 저장") }
+                    }
+                    if(count>0 && running==null) {
+                        if(deleteStreets) Text("다른 여행과 함께 쓰는 구역도 삭제됩니다. 여행과 사진은 유지됩니다.")
+                        TextButton(onClick={
+                            if(!deleteStreets) deleteStreets=true else {
+                                deleteStreets=false
+                                scope.launch { RoutePack.remove(app,keys);note="" }
+                            }
+                        }) { Text(if(deleteStreets) "상세 지도 삭제 확인" else "상세 지도 관리") }
+                    }
+                }
             }
             if(info.installed.isNotEmpty() && running==null) {
                 if(remove) Text("다른 여행도 이 구역을 사용합니다. 지도 파일만 지우고 자동 준비를 끕니다.")

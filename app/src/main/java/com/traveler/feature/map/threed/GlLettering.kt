@@ -15,8 +15,9 @@ import kotlin.math.*
 
 /** Labels stay upright and use the exact frame's view projection, including in the encoder.
  * Cache individual glyph runs in this EGL context. No full-frame CPU overlay or readback. */
-internal class GlLettering(context: Context, style: JourneyTheme, private val scene: SceneGeometry) {
-    private val type = MapLettering(context,style)
+internal class GlLettering(context: Context, private val style: JourneyTheme, private val scene: SceneGeometry,
+    geo:com.traveler.feature.map.environment.GeoDetail?) {
+    private val type = MapLettering(context,style).apply { detail=geo }
     private val quad = ByteBuffer.allocateDirect(4*36).order(ByteOrder.nativeOrder()).asFloatBuffer()
     private val textures = object : android.util.LruCache<Bitmap,Int>(32) {
         override fun create(key: Bitmap): Int {
@@ -43,7 +44,7 @@ internal class GlLettering(context: Context, style: JourneyTheme, private val sc
         GL.glDisable(GL.GL_DEPTH_TEST)
         GL.glBlendFunc(GL.GL_ONE,GL.GL_ONE_MINUS_SRC_ALPHA)
         val moving = state?.let { scene.motion(it).position }
-        type.layout(width,height,scene.model,state,center,radius,longitudeRadius,film,true,
+        type.layout(width,height,scene.model,state,center,radius,longitudeRadius,film,style.styled,
             project@{ point,out ->
                 val p=if (point===state?.currentPosition && moving!=null) moving
                     else anchors[point] ?: EarthGeometry.position(point,scene.surface(point)).also { anchors.put(point,it) }

@@ -2,6 +2,8 @@ package com.traveler.feature.map.threed
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Rect
+import com.traveler.feature.map.environment.GeoDetail.Stroke
 import android.graphics.Canvas
 import com.traveler.core.common.geo.WebMercator
 import com.traveler.core.common.geo.WorldPoint
@@ -15,7 +17,25 @@ internal data class AtlasRequest(val window: OfflineMapDrape.Window, val tiles: 
     val ecology: com.traveler.feature.map.environment.Ecology? = null) {
     fun matches(other: AtlasRequest?) = window == other?.window && ecology === other.ecology
 }
-internal data class MapAtlas(val request: AtlasRequest, val bitmap: Bitmap, val base: FloatBuffer)
+internal data class MapAtlas(val request: AtlasRequest, val bitmap: Bitmap, val base: FloatBuffer,
+    val strokes:List<Stroke> = emptyList()) {
+    // Compare with the physical texture being reused, not the most recent display frame.
+    // Retain only rects and serial numbers, never references to evictable map bitmaps.
+    fun changedArea(old: List<Stroke>):Rect? {
+        val area=Rect()
+        fun add(stroke:Stroke) {
+            val b=stroke.destination
+            area.union(floor(b.left).toInt()-2,floor(b.top).toInt()-2,
+                kotlin.math.ceil(b.right).toInt()+2,kotlin.math.ceil(b.bottom).toInt()+2)
+        }
+        val before=old.toHashSet()
+        val after=strokes.toHashSet()
+        for (s in old) if(s !in after) add(s)
+        for (s in strokes) if(s !in before) add(s)
+        if(!area.intersect(0,0,bitmap.width,bitmap.height)) return Rect()
+        return area.takeIf { it.width()*it.height()<bitmap.width*bitmap.height*.58 }
+    }
+}
 
 /** One owner for raster/mesh preparation. Export calls it synchronously; live playback uses a worker. */
 internal class MapAtlasPainter(context: Context, private val streets: StreetMapSession, private val film: Boolean = false, private val size: Int = 2048,
@@ -54,8 +74,9 @@ internal class MapAtlasPainter(context: Context, private val streets: StreetMapS
                 }
             } else streets.paint(canvas, request.window, bitmap.width, StreetTilePlan(request.tiles.toList(), 0))
             if (wash != null) canvas.restoreToCount(wash)
-            with(request.window) { streets.geo?.draw(canvas,x,y,span,span) }
-            return MapAtlas(request, bitmap, base!!)
+            val strokes=mutableListOf<Stroke>()
+            with(request.window) { streets.geo?.draw(canvas,x,y,span,span,strokes=strokes) }
+            return MapAtlas(request, bitmap, base!!,strokes)
         } catch (e: Throwable) { recycle(bitmap); throw e }
     }
 
@@ -70,13 +91,18 @@ internal class MapAtlasPainter(context: Context, private val streets: StreetMapS
 
     private fun buildBase(w: OfflineMapDrape.Window): FloatBuffer {
         val buffer = ByteBuffer.allocateDirect(64 * 64 * 6 * 9 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
-        fun add(r: Int, c: Int) {
-            val x = w.x + w.span * c / 64
-            val y = (w.y + w.span * r / 64).coerceIn(0.0, 1.0)
-            val p = EarthGeometry.position(WebMercator.unproject(WorldPoint(x-floor(x), y)), -2.0)
-            buffer.put(p.x.toFloat()).put(p.y.toFloat()).put(p.z.toFloat())
-            buffer.put(1f).put(1f).put(1f).put(1f).put((x-floor(x)).toFloat()).put(y.toFloat())
+        // Each grid vertex belongs to as many as six triangles. Project it once.
+        val nodes=FloatArray(65*65*9)
+        for (r in 0..64) for (c in 0..64) {
+            val x=w.x+w.span*c/64
+            val y=(w.y+w.span*r/64).coerceIn(0.0,1.0)
+            val p=EarthGeometry.position(WebMercator.unproject(WorldPoint(x-floor(x),y)),-2.0)
+            val i=(r*65+c)*9
+            nodes[i]=p.x.toFloat();nodes[i+1]=p.y.toFloat();nodes[i+2]=p.z.toFloat()
+            for(k in 3..6) nodes[i+k]=1f
+            nodes[i+7]=(x-floor(x)).toFloat();nodes[i+8]=y.toFloat()
         }
+        fun add(r:Int,c:Int) { buffer.put(nodes,(r*65+c)*9,9) }
         for (r in 0 until 64) for (c in 0 until 64) {
             add(r,c); add(r+1,c); add(r,c+1); add(r,c+1); add(r+1,c); add(r+1,c+1)
         }

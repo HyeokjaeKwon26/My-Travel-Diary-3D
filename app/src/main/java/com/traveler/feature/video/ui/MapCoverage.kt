@@ -26,6 +26,7 @@ private fun scan(c: Context, model: TravelMapRenderModel, styled:Boolean):List<C
     val suffix = ".mvt"
     val names = File(c.cacheDir,"street_maps_v1").list().orEmpty().filter { it.endsWith(suffix) }.toHashSet()
     val heights = File(c.filesDir,"terrain_tiles_v2").list().orEmpty().toHashSet()
+    names.addAll(com.traveler.feature.map.environment.RoutePack.folder(c).list().orEmpty().filter { it.endsWith(suffix) })
     fun row(label:String, samples:List<GeoPoint>):Coverage {
         val points=samples.distinct()
         val detail=points.count { point -> (9..17).any { cacheCell(point,it)+suffix in names } }

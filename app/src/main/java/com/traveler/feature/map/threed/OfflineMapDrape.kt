@@ -17,6 +17,7 @@ class OfflineMapDrape(context: Context, theme: com.traveler.feature.map.JourneyT
     private val detail = maps.second
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val path = Path()
+    private val geoPaths = WorldPathIndex()
     data class Window(val x: Double, val y: Double, val span: Double) {
         fun visibilityAt(wantedSpan: Double): Float {
             val t=((span/wantedSpan-.34)/.41).coerceIn(0.0,1.0)
@@ -48,19 +49,17 @@ class OfflineMapDrape(context: Context, theme: com.traveler.feature.map.JourneyT
             maxX + shift >= w.x && minX + shift <= w.x + w.span &&
                 maxY >= w.y && minY <= w.y + w.span
         fun line(coords: FloatArray, shift: Int, close: Boolean) {
-            for (i in coords.indices step 2) {
-                val x = ((coords[i].toDouble() + shift - w.x) * scale).toFloat()
-                val y = ((coords[i + 1].toDouble() - w.y) * scale).toFloat()
-                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-            }
-            if (close) path.close()
+            geoPaths.append(path,coords,w.x-shift,w.y,scale,scale,size,size,close)
         }
         fun polygons(polygons: List<PreparedBasemapPolygon>, urban: Boolean = false) {
             paint.style = Paint.Style.FILL
             for (p in polygons) for (shift in -1..1) {
                 if (!intersects(p.minWx,p.maxWx,p.minWy,p.maxWy,shift)) continue
                 path.reset(); path.fillType = Path.FillType.EVEN_ODD
-                for (ring in p.rings) line(ring.worldCoords,shift,true)
+                for (ring in p.rings) {
+                    if (intersects(ring.minWx,ring.maxWx,ring.minWy,ring.maxWy,shift))
+                        line(ring.worldCoords,shift,true)
+                }
                 paint.color = when {
                     urban -> if (art == null) URBAN else 0x38895931
                     p.isLake -> art?.theme?.water ?: WATER
@@ -74,13 +73,13 @@ class OfflineMapDrape(context: Context, theme: com.traveler.feature.map.JourneyT
                 }
             }
         }
-        polygons(base.polygons)
-        polygons(detail.polygons,true)
-        // Water is above urban areas, including islands/holes preserved by even-odd paths.
-        polygons(base.polygons.filter { it.isLake })
+        if (!chart.covers(w.x,w.y,w.span,w.span)) {
+            polygons(base.polygons)
+            polygons(detail.polygons,true)
+            polygons(base.polygons.filter { it.isLake })
+        }
         val coastMix=chart.draw(canvas,w.x,w.y,scale,scale,art?.theme?.land ?: LAND,art?.theme?.water ?: WATER,art)
         art?.relief(canvas)
-        val named = mutableListOf<Triple<String, Float, Float>>()
         fun lines(lines: List<PreparedBasemapBoundary>) {
             paint.style = Paint.Style.STROKE; paint.strokeJoin = Paint.Join.ROUND
             for (b in lines) for (shift in -1..1) {
@@ -100,38 +99,10 @@ class OfflineMapDrape(context: Context, theme: com.traveler.feature.map.JourneyT
                     else -> { paint.color = BORDER; paint.strokeWidth = 1.7f }
                 }
                 canvas.drawPath(path,paint)
-                if (b.boundaryType == "RIVER" && b.name.isNotBlank() && b.name != "River") {
-                    val i = (b.worldCoords.size / 4) * 2
-                    named.add(Triple(b.name,((b.worldCoords[i]+shift-w.x)*scale).toFloat(),
-                        ((b.worldCoords[i+1]-w.y)*scale).toFloat()))
-                }
             }
         }
         lines(base.boundaries); lines(detail.boundaries)
-        // The encoder places its own upright names in screen space after projection.
-        if (film || art != null) return bitmap
-        val occupied = mutableListOf<RectF>()
-        paint.typeface = Typeface.create(Typeface.DEFAULT,Typeface.BOLD)
-        paint.textSize = 20f
-        fun label(name: String, x: Float, y: Float, river: Boolean = false) {
-            if (x !in 12f..size-12f || y !in 32f..size-12f) return
-            val box = RectF(x-3,y-22,x+paint.measureText(name)+6,y+8)
-            if (occupied.any { RectF.intersects(it,box) }) return
-            occupied.add(box)
-            paint.style = Paint.Style.STROKE; paint.strokeWidth = 3f; paint.color = Color.WHITE
-            canvas.drawText(name,x,y,paint)
-            paint.style = Paint.Style.FILL; paint.color = if(river) WATER_TEXT else TEXT
-            canvas.drawText(name,x,y,paint)
-        }
-        for (p in base.places.sortedBy { it.rank }) for (shift in -1..1) {
-            val x = ((p.wx + shift - w.x)*scale).toFloat()
-            val y = ((p.wy - w.y)*scale).toFloat()
-            if (x in 12f..size-12f && y in 32f..size-12f) {
-                paint.style=Paint.Style.FILL;paint.color=TEXT;canvas.drawCircle(x-6,y-7,3f,paint)
-                label(p.name,x,y)
-            }
-        }
-        for ((name,x,y) in named.distinctBy { it.first }) label(name,x,y,true)
+        // All names are projected once in GlLettering, never baked into the terrain.
         return bitmap
     }
 

@@ -47,10 +47,10 @@ internal fun PlaybackOverlays(state: TravelPlaybackState, timeline: TravelStoryT
     controls: Dp = 0.dp, pause: () -> Unit = {}) {
     val context = LocalContext.current
     val styled = LocalMapTheme.current.styled
-    val atlas by produceState<JourneyPlaces?>(null, styled) {
-        value = if (styled) withContext(Dispatchers.IO) { JourneyPlaces.load(context) } else null
+    val atlas by produceState<JourneyPlaces?>(null, context) {
+        value = withContext(Dispatchers.IO) { JourneyPlaces.load(context) }
     }
-    val region = if (styled) atlas?.label(state) else null
+    val region = atlas?.label(state)
     var expanded by remember(state.activePhoto?.id) { mutableStateOf(false) }
     val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxSize()) {

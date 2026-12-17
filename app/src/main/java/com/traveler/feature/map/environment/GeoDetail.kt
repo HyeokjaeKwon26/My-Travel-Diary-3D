@@ -16,13 +16,37 @@ import kotlin.math.*
 /** Separate, optional geometry layer. Only the foreground viewport can initiate a request.
  * Export reads an immutable local snapshot. Local disk work never waits for a network transfer. */
 internal class GeoDetail(private val directory: File, private val live: Boolean, private val theme: JourneyTheme,
-                         scope: CoroutineScope, private val changed: () -> Unit) {
+                         scope: CoroutineScope, private val pinned:File?=null, private val changed: () -> Unit) {
     data class Key(val z: Int, val x: Int, val y: Int) {
         fun parent() = Key(z-1,x shr 1,y shr 1)
         val name get() = "$z-$x-$y.mvt"
     }
-    private class Ink(val image: Bitmap, val arrived: Long = android.os.SystemClock.uptimeMillis())
+    private class Ink(val image: Bitmap, val labels:List<PublicName>, val arrived: Long = android.os.SystemClock.uptimeMillis()) {
+        val id=versions.incrementAndGet()
+    }
+    data class Stroke(val source:Long, val destination:RectF, val opacity:Int, val crop:Rect?)
+    data class PublicName(val point:com.traveler.core.common.geo.GeoPoint, val text:String, val layer:String)
     private val cache = LruCache<Key,Ink>(48)
+    private fun render(key:Key, data:ByteArray):Ink {
+        val anchors=mutableListOf<VectorInk.Anchor>()
+        val image=VectorInk.draw(data,theme,anchors)
+        val n=(1 shl key.z).toDouble()
+        return Ink(image,anchors.map {
+            PublicName(com.traveler.core.common.geo.WebMercator.unproject(
+                com.traveler.core.common.geo.WorldPoint((key.x+it.x.toDouble())/n,(key.y+it.y.toDouble())/n)),it.text,it.kind)
+        })
+    }
+    private var lastIndex=-1L
+    private var names=emptyList<PublicName>()
+    /** Only decoded, local tiles. This operation cannot request data. */
+    fun names():List<PublicName> {
+        val stamp=versions.get()
+        if (stamp!=lastIndex) {
+            names=cache.snapshot().entries.sortedByDescending { it.key.z }.flatMap { it.value.labels }
+            lastIndex=stamp
+        }
+        return names
+    }
     @Volatile private var upcoming=emptyList<Key>()
     private val disk = Channel<Unit>(Channel.CONFLATED)
     private val remote = Channel<Unit>(Channel.CONFLATED)
@@ -32,6 +56,7 @@ internal class GeoDetail(private val directory: File, private val live: Boolean,
     @Volatile var revision = 0L
         private set
     private val filter = Paint(if (theme == JourneyTheme.PIXEL) 0 else Paint.FILTER_BITMAP_FLAG)
+    private val source=MapSource { enabled && scope.isActive }
     private var template: String? = null
 
     init {
@@ -65,21 +90,22 @@ internal class GeoDetail(private val directory: File, private val live: Boolean,
                         if (!enabled || !isActive || System.currentTimeMillis() < retry) break
                         if (key !in visible) continue
                         val file = File(directory,key.name)
+                        if (pinned?.let { File(it,key.name).isFile }==true) continue
                         if (file.isFile && System.currentTimeMillis()-file.lastModified() < 7L*86400000) continue
                         try {
-                            val base = template ?: directoryUrl().also { template=it }
+                            val base = template ?: source.directoryUrl().also { template=it }
                             if (!enabled || key !in visible) continue
-                            val data = get(base.replace("{z}",key.z.toString()).replace("{x}",key.x.toString())
+                            val data = source.get(base.replace("{z}",key.z.toString()).replace("{x}",key.x.toString())
                                 .replace("{y}",key.y.toString()), LIMIT)
                             if (!enabled || !isActive || data.isEmpty()) continue
-                            val ink = VectorInk.draw(data,theme)
+                            val ink = render(key,data)
                             val tmp = File.createTempFile("geo", ".tmp",directory)
                             try {
                                 tmp.writeBytes(data)
                                 java.nio.file.Files.move(tmp.toPath(),file.toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE,
                                     java.nio.file.StandardCopyOption.REPLACE_EXISTING)
                             } finally { tmp.delete() }
-                            cache.put(key,Ink(ink))
+                            cache.put(key,ink)
                             publish()
                             trim()
                         } catch (cancel: CancellationException) { throw cancel }
@@ -95,50 +121,12 @@ internal class GeoDetail(private val directory: File, private val live: Boolean,
 
     @Synchronized private fun publish() { revision++; changed() }
 
-    private fun directoryUrl(): String {
-        val root = "https://tiles.openfreemap.org/planet"
-        val template = JSONObject(String(get(root,262144),Charsets.UTF_8)).getJSONArray("tiles").getString(0)
-        val suffix = "/{z}/{x}/{y}.pbf"
-        require(template.startsWith("$root/") && template.endsWith(suffix))
-        val revision = template.removePrefix("$root/").removeSuffix(suffix)
-        require(revision.matches(Regex("[A-Za-z0-9_-]{1,96}")))
-        return template
-    }
-
-    private fun get(url: String, max: Int): ByteArray {
-        val connection = URL(url).openConnection() as HttpURLConnection
-        try {
-            check(enabled)
-            connection.instanceFollowRedirects=false
-            connection.setRequestProperty("User-Agent","MyTravelDiary/${BuildConfig.VERSION_NAME} (+https://github.com/HyeokjaeKwon26/My-Travel-Diary)")
-            connection.connectTimeout=4500
-            connection.readTimeout=6500
-            if (connection.responseCode == 204) return ByteArray(0)
-            check(connection.responseCode == 200)
-            val source = connection.inputStream.buffered()
-            source.mark(2)
-            val compressed = source.read()==31 && source.read()==139
-            source.reset()
-            return (if (compressed) GZIPInputStream(source) else source).use { input ->
-                val output = ByteArrayOutputStream()
-                val buffer = ByteArray(16384)
-                while (true) {
-                    val n = input.read(buffer)
-                    if (n < 0) break
-                    check(enabled && output.size()+n <= max)
-                    output.write(buffer,0,n)
-                }
-                output.toByteArray()
-            }
-        } finally {connection.disconnect() }
-    }
-
     private fun read(key: Key): Boolean {
-        if (frozen != null && key.name !in frozen) return false
-        val file = File(directory,key.name)
+        if (frozen != null && key.name !in frozen && pinned==null) return false
+        val file = pinned?.let { File(it,key.name) }?.takeIf { it.isFile } ?: File(directory,key.name)
         if (file.length() !in 1L..LIMIT.toLong()) return false
         return try {
-            cache.put(key,Ink(VectorInk.draw(file.readBytes(),theme)))
+            cache.put(key,render(key,file.readBytes()))
             true
         } catch (_: Exception) { false }
     }
@@ -175,8 +163,8 @@ internal class GeoDetail(private val directory: File, private val live: Boolean,
 
     /** Draw the best available ancestor once per patch. Pin the whole export to its snapshot. */
     fun draw(c: Canvas, left: Double, top: Double, span: Double, height: Double,
-             invalidate: (() -> Unit)? = null): Boolean {
-        if ((live && cache.size()==0) || frozen?.isEmpty()==true || span<=0 || height<=0) return false
+             invalidate: (() -> Unit)? = null, strokes:MutableList<Stroke>? = null): Boolean {
+        if ((live && cache.size()==0) || (frozen?.isEmpty()==true && pinned==null) || span<=0 || height<=0) return false
         val detail=DetailZoom.at(max(span,height),max(c.width,c.height))
         val zoom=detail.level
         if(detail.strength<=0f) return false
@@ -190,6 +178,11 @@ internal class GeoDetail(private val directory: File, private val live: Boolean,
             cache.get(key)?.let { return it }
             if (live || !read(key)) return null
             return cache.get(key)
+        }
+        fun paint(tile:Ink, crop:Rect?, destination:RectF) {
+            if (filter.alpha==0) return
+            c.drawBitmap(tile.image,crop,destination,filter)
+            strokes?.add(Stroke(tile.id,destination,filter.alpha,crop))
         }
         for (j in max(0,floor(top*n).toInt()) until min(n,ceil((top+height)*n).toInt())) {
             for (i in floor(left*n).toInt() until ceil((left+span)*n).toInt()) {
@@ -208,16 +201,16 @@ internal class GeoDetail(private val directory: File, private val live: Boolean,
                     var ancestor = key.parent()
                     var found = false
                     while (ancestor.z >= max(6,zoom-4)) {
-                        val ink = lookup(ancestor)?.image
+                        val ink = lookup(ancestor)
                         if (ink != null) {
                             // Never fade to a missing parent. Carry the closest available
                             // ancestor across consecutive missing levels.
                             mix=arrival*detail.mix
                             filter.alpha=(255*detail.strength*(1f-mix*mix)).roundToInt()
-                            val step=ink.width shr (zoom-ancestor.z)
-                            val sx=(key.x*step)%ink.width
-                            val sy=(key.y*step)%ink.height
-                            c.drawBitmap(ink,Rect(sx,sy,sx+step,sy+step),target,filter)
+                            val step=ink.image.width shr (zoom-ancestor.z)
+                            val sx=(key.x*step)%ink.image.width
+                            val sy=(key.y*step)%ink.image.height
+                            paint(ink,Rect(sx,sy,sx+step,sy+step),target)
                             painted=true
                             found=true
                             break
@@ -226,18 +219,18 @@ internal class GeoDetail(private val directory: File, private val live: Boolean,
                     }
                     if (!found && zoom<14 && arrival<1f) {
                         for (dx in 0..1) for (dy in 0..1) {
-                            val child=lookup(Key(zoom+1,key.x*2+dx,key.y*2+dy))?.image ?: continue
+                            val child=lookup(Key(zoom+1,key.x*2+dx,key.y*2+dy)) ?: continue
                             val ax=x+dx*w/2
                             val ay=y+dy*h/2
-                            c.drawBitmap(child,null,RectF(ax.toFloat(),ay.toFloat(),
-                                (ax+w/2).toFloat(),(ay+h/2).toFloat()),filter)
+                            paint(child,null,RectF(ax.toFloat(),ay.toFloat(),
+                                (ax+w/2).toFloat(),(ay+h/2).toFloat()))
                             painted=true
                         }
                     }
                 }
                 if (exact != null) {
                     filter.alpha=(255*mix*detail.strength).roundToInt()
-                    c.drawBitmap(exact.image,null,target,filter)
+                    paint(exact,null,target)
                     painted=true
                 }
             }
@@ -247,6 +240,7 @@ internal class GeoDetail(private val directory: File, private val live: Boolean,
     }
 
     companion object {
+        private val versions=java.util.concurrent.atomic.AtomicLong()
         const val LIMIT = 3_145_728
     }
 }

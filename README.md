@@ -1,31 +1,33 @@
 # My Travel Diary 3D
 
-**한국어** · [English](README.en.md) · Android 8.0 이상 · **6.0.0**
+**한국어** · [English](README.en.md) · Android 8.0 이상 · **7.0.0**
 
 휴대폰 사진이나 Google 지도 타임라인으로 여행 일기를 만드세요. 입체 지형 위에서 지나온 길을 다시 따라가고, 여러 여행에서 고른 사진을 한 권의 화보나 음악이 흐르는 영상으로 남길 수 있습니다.
 
-**[Android APK 다운로드](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v6.0.0/My-Travel-Diary-3D-6.0.0.apk)** · [6.0.0 변경 사항](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v6.0.0) · [설치와 사용법](docs/INSTALLATION_3D.md) · [문제 신고](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
+**[Android APK 다운로드](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v7.0.0/My-Travel-Diary-3D-7.0.0.apk)** · [7.0.0 변경 사항](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v7.0.0) · [설치와 사용법](docs/INSTALLATION_3D.md) · [문제 신고](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
 
-<img src="docs/screenshots/6.0.0/playback.png" width="950" alt="그랜드 캐니언 예시 경로 재생" />
+<img src="docs/screenshots/7.0.0/playback.png" width="950" alt="그랜드 캐니언 예시 경로 재생" />
 
-*6.0.0 렌더러로 그린 그랜드 캐니언 예시 경로입니다. 아래는 Android 에뮬레이터에서 배포용 앱을 실행해 촬영한 화면입니다.*
+*7.0.0 렌더러로 그린 그랜드 캐니언 예시 경로입니다. 아래는 Android 에뮬레이터에서 배포용 앱을 실행해 촬영한 화면입니다.*
 
-## 6.0.0에서 바닷가 여행 다시 보기
+## 7.0.0에서 지명과 도로를 함께 보려면
 
-보스턴에서 공항으로 가는 길을 재생해 보세요. 지도를 확대하면 잘게 꺾이는 해안선과 항구가 보입니다. 기본 지도를 다른 테마로 바꿔도 같은 위치에 육지와 바다를 그립니다.
+기본 지도에서도 현재 지역과 주변 도시를 볼 수 있습니다. 기존 여행을 열면 바로 적용됩니다. 여행을 다시 분석할 필요가 없습니다.
 
-1. 기존 여행을 열고 **지도 설정 → 오프라인 지도**를 누르세요. 영상 제작 창에서도 같은 메뉴를 열 수 있습니다.
-2. 용량을 확인하고 **지도 받기**를 누르세요. 휴대폰에서 경로를 계산해 필요한 [지도 구역](https://github.com/HyeokjaeKwon26/My-Travel-Diary-Maps/releases/tag/charts-v1.0.0)만 받습니다. Wi-Fi 자동 준비는 선택 사항입니다.
-3. **준비 완료**가 뜨면 재생하세요. 저장한 해안선·호수·하천은 기본 지도와 다섯 테마, 내보낸 영상에 함께 쓰입니다. 여행을 다시 만들 필요가 없습니다.
+1. 여행 일기에서 **지도 설정 → 오프라인 지도**를 여세요. 영상 제작 창에서도 같은 메뉴를 사용할 수 있습니다.
+2. **지도 받기**를 누르면 여행에 필요한 [해안선·호수·하천](https://github.com/HyeokjaeKwon26/My-Travel-Diary-Maps/releases/tag/charts-v1.0.0)을 저장합니다. **준비 완료** 표시는 이 자료에 해당합니다.
+3. 도로와 건물까지 보려면 **경로 상세 지도 저장**을 누르세요. 안내를 읽고 **동의하고 상세 지도 받기**를 선택하면 방문지와 주요 이동 구간을 따로 저장합니다.
 
 <table>
-<tr><th>받기 전 용량 확인</th><th>저장한 구역</th><th>오프라인 재생</th></tr>
-<tr><td width="33%"><img src="docs/screenshots/6.0.0/coast.png" width="300" alt="받기 전 용량 확인" /></td><td width="33%"><img src="docs/screenshots/6.0.0/ready.png" width="300" alt="저장한 구역" /></td><td width="33%"><img src="docs/screenshots/6.0.0/coastalplaying.png" width="300" alt="오프라인 재생" /></td></tr>
+<tr><th>오프라인 지도</th><th>경로 상세 지도</th><th>오프라인 재생</th></tr>
+<tr><td width="33%"><img src="docs/screenshots/7.0.0/coast.png" width="300" alt="오프라인 지도" /></td><td width="33%"><img src="docs/screenshots/7.0.0/pack.png" width="300" alt="경로 상세 지도" /></td><td width="33%"><img src="docs/screenshots/7.0.0/coastalplaying.png" width="300" alt="오프라인 재생" /></td></tr>
 </table>
 
-**도로와 건물**은 지도 설정에서 **인터넷 상세 지도**를 켠 다음 재생을 멈추고 해당 구간을 둘러보세요. 여행을 재생하거나 영상을 만들 때는 기기에 있는 자료를 씁니다. 넓은 지역을 보거나 저장한 구역을 벗어나면 내장 지도가 나타납니다.
+기본 지도와 다섯 테마는 재생과 영상 제작에 같은 지도 자료를 씁니다. 한 여행에 최대 96개 타일을 고르므로 긴 경로에는 상세 지도가 없는 곳도 있습니다. 앱 전체에 저장할 수 있는 경로 상세 지도는 128MiB입니다.
 
-[5.5.0과 비교한 테스트 결과](docs/VERIFICATION_6_0.md)
+경로 상세 지도를 받을 때 [OpenFreeMap](https://openfreemap.org/)에 IP 주소와 타일 좌표가 전달됩니다. 좌표 조합으로 이동 경로를 추정할 수 있습니다. **인터넷 상세 지도**는 일시정지한 화면 주변을 불러오는 별도 설정입니다.
+
+[6.0.0과 비교한 테스트 결과](docs/VERIFICATION_7_0.md)
 
 ## 사진으로 시작하는 여행 일기
 
@@ -33,7 +35,7 @@
 
 <table>
 <tr><th>여행 서재</th><th>여행 만들기</th><th>여행 일기</th></tr>
-<tr><td width="33%"><img src="docs/screenshots/6.0.0/home.png" width="300" alt="여행 서재" /></td><td width="33%"><img src="docs/screenshots/6.0.0/import.png" width="300" alt="여행 만들기" /></td><td width="33%"><img src="docs/screenshots/6.0.0/journal.png" width="300" alt="여행 일기" /></td></tr>
+<tr><td width="33%"><img src="docs/screenshots/7.0.0/home.png" width="300" alt="여행 서재" /></td><td width="33%"><img src="docs/screenshots/7.0.0/import.png" width="300" alt="여행 만들기" /></td><td width="33%"><img src="docs/screenshots/7.0.0/journal.png" width="300" alt="여행 일기" /></td></tr>
 </table>
 
 ## 한 해의 여행 묶기
@@ -42,14 +44,14 @@
 
 <table>
 <tr><th>나의 세계 지도</th><th>사진과 장 순서</th><th>포스터 미리보기</th></tr>
-<tr><td width="33%"><img src="docs/screenshots/6.0.0/globe.png" width="300" alt="나의 세계 지도" /></td><td width="33%"><img src="docs/screenshots/6.0.0/album.png" width="300" alt="사진과 장 순서" /></td><td width="33%"><img src="docs/screenshots/6.0.0/poster.png" width="300" alt="포스터 미리보기" /></td></tr>
+<tr><td width="33%"><img src="docs/screenshots/7.0.0/globe.png" width="300" alt="나의 세계 지도" /></td><td width="33%"><img src="docs/screenshots/7.0.0/album.png" width="300" alt="사진과 장 순서" /></td><td width="33%"><img src="docs/screenshots/7.0.0/poster.png" width="300" alt="포스터 미리보기" /></td></tr>
 </table>
 
 **여행 회고 쓰기**는 기기에서 분석한 사진 주제와 여행 기록을 참고해 초안을 만듭니다. 사진 중심과 월별 기록을 오가며 글을 고치고 저장하세요. 분류 결과는 틀릴 수 있습니다. 글을 만들기 위해 사진을 외부 AI 서비스에 보내지 않습니다.
 
 <table>
 <tr><th>연간 여행 통계</th><th>사진 중심 회고</th><th>월별 기록</th></tr>
-<tr><td width="33%"><img src="docs/screenshots/6.0.0/year.png" width="300" alt="연간 여행 통계" /></td><td width="33%"><img src="docs/screenshots/6.0.0/memoir.png" width="300" alt="사진 중심 회고" /></td><td width="33%"><img src="docs/screenshots/6.0.0/months.png" width="300" alt="월별 기록" /></td></tr>
+<tr><td width="33%"><img src="docs/screenshots/7.0.0/year.png" width="300" alt="연간 여행 통계" /></td><td width="33%"><img src="docs/screenshots/7.0.0/memoir.png" width="300" alt="사진 중심 회고" /></td><td width="33%"><img src="docs/screenshots/7.0.0/months.png" width="300" alt="월별 기록" /></td></tr>
 </table>
 
 ## 기존 여행에서 빠진 사진 찾기
@@ -66,7 +68,7 @@
 
 <table>
 <tr><th>작업 메뉴</th><th>사진 다시 고르기</th><th>백업과 복원</th></tr>
-<tr><td width="33%"><img src="docs/screenshots/6.0.0/tasks.png" width="300" alt="작업 메뉴" /></td><td width="33%"><img src="docs/screenshots/6.0.0/modes.png" width="300" alt="사진 다시 고르기" /></td><td width="33%"><img src="docs/screenshots/6.0.0/backup.png" width="300" alt="백업과 복원" /></td></tr>
+<tr><td width="33%"><img src="docs/screenshots/7.0.0/tasks.png" width="300" alt="작업 메뉴" /></td><td width="33%"><img src="docs/screenshots/7.0.0/modes.png" width="300" alt="사진 다시 고르기" /></td><td width="33%"><img src="docs/screenshots/7.0.0/backup.png" width="300" alt="백업과 복원" /></td></tr>
 </table>
 
 ## 지도에서 영상까지
@@ -75,14 +77,14 @@
 
 <table>
 <tr><th>지도 설정</th><th>지도 테마</th><th>영상 만들기</th></tr>
-<tr><td width="33%"><img src="docs/screenshots/6.0.0/settings.png" width="300" alt="지도 설정" /></td><td width="33%"><img src="docs/screenshots/6.0.0/themes.png" width="300" alt="지도 테마" /></td><td width="33%"><img src="docs/screenshots/6.0.0/export.png" width="300" alt="영상 만들기" /></td></tr>
+<tr><td width="33%"><img src="docs/screenshots/7.0.0/settings.png" width="300" alt="지도 설정" /></td><td width="33%"><img src="docs/screenshots/7.0.0/themes.png" width="300" alt="지도 테마" /></td><td width="33%"><img src="docs/screenshots/7.0.0/export.png" width="300" alt="영상 만들기" /></td></tr>
 </table>
 
 **음악에 맞춰 사진 전환**을 켜면 기본 음악에서 소리가 강해지는 지점에 맞춰 사진 길이를 최대 0.18초 조정합니다. 동영상 클립과 직접 지정한 사진 길이는 유지합니다.
 
 <table>
 <tr><th>장면 편집</th><th>음악과 움직임</th><th>공개 전 위치 보호</th></tr>
-<tr><td width="33%"><img src="docs/screenshots/6.0.0/editor.png" width="300" alt="장면 편집" /></td><td width="33%"><img src="docs/screenshots/6.0.0/motion.png" width="300" alt="음악과 움직임" /></td><td width="33%"><img src="docs/screenshots/6.0.0/public.png" width="300" alt="공개 전 위치 보호" /></td></tr>
+<tr><td width="33%"><img src="docs/screenshots/7.0.0/editor.png" width="300" alt="장면 편집" /></td><td width="33%"><img src="docs/screenshots/7.0.0/motion.png" width="300" alt="음악과 움직임" /></td><td width="33%"><img src="docs/screenshots/7.0.0/public.png" width="300" alt="공개 전 위치 보호" /></td></tr>
 </table>
 
 **공개 전 위치 보호**는 출발지, 도착지, 집·직장과 직접 고른 장소 주변을 제외합니다. 반경은 500m, 1km, 2km 중에서 선택하세요. GPS가 불확실한 사진과 동영상은 빠집니다. 공개용 사진 화보와 영상에는 지도나 장소명이 들어가지 않습니다. 사진 속 얼굴과 간판은 직접 확인하세요.
@@ -93,10 +95,10 @@
 
 <table>
 <tr><th>분할 백업</th><th>완성 영상과 저장 공간</th><th>앱 정보</th></tr>
-<tr><td width="33%"><img src="docs/screenshots/6.0.0/folder.png" width="300" alt="분할 백업" /></td><td width="33%"><img src="docs/screenshots/6.0.0/storage.png" width="300" alt="완성 영상과 저장 공간" /></td><td width="33%"><img src="docs/screenshots/6.0.0/about.png" width="300" alt="앱 정보" /></td></tr>
+<tr><td width="33%"><img src="docs/screenshots/7.0.0/folder.png" width="300" alt="분할 백업" /></td><td width="33%"><img src="docs/screenshots/7.0.0/storage.png" width="300" alt="완성 영상과 저장 공간" /></td><td width="33%"><img src="docs/screenshots/7.0.0/about.png" width="300" alt="앱 정보" /></td></tr>
 </table>
 
-[6.0.0 검증 범위와 결과](docs/VERIFICATION_6_0.md)
+[7.0.0 검증 범위와 결과](docs/VERIFICATION_7_0.md)
 
 ## 설치와 업데이트
 

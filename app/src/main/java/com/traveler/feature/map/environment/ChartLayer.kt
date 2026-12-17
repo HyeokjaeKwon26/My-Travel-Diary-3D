@@ -10,7 +10,17 @@ import kotlin.math.*
 internal class ChartLayer(private val regions:Map<Int,ChartRegion>) {
     val installed = regions.isNotEmpty()
     val generation = ChartStore.revision.value
-    private data class Shape(val level:Int,val path:Path)
+    /** Skip the coarse substrate only if every visible cell will be fully replaced. */
+    fun covers(left:Double,top:Double,sx:Double,sy:Double):Boolean {
+        if (!installed || max(sx,sy)>.016 || top<0 || top+sy>1) return false
+        for (y in floor(top*16).toInt() until ceil((top+sy)*16).toInt())
+            for (x in floor(left*16).toInt() until ceil((left+sx)*16).toInt())
+                if (y*16+Math.floorMod(x,16) !in regions) return false
+        return true
+    }
+    private class Shape(val level:Int,val path:Path) {
+        val box=RectF().also { path.computeBounds(it,true) }
+    }
     private val cache=android.util.LruCache<Int,List<Shape>>(24)
     private val pen=Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeJoin=Paint.Join.ROUND; strokeCap=Paint.Cap.ROUND }
     private val matrix=Matrix()
@@ -80,9 +90,14 @@ internal class ChartLayer(private val regions:Map<Int,ChartRegion>) {
                 val saved=c.save()
                 c.clipRect(l,u,r,d)
                 c.drawColor(water)
-                matrix.setScale((sx/134217728).toFloat(),(sy/134217728).toFloat())
+                val scaleX=(sx/134217728).toFloat()
+                val scaleY=(sy/134217728).toFloat()
+                matrix.setScale(scaleX,scaleY)
                 matrix.postTranslate(l,u)
                 for (shape in paths) {
+                    val b=shape.box
+                    if (b.right*scaleX+l < -16 || b.left*scaleX+l > c.width+16 ||
+                        b.bottom*scaleY+u < -16 || b.top*scaleY+u > c.height+16) continue
                     current.rewind()
                     shape.path.transform(matrix,current)
                     if(shape.level<10) {

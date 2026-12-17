@@ -68,3 +68,9 @@ Travel retrospectives use the trip index and existing on-device photo classifica
 On manual download or optional automatic preparation, GitHub and its delivery servers receive the IP address and coarse region IDs. Those IDs can reveal a general area. The phone selects the regions locally and sends neither the track nor the photos. The app verifies the files, keeps them in private storage and excludes them from trip backups. Remove them through the offline map panel.
 
 When enabled, street detail requests visible vector tiles from OpenFreeMap while playback is paused. Consent previously granted for theme detail also applies to the default map.
+
+## 7.0.0 · 경로 상세 지도 / Saved route detail
+
+**경로 상세 지도 저장**에서 전송 안내를 확인하고 동의하면 [OpenFreeMap](https://openfreemap.org/)에 선택한 타일의 확대 단계와 좌표, IP 주소가 전달됩니다. 이 요청들을 조합하면 이동 경로나 방문지를 추정할 수 있습니다. 사진, 일기, 원본 타임라인은 전송하지 않습니다. 저장된 타일은 앱 전용 공간에서 여러 여행이 함께 쓰며 **상세 지도 관리**에서 삭제할 수 있습니다. 여행당 최대 96개를 선택합니다. 앱 전체 한도는 128MiB입니다. 해안선 자동 준비와 일시정지 중의 지도 요청은 별도 설정입니다.
+
+Saving route detail requires a separate confirmation. OpenFreeMap receives tile coordinates, zoom levels and your IP address. The requests may reveal stops and parts of the route. They do not contain your photos, journal text or source timeline. The app selects up to 96 tiles per trip and stores up to 128 MiB in private, shared map storage across trips. Removing tiles under **상세 지도 관리** affects every trip using those tiles. The controls for regional coastline downloads and visible-area browsing are separate.
