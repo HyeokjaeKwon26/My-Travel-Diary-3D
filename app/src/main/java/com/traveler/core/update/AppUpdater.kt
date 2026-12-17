@@ -29,25 +29,49 @@ class AppUpdater(private val context: Context,
 
     suspend fun check(includePrereleases: Boolean): Check = withContext(Dispatchers.IO) {
         val releases = UpdatePolicy.json.parseToJsonElement(text("https://api.github.com/repos/$repository/releases?per_page=30", 2 * 1024 * 1024)).jsonArray
-        val candidates = mutableListOf<UpdateRelease>()
-        // RC builds follow public RC releases too; stable builds only follow stable releases.
-        for (element in releases) {
-            currentCoroutineContext().ensureActive()
-            val release = element.jsonObject
-            if (release["draft"]?.jsonPrimitive?.booleanOrNull == true ||
-                (!includePrereleases && release["prerelease"]?.jsonPrimitive?.booleanOrNull == true)) continue
-            val asset = release["assets"]?.jsonArray?.firstOrNull {
-                it.jsonObject["name"]?.jsonPrimitive?.content == UpdatePolicy.MANIFEST_ASSET
-            }?.jsonObject ?: continue
-            val url = asset["browser_download_url"]?.jsonPrimitive?.content ?: continue
-            require(UpdatePolicy.assetUrl(url, repository)) { "업데이트 정보 주소가 올바르지 않습니다." }
-            val candidate = UpdatePolicy.json.decodeFromString<UpdateRelease>(text(url, 64 * 1024))
-            UpdatePolicy.validate(candidate, appId)
-            candidates += candidate
+        val prefs = context.getSharedPreferences("release_cache", Context.MODE_PRIVATE)
+        val prefix = if (includePrereleases) "preview" else "stable"
+        val items = releases.mapNotNull { element ->
+            val row = element as? JsonObject ?: return@mapNotNull null
+            if (row["draft"]?.jsonPrimitive?.booleanOrNull == true ||
+                (!includePrereleases && row["prerelease"]?.jsonPrimitive?.booleanOrNull == true)) return@mapNotNull null
+            (row["assets"] as? JsonArray)?.filterIsInstance<JsonObject>()?.firstOrNull {
+                it["name"]?.jsonPrimitive?.content == UpdatePolicy.MANIFEST_ASSET
+            }
         }
-        val newer = candidates.filter { it.versionCode > installedVersion }
-        Check(newer.filter { it.minSdk <= Build.VERSION.SDK_INT }.maxByOrNull { it.versionCode },
-            candidates.isNotEmpty(), newer.any { it.minSdk > Build.VERSION.SDK_INT })
+        var incompatible = false
+        var failure: Exception? = null
+        val installed = installedVersion
+        // GitHub returns the newest releases first. Only trust a cached asset with the same identity and revision.
+        for (asset in items) {
+            currentCoroutineContext().ensureActive()
+            try {
+                val url = asset.getValue("browser_download_url").jsonPrimitive.content
+                require(UpdatePolicy.assetUrl(url, repository))
+                val id = asset["id"]?.jsonPrimitive?.longOrNull
+                val stamp = asset["updated_at"]?.jsonPrimitive?.contentOrNull
+                val key = if (id != null && stamp != null) "$id:$stamp:$url" else null
+                val cached = if (key != null && prefs.getString(prefix, null) == key) prefs.getString("$prefix.data", null) else null
+                val raw = cached ?: text(url, 64 * 1024)
+                val candidate = UpdatePolicy.json.decodeFromString<UpdateRelease>(raw)
+                UpdatePolicy.validate(candidate, appId)
+                if (key != null && cached == null && asset === items.first())
+                    prefs.edit().putString(prefix, key).putString("$prefix.data", raw).apply()
+                if (candidate.minSdk > Build.VERSION.SDK_INT) {
+                    incompatible = incompatible || candidate.versionCode > installed
+                    continue
+                }
+                if (candidate.versionCode > installed) return@withContext Check(candidate, true, incompatible)
+                if (failure != null) break
+                return@withContext Check(null, true, incompatible)
+            } catch (e: CancellationException) { throw e }
+              catch (e: Exception) {
+                if (failure == null) failure = e
+                if (e is java.net.UnknownHostException || e is java.net.SocketTimeoutException) break
+              }
+        }
+        failure?.let { throw it }
+        Check(null, items.isNotEmpty(), incompatible)
     }
 
     private suspend fun connection(url: String): HttpURLConnection {

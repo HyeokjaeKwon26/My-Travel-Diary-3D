@@ -51,10 +51,14 @@ fun ImportTripScreen(
 
     var mediaCapabilities by remember { mutableStateOf(MediaAccessCapabilities.checkCapabilities(context)) }
 
+    var method by rememberSaveable { mutableIntStateOf(0) }
+    var restore by rememberSaveable { mutableStateOf(false) }
+    var localTime by rememberSaveable { mutableStateOf(true) }
+    if (restore) com.traveler.feature.home.LibraryManagerDialog({ id -> restore=false;onNavigateToTripDetail(id) },{restore=false})
     var photoOptions by rememberSaveable { mutableStateOf(false) }
     var fallback by rememberSaveable { mutableStateOf("") }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isNotEmpty()) viewModel.fromPhotos(uris, runCatching { LocalDate.parse(fallback) }.getOrNull(), tripTitle)
+        if (uris.isNotEmpty()) viewModel.fromPhotos(uris, runCatching { LocalDate.parse(fallback) }.getOrNull(), tripTitle, localTime)
     }
 
     // SAF File Picker
@@ -130,16 +134,16 @@ fun ImportTripScreen(
                 Surface(modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth().fillMaxHeight(), shape = RoundedCornerShape(20.dp)) {
                     Column {
                         DateRangePicker(state = range, showModeToggle = false, modifier = Modifier.weight(1f),
-                            title = { Text("Select travel dates", Modifier.padding(16.dp)) })
+                            title = { Text("여행 날짜 선택", Modifier.padding(16.dp)) })
                         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(8.dp), horizontalArrangement = Arrangement.End) {
-                            TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
+                            TextButton(onClick = { showDatePicker = false }) { Text("취소") }
                             TextButton(enabled = range.selectedStartDateMillis != null && range.selectedEndDateMillis != null,
                                 onClick = {
                                     startDateText = LocalDate.ofEpochDay(range.selectedStartDateMillis!! / 86_400_000L).toString()
                                     endDateText = LocalDate.ofEpochDay(range.selectedEndDateMillis!! / 86_400_000L).toString()
                                     dateError = null
                                     showDatePicker = false
-                                }) { Text("Use dates") }
+                                }) { Text("날짜 적용") }
                         }
                     }
                 }
@@ -176,6 +180,14 @@ fun ImportTripScreen(
                 verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
                 val style = com.traveler.feature.map.Atlas
+                Text("무엇으로 여행을 만들까요?",fontWeight=FontWeight.Bold,fontSize=22.sp,color=style.deep)
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                    listOf("사진","타임라인","백업 복원").forEachIndexed { i, label ->
+                        FilterChip(selected=method==i,onClick={if(i==2) restore=true else method=i},
+                            label={Text(label,fontSize=14.sp)},modifier=Modifier.weight(1f))
+                    }
+                }
+                if (method==0) {
                 Surface(color = style.deep, shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)) {
                     Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("사진으로 여행 만들기", fontSize = 20.sp, color = style.paper, fontWeight = FontWeight.Bold)
@@ -184,6 +196,10 @@ fun ImportTripScreen(
                         if (photoOptions) {
                             Text("선택한 원본은 앱에 복사합니다. 촬영일이 없으면 아래 날짜를 쓰고, 비워 두면 날짜 미확인으로 보관합니다.",
                                 color = style.paper, fontSize = 13.sp)
+                            Row(verticalAlignment=Alignment.CenterVertically) {
+                                Text("시차 정보가 없으면 촬영지 GPS의 시간대 사용",Modifier.weight(1f),color=style.paper,fontSize=13.sp)
+                                Switch(localTime,{localTime=it})
+                            }
                             TextField(fallback, { fallback = it.take(10) }, label = { Text("날짜가 없는 사진용 · YYYY-MM-DD") },
                                 modifier = Modifier.fillMaxWidth(), singleLine = true,
                                 isError = fallback.isNotBlank() && runCatching { LocalDate.parse(fallback) }.isFailure)
@@ -199,6 +215,7 @@ fun ImportTripScreen(
                         }
                     }
                 }
+                } else {
                 Text("Google 지도 타임라인으로 만들기", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 // Media Permission Banner (P1-06, P1-12 & P1-15)
                 when {
@@ -216,11 +233,11 @@ fun ImportTripScreen(
                                 Icon(Icons.Default.Info, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("Location Metadata Unavailable", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                    Text("Photos are accessible, but original location metadata is unavailable. GPS-based photo placement may be less accurate.", fontSize = 12.sp)
+                                    Text("사진 위치 권한 필요", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                    Text("사진은 볼 수 있지만 위치 정보는 읽을 수 없습니다. 위치를 허용하면 여행 경로와 더 정확히 연결할 수 있습니다.", fontSize = 12.sp)
                                 }
                                 TextButton(onClick = { requestMediaPermissions() }) {
-                                    Text("Enable")
+                                    Text("허용하기")
                                 }
                             }
                         }
@@ -239,11 +256,11 @@ fun ImportTripScreen(
                                 Icon(Icons.Default.Info, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("Photos Linked (Videos Denied)", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                    Text("사진 연결 완료 · 동영상 권한 없음", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                                     Text("My Travel Diary 3D can access photos, but not videos.", fontSize = 12.sp)
                                 }
                                 TextButton(onClick = { requestMediaPermissions() }) {
-                                    Text("Add Videos")
+                                    Text("동영상 추가")
                                 }
                             }
                         }
@@ -262,11 +279,11 @@ fun ImportTripScreen(
                                 Icon(Icons.Default.Info, contentDescription = null, tint = MaterialTheme.colorScheme.onTertiaryContainer)
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("Partial Photo Access", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                    Text("선택한 사진만 연결됨", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                                     Text("My Travel Diary 3D can currently see only selected photos.", fontSize = 12.sp)
                                 }
                                 TextButton(onClick = { requestMediaPermissions() }) {
-                                    Text("Change")
+                                    Text("변경")
                                 }
                             }
                         }
@@ -285,14 +302,14 @@ fun ImportTripScreen(
                                 Icon(Icons.Default.PhotoLibrary, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("Photos Not Linked", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                    Text("Grant photo access to match photos to your travel routes.", fontSize = 12.sp)
+                                    Text("사진 권한 필요", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                    Text("촬영한 사진을 여행 경로에 연결하려면 접근을 허용하세요.", fontSize = 12.sp)
                                 }
                                 Button(
                                     onClick = { requestMediaPermissions() },
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                                 ) {
-                                    Text("Enable", fontSize = 12.sp)
+                                    Text("허용하기", fontSize = 12.sp)
                                 }
                             }
                         }
@@ -315,21 +332,21 @@ fun ImportTripScreen(
                             Icon(Icons.Default.UploadFile, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "1. Google Maps Timeline JSON",
+                                text = "1. 타임라인 파일",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 16.sp
                             )
                         }
 
                         Text(
-                            text = "Select exported Timeline JSON from Google Maps on-device settings or Google Takeout.",
+                            text = "Google 지도에서 내보낸 타임라인 JSON 파일을 선택하세요.",
                             fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
                         if (selectedFileUri != null) {
                             Text(
-                                text = "Selected: ${selectedFileName ?: "JSON File"}",
+                                text = "선택한 파일 · ${selectedFileName ?: "JSON File"}",
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.primary
@@ -342,7 +359,7 @@ fun ImportTripScreen(
                         ) {
                             Icon(Icons.Default.FolderOpen, contentDescription = null)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(if (selectedFileUri == null) "Choose Timeline JSON File" else "Change File")
+                            Text(if (selectedFileUri == null) "타임라인 JSON 선택" else "파일 변경")
                         }
                     }
                 }
@@ -362,7 +379,7 @@ fun ImportTripScreen(
                             Icon(Icons.Default.DateRange, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "2. Travel Date Range",
+                                text = "2. 여행 기간",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 16.sp
                             )
@@ -372,7 +389,7 @@ fun ImportTripScreen(
                             value = tripTitle,
                             onValueChange = { tripTitle = it },
                             label = { Text("여행 제목 (선택)") },
-                            placeholder = { Text("e.g. 2026 East Coast Road Trip") },
+                            placeholder = { Text("예) 2026 동해안 일주") },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true
                         )
@@ -387,7 +404,7 @@ fun ImportTripScreen(
                             Spacer(Modifier.width(8.dp))
                             Column {
                                 Text("$startDateText → $endDateText")
-                                Text("${java.time.temporal.ChronoUnit.DAYS.between(LocalDate.parse(startDateText), LocalDate.parse(endDateText)) + 1} days · Select dates")
+                                Text("${java.time.temporal.ChronoUnit.DAYS.between(LocalDate.parse(startDateText), LocalDate.parse(endDateText)) + 1}일 · 날짜 선택")
                             }
                         }
 
@@ -407,18 +424,18 @@ fun ImportTripScreen(
                         val start = try {
                             LocalDate.parse(startDateText.trim())
                         } catch (_: Exception) {
-                            dateError = "Invalid start date format. Use YYYY-MM-DD."
+                            dateError = "출발일을 YYYY-MM-DD 형식으로 입력하세요."
                             return@Button
                         }
                         val end = try {
                             LocalDate.parse(endDateText.trim())
                         } catch (_: Exception) {
-                            dateError = "Invalid end date format. Use YYYY-MM-DD."
+                            dateError = "종료일을 YYYY-MM-DD 형식으로 입력하세요."
                             return@Button
                         }
 
                         if (start.isAfter(end)) {
-                            dateError = "Start date cannot be after end date."
+                            dateError = "출발일이 종료일보다 늦습니다."
                             return@Button
                         }
 
@@ -435,13 +452,15 @@ fun ImportTripScreen(
                 ) {
                     Icon(Icons.Default.AutoAwesome, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Reconstruct Travel Story", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text("여행 일기 만들기", fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
 
+                }
+                Text("먼저 둘러보기",fontSize=17.sp,fontWeight=FontWeight.Bold,color=style.deep)
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
                 OutlinedButton(onClick = { viewModel.createCanyonDemoTrip() }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Try Grand Canyon 3D • illustrative route")
+                    Text("그랜드 캐니언 · 예시 경로")
                 }
                 // Quick Demo Generator
                 OutlinedButton(
@@ -451,7 +470,7 @@ fun ImportTripScreen(
                 ) {
                     Icon(Icons.Default.FlightTakeoff, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Generate Sample Demo Trip (Boston & Niagara)")
+                    Text("보스턴과 나이아가라 · 사진이 있는 예시")
                 }
             }
 
@@ -478,18 +497,18 @@ fun ImportTripScreen(
                             } ?: CircularProgressIndicator()
                             Spacer(modifier = Modifier.height(16.dp))
                             Text(text = state.status, modifier = Modifier.padding(16.dp), fontWeight = FontWeight.Medium)
-                            TextButton(onClick = { viewModel.cancelImport() }) { Text("Cancel") }
+                            TextButton(onClick = { viewModel.cancelImport() }) { Text("취소") }
                         }
                     }
                 }
                 is ImportUiState.Error -> {
                     AlertDialog(
                         onDismissRequest = { viewModel.resetState() },
-                        title = { Text("Failed to Generate Trip") },
+                        title = { Text("여행을 만들지 못했습니다") },
                         text = { Text(state.message) },
                         confirmButton = {
                             TextButton(onClick = { viewModel.resetState() }) {
-                                Text("OK")
+                                Text("확인")
                             }
                         }
                     )

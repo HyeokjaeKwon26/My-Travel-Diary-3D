@@ -1,0 +1,136 @@
+package com.traveler.feature.home
+
+import android.content.Context
+import android.content.Intent
+import android.media.MediaMetadataRetriever
+import android.text.format.Formatter
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.traveler.core.media.RegionModel
+import com.traveler.core.media.TripMediaFiles
+import com.traveler.core.tasks.TravelTasks
+import com.traveler.feature.video.TravelVideoExporter
+import com.traveler.feature.video.VideoPlayerActivity
+import kotlinx.coroutines.*
+import java.io.File
+import java.text.DateFormat
+import java.util.Date
+
+internal object FinishedFilms {
+    fun directory(c: Context) = File(c.filesDir,"finished_videos")
+    fun list(dir: File) = dir.listFiles().orEmpty().filter {
+        it.isFile && it.extension == "mp4" && it.canonicalFile.parentFile == dir.canonicalFile
+    }.sortedByDescending { it.lastModified() }
+    fun markSaved(c: Context, file: File) {
+        if (file.parentFile == directory(c)) prefs(c).edit().putBoolean("saved:"+file.name,true).apply()
+    }
+    fun prefs(c: Context) = c.getSharedPreferences("film_receipts",Context.MODE_PRIVATE)
+    fun remove(c: Context,file: File) {
+        require(file in list(directory(c)))
+        check(file.delete()) { "파일을 삭제하지 못했습니다." }
+        prefs(c).edit().remove("saved:"+file.name).remove(file.name).apply()
+    }
+}
+
+private data class Usage(val films: List<File>,val lines: List<Pair<String,Long>>,val free: Long)
+private fun usage(c: Context): Usage {
+    val films = FinishedFilms.list(FinishedFilms.directory(c))
+    fun File.bytesUsed() = walkTopDown().filter { it.isFile }.sumOf { it.length() }
+    return Usage(films, listOf(
+        "앱에 보관한 원본" to TripMediaFiles.root(c).bytesUsed(),
+        "완성 영상 · ${films.size}편" to films.sumOf { it.length() },
+        "지도 캐시" to File(c.cacheDir,"street_maps_v1").bytesUsed(),
+        "명소 인식 모델" to RegionModel.entries.sumOf { it.file(c).length() },
+        "영상 제작 임시 파일" to TravelVideoExporter.getExportTempDir(c).bytesUsed()
+    ),c.filesDir.usableSpace)
+}
+
+@Composable internal fun StorageShelf(close: () -> Unit) {
+    val c = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var revision by remember { mutableIntStateOf(0) }
+    val usage by produceState<Usage?>(null,revision) { value = withContext(Dispatchers.IO) { usage(c) } }
+    var deleting by remember { mutableStateOf<File?>(null) }
+    var message by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    fun operation(action: suspend () -> String) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            try { message = action(); revision++ }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { message = e.message ?: "작업에 실패했습니다." }
+            finally { busy = false }
+        }
+    }
+    AlertDialog(onDismissRequest={if(!busy) close()},title={Text("완성 영상과 저장 공간")},text={
+        val data = usage
+        if (data == null) LinearProgressIndicator()
+        else LazyColumn(Modifier.heightIn(max=540.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+            item {
+                Text("남은 공간  " + Formatter.formatFileSize(c,data.free),style=MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(12.dp))
+                data.lines.forEach { (title,bytes) ->
+                    Row(Modifier.fillMaxWidth().padding(vertical=3.dp)) {
+                        Text(title,Modifier.weight(1f))
+                        Text(Formatter.formatFileSize(c,bytes))
+                    }
+                }
+                Text("지도 캐시는 저장 영상에도 쓰입니다. 원본과 완성 영상은 자동으로 지우지 않습니다.",style=MaterialTheme.typography.bodySmall)
+                if (data.films.isEmpty()) Text("아직 완성 영상이 없습니다.",Modifier.padding(top=14.dp))
+            }
+            items(data.films,key={it.absolutePath}) { file ->
+                val prefs = FinishedFilms.prefs(c)
+                val name = prefs.getString(file.name,null) ?: TravelTasks.state.value.firstOrNull { file.absolutePath in it.outputs }?.label ?: "여행 영상"
+                val saved = remember(revision,file) { prefs.getBoolean("saved:"+file.name,false) }
+                HorizontalDivider()
+                val image by produceState<android.graphics.Bitmap?>(null,file) {
+                    value = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val mmr=MediaMetadataRetriever()
+                            try {
+                                mmr.setDataSource(file.path)
+                                if (android.os.Build.VERSION.SDK_INT >= 27)
+                    mmr.getScaledFrameAtTime(2_000_000,MediaMetadataRetriever.OPTION_CLOSEST_SYNC,512,288)
+                else mmr.getFrameAtTime(2_000_000,MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                            } finally { mmr.release() }
+                        }.getOrNull()
+                    }
+                }
+                image?.let { Image(it.asImageBitmap(),name,Modifier.fillMaxWidth().height(124.dp),contentScale=ContentScale.Crop) }
+                Text(name,style=MaterialTheme.typography.titleMedium)
+                Text(DateFormat.getDateTimeInstance().format(Date(file.lastModified()))+" · "+Formatter.formatFileSize(c,file.length()),style=MaterialTheme.typography.bodySmall)
+                Text(if (saved) "사진첩 저장 이력 있음" else "앱 보관 중 · 사진첩 사본을 확인하세요",style=MaterialTheme.typography.bodySmall)
+                Row {
+                    TextButton({ c.startActivity(Intent(c,VideoPlayerActivity::class.java).putExtra("videoPath",file.path)) }) { Text("재생") }
+                    TextButton({ operation { c.startActivity(TravelVideoExporter.createShareIntent(c,file)); "공유 메뉴를 열었습니다." } }) { Text("공유") }
+                    TextButton({ deleting=file },enabled=!busy) { Text("삭제") }
+                }
+                if (!saved && android.os.Build.VERSION.SDK_INT >= 29) OutlinedButton({
+                    operation {
+                        checkNotNull(TravelVideoExporter.saveVideoToMediaStore(c,file,"Diary",file.lastModified().toString(),"film")) { "저장하지 못했습니다." }
+                        "사진첩에 저장했습니다."
+                    }
+                },enabled=!busy){ Text("사진첩에 저장") }
+            }
+        }
+    },confirmButton={TextButton(close,enabled=!busy){ Text("닫기") }},dismissButton={
+        if (busy) LinearProgressIndicator(Modifier.width(96.dp))
+        else if (message.isNotEmpty()) Text(message)
+    })
+    deleting?.let { file ->
+        AlertDialog(onDismissRequest={deleting=null},title={Text("앱에 보관한 영상을 삭제할까요?")},
+            text={Text("사진첩에 따로 저장하지 않았다면 이 영상은 복구할 수 없습니다. 여행 기록과 원본 사진, 사진첩 사본은 유지됩니다.")},
+            confirmButton={ TextButton({deleting=null;operation {withContext(Dispatchers.IO){FinishedFilms.remove(c,file)};"앱 보관본을 삭제했습니다."}}){Text("앱 보관본 삭제")} },
+            dismissButton={TextButton({deleting=null}){Text("취소")}})
+    }
+}

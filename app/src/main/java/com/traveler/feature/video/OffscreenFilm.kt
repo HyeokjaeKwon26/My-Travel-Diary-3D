@@ -39,7 +39,9 @@ internal class OffscreenFilm(private val width: Int, private val height: Int) : 
 
     fun capture(image: Bitmap) {
         pixels.clear()
-        GL.glReadPixels(0, 0, width, height, GL.GL_RGBA, GL.GL_UNSIGNED_BYTE, pixels)
+        android.os.Trace.beginSection("Diary.readback")
+        try { GL.glReadPixels(0, 0, width, height, GL.GL_RGBA, GL.GL_UNSIGNED_BYTE, pixels) }
+        finally { android.os.Trace.endSection() }
         check(GL.glGetError() == GL.GL_NO_ERROR)
         // Android ARGB_8888 uses RGBA byte order for raw buffer transfers. Only flip the Y axis.
         pixels.rewind()

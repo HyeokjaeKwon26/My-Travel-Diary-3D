@@ -562,7 +562,8 @@ class TravelStoryTimeline private constructor(
             renderModel: TravelMapRenderModel,
             profile: StoryDurationProfile = StoryDurationProfile.STANDARD,
             titleCard: StoryTitleCard? = null,
-            endCard: StoryEndCard? = null
+            endCard: StoryEndCard? = null,
+            followMusic: Boolean = false
         ): TravelStoryTimeline {
             val canonicalSegments = CanonicalTimelineValidator.requireNonOverlapping(
                 if (CanonicalTimelineValidator.countOverlapViolations(renderModel.segments) == 0) {
@@ -923,9 +924,25 @@ class TravelStoryTimeline private constructor(
                 val ep = monotonicEpisodes[i]
                 expandedStarts[i] += shift
                 val moments = scheduledPhotoMoments.filter { it.parentEpisodeIndex == i }.sortedBy { it.scheduledStoryTimeSeconds }
-                val added = if (ep is StoryEpisode.MovementEpisode) moments.sumOf { (it.durationStorySeconds+it.pauseAfterSeconds).toDouble() }.toFloat() else 0f
+                // Keep camera travel time fixed. On the road only the still hold changes.
+                var preceding = 0f
+                val timed = if (!followMusic) moments else moments.mapIndexed { index, moment ->
+                    val onRoad = ep is StoryEpisode.MovementEpisode
+                    val start = if (onRoad) moment.scheduledStoryTimeSeconds + shift + preceding
+                        else moment.displayStartStorySeconds + shift
+                    val end = start + moment.durationStorySeconds
+                    val limit = if (onRoad) Float.MAX_VALUE else
+                        minOf(starts[i] + ep.durationStorySeconds,
+                            (moments.getOrNull(index+1)?.displayStartStorySeconds ?: Float.MAX_VALUE) - .025f) + shift
+                    val snapped = com.traveler.feature.video.MusicCues.near(end)
+                    val hold = if (!moment.photo.isVideo && moment.mediaId !in renderModel.filmDurations &&
+                        snapped <= limit && snapped - start >= 1.35f) snapped - start else moment.durationStorySeconds
+                    if (onRoad) preceding += hold + moment.pauseAfterSeconds
+                    moment.copy(durationStorySeconds = hold)
+                }
+                val added = if (ep is StoryEpisode.MovementEpisode) timed.sumOf { (it.durationStorySeconds+it.pauseAfterSeconds).toDouble() }.toFloat() else 0f
                 var priorHolds = 0f
-                for (moment in moments) {
+                for (moment in timed) {
                     val start = if (ep is StoryEpisode.MovementEpisode) moment.scheduledStoryTimeSeconds + shift + priorHolds
                         else moment.displayStartStorySeconds + shift
                     expandedPhotos.add(moment.copy(

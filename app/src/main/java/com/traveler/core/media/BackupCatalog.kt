@@ -7,6 +7,9 @@ import com.traveler.core.model.Trip
 import com.traveler.core.terrain.TripArchive
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
+import kotlinx.serialization.encodeToString
+import com.traveler.feature.video.FilmDrafts
+import com.traveler.feature.video.FilmEdit
 import java.io.*
 import java.security.DigestInputStream
 import java.security.MessageDigest
@@ -25,6 +28,40 @@ object BackupCatalog {
     fun recordedImport(c: Context, digest: String): String? = prefs(c).getString("import:$digest", null)
     fun recordImport(c: Context, digest: String, id: String) { check(prefs(c).edit().putString("import:$digest", id).commit()) }
     fun recordBackup(c: Context, id: String) { check(prefs(c).edit().putLong("last:$id", System.currentTimeMillis()).commit()) }
+    internal fun fingerprint(trip: Trip, drafts: Map<String,FilmEdit>): String {
+        val stable = trip.mapMedia { it.copy(visualFeatures = null, contentUriString = "") }
+        return TripMediaFiles.hash(json.encodeToString(stable) + json.encodeToString<Map<String, FilmEdit>>(drafts.toSortedMap()))
+    }
+    internal fun recordZip(c: Context, trip: Trip, drafts: Map<String,FilmEdit>, verified: Boolean, kind:String="ZIP") {
+        val id = trip.id
+        check(prefs(c).edit().putLong("last:$id", System.currentTimeMillis())
+            .putString("fingerprint:$id", fingerprint(trip, drafts))
+            .putBoolean("verified:$id", verified).putString("kind:$id",kind)
+            .putStringSet("photos:$id", trip.allMedia().mapTo(mutableSetOf()) { it.id }).commit())
+    }
+    fun recordJson(c: Context, id: String) {
+        prefs(c).edit().putLong("json:$id", System.currentTimeMillis()).apply()
+    }
+    internal fun status(c: Context, id: String, trip: Trip?): String {
+        val p = prefs(c)
+        fun date(t: Long) = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(t))
+        val last = lastBackup(c,id)
+        val plain = p.getLong("json:$id",0)
+        val note = if (plain > 0) "\n기록만 저장한 JSON · " + date(plain) else ""
+        if (last == 0L) return "아직 사진 포함 백업 없음" + note
+        val key = p.getString("fingerprint:$id",null)
+        val label = when {
+            trip == null || key == null -> "최근 백업"
+            key != fingerprint(trip, FilmDrafts(c,id).snapshot()) -> {
+                val existing = p.getStringSet("photos:$id", emptySet()).orEmpty()
+                val added = trip.allMedia().count { it.id !in existing }
+                "백업 후 변경됨" + if (added > 0) " · 미디어 ${added}개 추가" else ""
+            }
+            p.getBoolean("verified:$id",false) -> p.getString("kind:$id","ZIP")+" 저장 시 검증 완료"
+            else -> "ZIP 저장 · 읽기 검증 불가"
+        }
+        return "$label · " + date(last) + note
+    }
     fun retain(c: Context, uri: Uri, write: Boolean = false) {
         runCatching { c.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
             if (write) android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0) }
@@ -88,7 +125,6 @@ object BackupCatalog {
             "$title-${trip.startDateIso}-${System.currentTimeMillis()}.travel.zip") ?: error("백업 파일을 만들 수 없습니다.")
         try {
             PortableTripArchive.export(c, trip, target, progress)
-            recordBackup(c, trip.id)
             target
         } catch (e: Exception) {
             runCatching { DocumentsContract.deleteDocument(c.contentResolver, target) }; throw e

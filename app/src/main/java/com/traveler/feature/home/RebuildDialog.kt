@@ -5,6 +5,9 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -19,10 +22,13 @@ import com.traveler.core.tasks.*
 import kotlinx.coroutines.*
 
 @Composable
-internal fun RebuildDialog(trips: List<Trip>, dismiss: ()->Unit, openTrip: (String)->Unit) {
+internal fun RebuildDialog(trips: List<Trip>, dismiss: ()->Unit, openTrip: (String)->Unit,
+                           initial: Trip?=null, quick: (() -> Unit)?=null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var selected by remember { mutableStateOf<Trip?>(null) }
+    var selected by remember { mutableStateOf(initial) }
+    var excluded by remember { mutableStateOf(emptySet<String>()) }
+    var confirmUndo by remember { mutableStateOf(false) }
     var preview by remember { mutableStateOf<RebuildPreview?>(null) }
     var work by remember { mutableStateOf<Job?>(null) }
     var saving by remember { mutableStateOf(false) }
@@ -53,6 +59,19 @@ internal fun RebuildDialog(trips: List<Trip>, dismiss: ()->Unit, openTrip: (Stri
             if (Build.VERSION.SDK_INT >= 29) add(Manifest.permission.ACCESS_MEDIA_LOCATION)
         }.toTypedArray())
     }
+    if (confirmUndo) AlertDialog(onDismissRequest={confirmUndo=false},title={Text("이전 사진 구성으로 되돌릴까요?")},
+        text={Text("직전 분석 또는 재구성 전의 추천과 사진 배치를 복원합니다. 갤러리 원본, 여행 일기와 경로는 그대로 남습니다.")},
+        confirmButton={TextButton({
+            confirmUndo=false
+            val id=selected!!.id
+            saving=true
+            work=scope.launch {
+                try { PhotoHistory.undo(context,id); dismiss();openTrip(id) }
+                catch (e:CancellationException) {throw e}
+                catch(e:Exception){error=e.message ?: "복원할 수 없습니다."}
+                finally {saving=false;work=null}
+            }
+        }){Text("되돌리기")}},dismissButton={TextButton({confirmUndo=false}){Text("취소")}})
     val result=preview
     AlertDialog(onDismissRequest=::cancel, title={ Text(if (result!=null) "변경안 확인" else "여행 사진 관리") },
         text={
@@ -78,6 +97,11 @@ internal fun RebuildDialog(trips: List<Trip>, dismiss: ()->Unit, openTrip: (Stri
                         }
                     }
                     result==null -> item {
+                        if (quick!=null) {
+                            Text("현재 기기에 있는 모델로 사진을 다시 고릅니다. 추가 다운로드는 없습니다.")
+                            OutlinedButton({dismiss();quick()},Modifier.fillMaxWidth()){Text("빠른 재추천")}
+                            HorizontalDivider(Modifier.padding(vertical=12.dp))
+                        }
                         Text("등록된 사진의 품질과 명소를 다시 분석하고 영상 길이별 추천을 바꿉니다. 갤러리를 검색하지 않습니다.")
                         Button({
                             runCatching {
@@ -89,7 +113,10 @@ internal fun RebuildDialog(trips: List<Trip>, dismiss: ()->Unit, openTrip: (Stri
                         HorizontalDivider(Modifier.padding(vertical=14.dp))
                         Text("갤러리에서 여행 기간에 찍은 사진을 다시 찾고 시간과 위치로 배치를 제안합니다. 변경안을 확인한 뒤 적용할 수 있습니다.")
                         OutlinedButton(::inspect,Modifier.fillMaxWidth().testTag("rebuild-preview")) { Text("전체 재구성 · 변경안 만들기") }
-                        Text("두 방식 모두 필요한 명소 모델을 받습니다. 대륙당 약 23~51MB이며 모바일 데이터를 쓸 수 있습니다.",style=MaterialTheme.typography.bodySmall)
+                        if (remember(selected?.id){PhotoHistory.available(context,selected!!.id)}) {
+                            TextButton({confirmUndo=true},Modifier.fillMaxWidth()){Text("직전 사진 구성으로 되돌리기")}
+                        }
+                        Text("일반 재분석과 전체 재구성은 필요한 명소 모델을 받습니다. 대륙당 약 23~51MB이며 모바일 데이터를 쓸 수 있습니다.",style=MaterialTheme.typography.bodySmall)
                     }
                     else -> {
                         item {
@@ -105,11 +132,40 @@ internal fun RebuildDialog(trips: List<Trip>, dismiss: ()->Unit, openTrip: (Stri
                                 val name=listOf("짧게","표준","길게")[i]
                                 Text("$name  ${old?.size ?: "기록 없음"} → ${next.size}장 · 새 추천 ${added}장")
                             }
+                            val profile=StoryDurationProfile.STANDARD.name
+                            val left=result.previous[profile].orEmpty()
+                            val right=result.proposed.memorySnapshot?.selections?.get(profile).orEmpty()
+                            Text("기본 영상 · 현재와 변경안",style=MaterialTheme.typography.titleMedium)
+                            for ((title,photos) in listOf("현재" to left,"변경안" to right)) {
+                                Text(title+"  ·  "+photos.size+"장",style=MaterialTheme.typography.labelMedium)
+                                LazyRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                                    items(photos) { moment ->
+                                        val photo=moment.photo
+                                        Column(Modifier.width(94.dp)){
+                                            AsyncImage(remember(photo){TripMediaFiles.resolveMedia(context,result.original.id,photo).contentUriString},
+                                                photo.fileName,Modifier.size(94.dp),contentScale=ContentScale.Crop)
+                                            Text(when {
+                                                photo.id in excluded -> "적용 제외"
+                                                left.none { it.mediaId==photo.id } -> "새 추천"
+                                                right.none { it.mediaId==photo.id } -> "추천 제외"
+                                                else -> "유지"
+                                            },style=MaterialTheme.typography.labelSmall)
+                                        }
+                                    }
+                                }
+                            }
+                            if(result.changes.isNotEmpty()) Text("적용할 사진을 체크하세요. 일부를 빼면 추천을 다시 계산합니다.")
                             Text("사진별 변경 ${result.changes.size}건",style=MaterialTheme.typography.titleMedium)
                         }
                         items(result.changes) { row ->
-                            Text(row.title,style=MaterialTheme.typography.labelLarge)
-                            Text("${row.before} → ${row.after}",style=MaterialTheme.typography.bodySmall)
+                            Row(Modifier.fillMaxWidth()) {
+                                AsyncImage(row.uri,row.title,Modifier.size(58.dp),contentScale=ContentScale.Crop)
+                                Column(Modifier.weight(1f).padding(horizontal=6.dp)) {
+                                    Text(row.title,style=MaterialTheme.typography.labelLarge)
+                                    Text("${row.before} → ${row.after}",style=MaterialTheme.typography.bodySmall)
+                                }
+                                Checkbox(row.id !in excluded,{checked->excluded=if(checked) excluded-row.id else excluded+row.id})
+                            }
                         }
                     }
                 }
@@ -120,7 +176,7 @@ internal fun RebuildDialog(trips: List<Trip>, dismiss: ()->Unit, openTrip: (Stri
                 progress="변경 내용 저장 중"
                 work=scope.launch {
                     try {
-                        result.applyConfirmed()
+                        result.applyConfirmed(result.changes.map { it.id }.toSet() - excluded)
                         dismiss()
                         openTrip(result.original.id)
                     } catch (e: CancellationException) { throw e }

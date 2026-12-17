@@ -86,6 +86,8 @@ internal fun AtlasScreen(vm: HomeViewModel, trips: List<Trip>, back: () -> Unit,
                 val list = rememberLazyListState()
                 var center by remember { mutableIntStateOf(0) }
                 LaunchedEffect(center) { if (center > 0) list.animateScrollToItem(1) }
+                var reviewing by rememberSaveable(selectedYear) { mutableStateOf(false) }
+                if (reviewing) MemoirEditor(data,selectedYear) { reviewing=false }
                 if (printing) CollectionEditor(data.frames,highlights,selectedYear,{ printing=false })
                 LazyColumn(Modifier.padding(pad).fillMaxSize().testTag("atlas-list"), state=list,
                     contentPadding=PaddingValues(start=16.dp,end=16.dp,bottom=36.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -136,9 +138,14 @@ internal fun AtlasScreen(vm: HomeViewModel, trips: List<Trip>, back: () -> Unit,
                             Column(Modifier.weight(1f).padding(start=14.dp)) {
                                 Text(if (selectedYear == null) "여행 화보집" else "${selectedYear} 연간 하이라이트",
                                     color=Atlas.paper,fontWeight=FontWeight.Bold,fontSize=18.sp)
-                                Text("추천 ${highlights.size}장   ·   PDF와 음악 영상",color=Atlas.brass,fontSize=13.sp)
+                                Text("추천 ${highlights.size}장   ·   PDF, 포스터, 음악 영상",color=Atlas.brass,fontSize=13.sp)
                                 Text("사진 고르고 순서 바꾸기  →",color=Atlas.tint,fontSize=13.sp)
                             }
+                        }
+                    }
+                    if (data.days.isNotEmpty()) item {
+                        OutlinedButton({reviewing=true},Modifier.fillMaxWidth()) {
+                            Text(if (selectedYear==null) "내 여행 회고 쓰기" else "${selectedYear}년 여행 회고 쓰기")
                         }
                     }
                     if (memories.isNotEmpty()) item {

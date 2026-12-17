@@ -56,7 +56,8 @@ object TravelVideoExporter {
     fun buildExportTimeline(
         trip: Trip,
         renderModel: TravelMapRenderModel,
-        profile: StoryDurationProfile
+        profile: StoryDurationProfile,
+        followMusic: Boolean = false
     ): TravelStoryTimeline {
         val totalDays = runCatching { java.time.temporal.ChronoUnit.DAYS.between(LocalDate.parse(trip.startDateIso), LocalDate.parse(trip.endDateIso)).toInt() + 1 }.getOrDefault(trip.days.size).coerceAtLeast(1)
         val totalDistanceKm = String.format(java.util.Locale.US, "%.1f km", trip.totalDistanceMeters / 1000.0)
@@ -82,7 +83,8 @@ object TravelVideoExporter {
             renderModel = renderModel,
             profile = profile,
             titleCard = titleCard,
-            endCard = endCard
+            endCard = endCard,
+            followMusic = followMusic
         )
     }
 
@@ -100,12 +102,14 @@ object TravelVideoExporter {
         fps: Int = 30,
         mapTheme: com.traveler.feature.map.JourneyTheme = com.traveler.feature.map.JourneyTheme.ORIGINAL,
         cinematic: Boolean = false,
+        aerial: Boolean = false,
+        followMusic: Boolean = false,
         encoderRef: ((TravelVideoEncoder) -> Unit)? = null,
         onProgress: ((Float) -> Unit)? = null
     ): File? = withContext(Dispatchers.IO) {
         val safeModel = if (generalizeHomeAddress) com.traveler.feature.video.ExportPrivacy.generalize(renderModel) else renderModel
         val safeTrip = titleForExport(trip, generalizeHomeAddress)
-        val timeline = buildExportTimeline(safeTrip, safeModel, profile)
+        val timeline = buildExportTimeline(safeTrip, safeModel, profile, includeMusic && followMusic)
         if (renderModel.hasExplicitCut) {
             val expected = requireNotNull(renderModel.photoSelections).getValue(profile.name).map { it.mediaId }.toSet()
             check(timeline.photoMoments.map { it.mediaId }.toSet() == expected) {
@@ -129,7 +133,7 @@ object TravelVideoExporter {
             sceneGeometry = com.traveler.feature.map.threed.SceneGeometry(safeModel, timeline, terrain),
             streetCacheDirectory = frozenMaps,
             tripStartDateIso = trip.startDateIso, mapTheme = mapTheme
-        ).also { it.environment=environment; it.cinematic = cinematic }
+        ).also { it.environment=environment; it.cinematic = cinematic; it.aerial = aerial }
         val tempDir = getExportTempDir(context)
         val sanitizedTitle = trip.title.replace(Regex("[^a-zA-Z0-9_-]"), "_")
         val tempFile = File(tempDir, "temp_export_${sanitizedTitle}_${System.currentTimeMillis()}.mp4")
@@ -227,6 +231,7 @@ object TravelVideoExporter {
                 resolver.update(uri, contentValues, null, null)
             }
 
+            com.traveler.feature.home.FinishedFilms.markSaved(context, videoFile)
             uri
         } catch (e: Exception) {
             uri?.let { runCatching { resolver.delete(it, null, null) } }

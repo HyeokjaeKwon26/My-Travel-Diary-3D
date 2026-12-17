@@ -42,6 +42,7 @@ object PortableTripArchive {
             val source = TripMediaFiles.resolve(context, trip)
             val media = source.allMedia()
             require(media.size <= TripMediaFiles.MAX_MEDIA) { "Too many media files" }
+            val drafts = FilmDrafts(context, trip.id).snapshot()
             val packed = mutableListOf<PackedMedia>()
             val temp = File.createTempFile("journey-", ".travel.zip", context.cacheDir)
             try {
@@ -70,15 +71,36 @@ object PortableTripArchive {
                     val paths = packed.associateBy { it.id }
                     val portable = source.mapMedia { it.copy(contentUriString = "content://travel-backup/${paths.getValue(it.id).path}") }
                     val bytes = json.encodeToString(PortableManifest(trip = portable, media = packed,
-                        movieDrafts = FilmDrafts(context, trip.id).snapshot())).toByteArray()
+                        movieDrafts = drafts)).toByteArray()
                     require(bytes.size <= MAX_MANIFEST) { "Journey metadata exceeds 32 MB" }
                     zip.putNextEntry(ZipEntry("manifest.json")); zip.write(bytes); zip.closeEntry()
                 }
                 currentCoroutineContext().ensureActive()
                 // Do not touch the destination until all source media have been read successfully.
+                val expected = digest()
                 (context.contentResolver.openOutputStream(destination, "wt") ?: error("Cannot write backup")).use { output ->
-                    temp.inputStream().use { TripMediaFiles.copy(it, output, TripMediaFiles.MAX_TOTAL_BYTES + MAX_MANIFEST + 16 * 1024 * 1024) }
+                    DigestInputStream(temp.inputStream(), expected).use { TripMediaFiles.copy(it, output, TripMediaFiles.MAX_TOTAL_BYTES + MAX_MANIFEST + 16 * 1024 * 1024) }
                 }
+                val actual = digest()
+                val input = try { context.contentResolver.openInputStream(destination) }
+                    catch (_: SecurityException) { null }
+                if (input != null) {
+                    input.use { stream ->
+                        val buffer = ByteArray(128 * 1024)
+                        var n = 0L
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val size = stream.read(buffer)
+                            if (size < 0) break
+                            n += size
+                            check(n <= temp.length()) { "백업 파일 크기가 다릅니다." }
+                            actual.update(buffer, 0, size)
+                        }
+                    }
+                    check(actual.digest().contentEquals(expected.digest())) { "저장된 백업 파일이 원본과 다릅니다. 다시 저장하세요." }
+                }
+                currentCoroutineContext().ensureActive()
+                BackupCatalog.recordZip(context, source, drafts, input != null)
             } finally { temp.delete() }
         } }
 

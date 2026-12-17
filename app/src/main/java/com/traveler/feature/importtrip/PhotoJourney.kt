@@ -17,7 +17,7 @@ import java.util.UUID
 internal object PhotoJourney {
     private val clock = DateTimeFormatter.ofPattern("uuuu:MM:dd HH:mm:ss").withResolverStyle(java.time.format.ResolverStyle.STRICT)
 
-    fun read(context: Context, uri: Uri, key: String): MediaItem {
+    fun read(context: Context, uri: Uri, key: String, localTime:Boolean=true): MediaItem {
         require(uri.scheme == "content") { "사진 앱에서 이미지를 선택해 주세요." }
         val resolver = context.contentResolver
         val mime = resolver.getType(uri)?.takeIf { it.startsWith("image/") } ?: error("이미지 파일만 선택할 수 있습니다.")
@@ -29,7 +29,9 @@ internal object PhotoJourney {
         val name = field(OpenableColumns.DISPLAY_NAME) ?: "photo.jpg"
         val wall = runCatching { LocalDateTime.parse(exif?.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL), clock) }.getOrNull()
         val offset = runCatching { ZoneOffset.of(exif?.getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL)) }.getOrNull()
-        val zone = offset ?: ZoneId.systemDefault()
+        val placeZone = if (localTime && offset==null && geo!=null)
+            com.traveler.core.common.time.GeoTimezoneEngine.getTimezoneForLocation(geo) else null
+        val zone = offset ?: placeZone ?: ZoneId.systemDefault()
         val instant = wall?.atZone(zone)?.toInstant() ?: field(MediaStore.Images.Media.DATE_TAKEN)
             ?.toLongOrNull()?.takeIf { it > 0 }?.let(Instant::ofEpochMilli)
         val day = instant?.atZone(zone)?.toLocalDate()?.takeIf { it.year in 1800..2200 }
@@ -44,7 +46,7 @@ internal object PhotoJourney {
                 day == null -> DayAssignmentConfidence.UNKNOWN
                 offset != null && wall != null -> DayAssignmentConfidence.EXACT
                 else -> DayAssignmentConfidence.CONTEXTUAL
-            }, dayAssignmentProvenance = if (wall != null && offset == null) "EXIF_LOCAL_DEVICE_ZONE" else "PHOTO_IMPORT")
+            }, dayAssignmentProvenance = if (placeZone!=null) "CAPTURE_GPS_ZONE" else if (wall != null && offset == null) "EXIF_LOCAL_DEVICE_ZONE" else "PHOTO_IMPORT")
     }
 
     fun compose(id: String, source: List<MediaItem>, fallback: LocalDate?, title: String): Trip {
@@ -102,14 +104,14 @@ internal object PhotoJourney {
     }
 
     suspend fun save(context: Context, repository: TripRepositoryImpl, uris: List<Uri>, fallback: LocalDate?,
-        title: String, progress: (String) -> Unit): Trip = withContext(Dispatchers.IO) {
+        title: String, localTime:Boolean=true, progress: (String) -> Unit): Trip = withContext(Dispatchers.IO) {
         val id = UUID.randomUUID().toString()
         val files = uris.distinct()
         require(files.size in 1..TripMediaFiles.MAX_MEDIA)
         val media = files.mapIndexed { i, uri ->
             ensureActive()
             progress("촬영 정보 확인   ${i+1} / ${files.size}")
-            val item = read(context, uri, "pic_${id}_$i")
+            val item = read(context, uri, "pic_${id}_$i",localTime)
             val probe = MediaBitmapDecoder.decode(context, item, 96, 96)
                 ?: error("${i+1}번째 사진을 읽을 수 없습니다. 원본을 확인해 주세요.")
             probe.recycle()

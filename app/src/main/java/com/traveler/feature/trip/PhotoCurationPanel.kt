@@ -23,6 +23,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.traveler.core.media.PhotoStoryMoment
+import com.traveler.core.media.memoryRenderModel
+import androidx.compose.foundation.lazy.LazyRow
 import com.traveler.core.media.StoryDurationProfile
 import com.traveler.core.model.MediaItem
 import com.traveler.core.model.Trip
@@ -55,7 +57,7 @@ private fun PhotoStoryMoment.explanation() = reasons.mapNotNull {
 internal fun PhotoCurationPanel(trip: Trip, open: (MediaItem) -> Unit) {
     val selections = trip.memorySnapshot?.selections ?: return
     val standard = selections[StoryDurationProfile.STANDARD.name].orEmpty()
-    if (standard.isEmpty()) return
+    if (standard.isEmpty() && trip.totalMediaCount==0) return
     var show by rememberSaveable(trip.id) { mutableStateOf(false) }
     var profile by rememberSaveable(trip.id) { mutableStateOf(StoryDurationProfile.STANDARD) }
     val moving = standard.count { it.routeFraction != null }
@@ -71,6 +73,11 @@ internal fun PhotoCurationPanel(trip: Trip, open: (MediaItem) -> Unit) {
     }
     if (!show) return
     val moments = selections[profile.name].orEmpty()
+    val model = remember(trip){trip.memoryRenderModel()}
+    val groups = remember(trip){ model.photos.filterNot { it.isVideo }.groupBy { it.matchedSegmentId } }
+    val picked = remember(moments){ moments.mapTo(hashSetOf()) { it.mediaId } }
+    var routes by rememberSaveable { mutableStateOf(false) }
+    var focus by remember { mutableStateOf<String?>(null) }
     Dialog(onDismissRequest = { show = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.padding(12.dp).widthIn(max = 520.dp).fillMaxWidth().fillMaxHeight(.92f),
             shape = RoundedCornerShape(24.dp), color = Atlas.paper) {
@@ -105,6 +112,39 @@ internal fun PhotoCurationPanel(trip: Trip, open: (MediaItem) -> Unit) {
                             Text("기기에서 분석한 결과입니다. 사진을 눌러 대표 사진을 바꾸면 이 여행의 다음 선택에 반영됩니다.",
                                 color = Atlas.secondary, fontSize = 13.sp, lineHeight = 19.sp,
                                 modifier = Modifier.padding(vertical = 6.dp))
+                        }
+                        if (model.segments.isNotEmpty()) {
+                            item {
+                                val present=model.segments.count { groups[it.id].orEmpty().isNotEmpty() }
+                                val used=model.segments.count { segment -> groups[segment.id].orEmpty().any { it.id in picked } }
+                                OutlinedButton({routes=!routes},Modifier.fillMaxWidth()) {
+                                    Text("이동 구간별 사진   ·   $used / $present 구간 선정")
+                                }
+                            }
+                            if (routes) items(model.segments.size) { index ->
+                                val segment=model.segments[index]
+                                val photos=groups[segment.id].orEmpty()
+                                val selected=photos.count { it.id in picked }
+                                Surface(onClick={ focus=if (focus==segment.id) null else segment.id },
+                                    color=if (selected>0) Atlas.tint else Atlas.card,shape=RoundedCornerShape(12.dp)) {
+                                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                                        Text("${index+1}구간   ·   ${(segment.distanceMeters/1000).roundToInt()} km",fontWeight=FontWeight.Bold)
+                                        Text(when {
+                                            photos.isEmpty() -> "이동 중 촬영 사진 없음"
+                                            selected==0 -> "후보 ${photos.size}장   ·   미선정 사진 보기"
+                                            else -> "후보 ${photos.size}장   ·   선정 ${selected}장"
+                                        },style=MaterialTheme.typography.bodySmall)
+                                        if (focus==segment.id) LazyRow(horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                                            items(photos) { photo ->
+                                                Column(Modifier.width(92.dp).clickable { show=false;open(photo) }){
+                                                    AsyncImage(photo.contentUriString,photo.fileName,Modifier.size(92.dp),contentScale=ContentScale.Crop)
+                                                    Text(if(photo.isRepresentative) "직접 지정" else if(photo.id in picked) "선정" else "후보",fontSize=12.sp)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                         items(moments, key = { it.mediaId }) { moment ->
                             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Atlas.card)

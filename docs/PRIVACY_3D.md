@@ -50,3 +50,11 @@ When you download a model manually or start a library scan that downloads missin
 The optional theme detail layer is off by default. When enabled, OpenFreeMap receives your IP address and the tile coordinates of the visible area. The app caches up to 64 MiB of vector data. Offline playback and exports use cached data only. Full reconstruction scans accessible gallery photos from the trip dates on your device and waits for confirmation before applying changes. Standard reanalysis uses only photos already in the trip.
 
 [OpenFreeMap](https://openfreemap.org/) · © [OpenMapTiles](https://openmaptiles.org/) · © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
+
+## 5.5.0 · 위치 보호, 회고와 분할 백업
+
+여행 회고는 기기에서 계산한 여행 통계와 사진의 주제 분류를 사용합니다. 회고 작성에 외부 생성형 AI 서비스를 호출하지 않습니다. 회고 파일과 포스터는 직접 선택한 위치에 저장됩니다.
+
+공개 전 위치 보호에서는 선택한 반경 안의 사진과 GPS를 확인할 수 없는 사진을 제외합니다. 사진 자체에 보이는 사람, 주소, 간판은 가리지 않습니다. 직전 재분석과 재구성을 되돌릴 정보는 앱 내부에 저장합니다. 분할 백업은 원본과 여행 기록을 암호화하지 않고 선택한 폴더에 저장합니다. 폴더를 공유하면 위치와 사진이 공개될 수 있습니다.
+
+Travel retrospectives use the trip index and existing on-device photo classifications. No external generative service receives the draft. The protected photo editor excludes photos in the chosen areas and those without confirmed GPS. Faces and text in photographs remain visible. The app retains a local revision for undo. Folder backups include unencrypted originals and travel records. Keep the entire folder private.

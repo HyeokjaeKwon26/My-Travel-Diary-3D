@@ -100,6 +100,7 @@ data class MovementSegmentEntity(
         Index(value = ["assignedDayIso"])
     ]
 )
+@kotlinx.serialization.Serializable
 data class TripMediaEntity(
     val tripId: String,
     val mediaKey: String,

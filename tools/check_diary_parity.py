@@ -1,0 +1,37 @@
+"""Run with a path to the sibling checkout before releasing both Android editions."""
+from pathlib import Path
+import sys
+
+FILES = ['app/src/main/java/com/traveler/feature/atlas/PublicAreas.kt',
+         'app/src/main/java/com/traveler/feature/atlas/PublicReview.kt',
+         'app/src/main/java/com/traveler/feature/atlas/Memoir.kt',
+         'app/src/main/java/com/traveler/feature/atlas/Poster.kt',
+         'app/src/main/java/com/traveler/feature/video/MusicCues.kt',
+         'app/src/test/java/com/traveler/feature/atlas/StoryPolishTest.kt',
+         'app/src/androidTest/java/com/traveler/feature/atlas/Diary55AndroidTest.kt',
+         'app/src/main/java/com/traveler/core/media/PhotoHistory.kt',
+         'app/src/main/java/com/traveler/core/update/AppUpdater.kt',
+         'app/src/main/java/com/traveler/feature/home/LibraryIndex.kt',
+         'app/src/main/java/com/traveler/feature/home/StorageShelf.kt',
+         'app/src/main/java/com/traveler/core/media/TripRebuild.kt',
+         'app/src/main/java/com/traveler/feature/importtrip/PhotoJourney.kt',
+         'app/src/main/java/com/traveler/feature/atlas/TravelArchive.kt',
+         'app/src/main/java/com/traveler/feature/atlas/ImageReel.kt',
+         'app/src/main/java/com/traveler/feature/atlas/PhotoShield.kt',
+         'app/src/main/java/com/traveler/feature/video/FilmEdit.kt',
+         'app/src/main/java/com/traveler/feature/atlas/CollectionEditor.kt',
+         'app/src/main/java/com/traveler/feature/video/FilmDirection.kt']
+
+def check(left, right):
+    different = []
+    for name in FILES:
+        a, b = left / name, right / name
+        if not a.is_file() or not b.is_file() or a.read_text(encoding="utf-8-sig") != b.read_text(encoding="utf-8-sig"):
+            different.append(name)
+    if different:
+        raise SystemExit("Check the following differences\n" + "\n".join(different))
+    print(f"Matched {len(FILES)} shared files")
+
+
+if __name__ == "__main__":
+    check(Path(__file__).resolve().parents[1], Path(sys.argv[1]))

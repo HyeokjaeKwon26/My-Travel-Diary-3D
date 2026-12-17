@@ -88,9 +88,11 @@ internal data class ShelfIndex(val days: List<ShelfDay>, val failed: Int) {
                 for ((i, summary) in trips.withIndex()) {
                     currentCoroutineContext().ensureActive()
                     try {
-                        val trip = repository.getTripById(summary.id) ?: continue
-                        val cached = tripMemoryStore(context, trip.id).withCachedFeatures(trip)
-                        days += ShelfDay.from(PhotoBook.from(cached)) { TripMediaFiles.resolveMedia(context, trip.id, it) }
+                        days += LibraryIndex.shelf(context,summary) {
+                            val trip = requireNotNull(repository.getTripById(summary.id))
+                            val cached = tripMemoryStore(context, trip.id).withCachedFeatures(trip)
+                            ShelfDay.from(PhotoBook.from(cached)) { TripMediaFiles.resolveMedia(context, trip.id, it) }
+                        }
                     } catch (e: CancellationException) { throw e }
                     catch (_: Exception) { failed++ }
                     progress(i + 1)

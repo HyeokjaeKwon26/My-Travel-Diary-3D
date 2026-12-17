@@ -32,6 +32,8 @@ import java.io.File
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     TextButton(onClick = { open = true; if (android.os.Build.VERSION.SDK_INT >= 33) notifications.launch(android.Manifest.permission.POST_NOTIFICATIONS) }) { Text("작업${tasks.count { it.active }.takeIf { it > 0 }?.let { " $it" } ?: ""}") }
     var photos by remember { mutableStateOf(false) }
+    var storage by remember { mutableStateOf(false) }
+    if (storage) StorageShelf { storage=false; open=true }
     if (photos) RebuildDialog(trips,{ photos=false },onOpenTrip)
     if (open) AlertDialog(onDismissRequest = { open = false }, title = { Text("진행 중인 작업·완료 기록") },
         text = { Column(Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -41,12 +43,13 @@ import java.io.File
                 }
                 LibraryAnalysisCard(trips, manual = true)
             }
+            FilledTonalButton({open=false; storage=true},Modifier.fillMaxWidth()){ Text("완성 영상과 저장 공간") }
             if (tasks.isEmpty()) Text("진행한 작업이 없습니다.")
             tasks.forEach { task ->
                 Text(task.label, style = MaterialTheme.typography.titleSmall); Text(task.message)
                 if (task.active) { LinearProgressIndicator(progress = { task.progress }, modifier = Modifier.fillMaxWidth()); TextButton(onClick = { TravelTasks.cancel(context, task) }) { Text("작업 중단") } }
                 if (task.kind != "NOTICE" && task.kind != REANALYZE && task.status in setOf("FAILED", "INTERRUPTED", "CANCELLED")) TextButton(onClick = { runCatching { TravelTasks.retry(context, task) }.onFailure { error = it.message ?: "재시작하지 못했습니다." } }) { Text(if (task.kind == "VIDEO") "처음부터 다시 제작" else "완료된 항목 유지하고 다시 시작") }
-                task.outputs.distinct().forEach { output -> TextButton(onClick = {
+                task.outputs.distinct().filterNot { it.startsWith("/") && !File(it).exists() }.forEach { output -> TextButton(onClick = {
                     runCatching {
                         if (output.startsWith("trip:")) { open = false; onOpenTrip(output.removePrefix("trip:")) }
                         else {

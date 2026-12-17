@@ -40,6 +40,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         scene.model.visits.map { EarthGeometry.position(it.location,scene.ground(it.location) ?: 0.0) }
     }
     internal var filmExport = false
+    internal var aerial = false
     internal var smallPreview = false
     internal var flight: FilmFlight? = null
     internal var flightIndex = 0
@@ -48,15 +49,19 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
     // GL uploads remain on the render thread and always wait for the matching request.
     private var aheadPainter: java.util.concurrent.ExecutorService? = null
     private var upcoming: java.util.concurrent.Future<MapAtlas>? = null
+    private inline fun <T> traceMap(name:String, block:()->T):T {
+        android.os.Trace.beginSection(name)
+        return try { block() } finally { android.os.Trace.endSection() }
+    }
     private fun prepared(request: AtlasRequest): MapAtlas {
         val future = upcoming
         if (future != null) {
             upcoming = null
-            val ready = future.get()
+            val ready = traceMap("Diary.awaitAtlas") { future.get() }
             if (ready.request == request) return ready
             atlasPainter.recycle(ready.bitmap)
         }
-        return atlasPainter.prepare(request)
+        return traceMap("Diary.rasterize") { atlasPainter.prepare(request) }
     }
     private fun forecastFilm(run: FilmFlight.Run) {
         if (asyncMaps || !filmExport || upcoming != null || Runtime.getRuntime().maxMemory() < 192L*1024*1024) return
@@ -66,7 +71,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         val worker = aheadPainter ?: java.util.concurrent.Executors.newSingleThreadExecutor { job ->
             Thread(job, "film-next-map").apply { isDaemon=true }
         }.also { aheadPainter=it }
-        upcoming=worker.submit<MapAtlas> { atlasPainter.prepare(request) }
+        upcoming=worker.submit<MapAtlas> { traceMap("Diary.nextMap") { atlasPainter.prepare(request) } }
     }
     private var plannedTiles = StreetTilePlan(emptyList(),0)
     internal var filmShot: com.traveler.feature.video.FilmShot? = null
@@ -307,10 +312,10 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         mapDrape=OfflineMapDrape(context,theme)
         val lowRam=(context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).isLowRamDevice
         // The 768px scrub preview needs neither a full production atlas nor a mip chain.
-        // Keep two texture pixels per output pixel. Production exports retain full detail.
+        // Keep 1.5 texture pixels per preview pixel. Production exports retain full detail.
         val size = when {
             asyncMaps && lowRam -> 1024
-            smallPreview -> 1536
+            smallPreview -> 1152
             else -> 2048
         }
         atlasPainter=MapAtlasPainter(context,streets,filmExport,size,theme)
@@ -330,7 +335,17 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         GL.glTexParameteri(GL.GL_TEXTURE_2D,GL.GL_TEXTURE_MAG_FILTER,GL.GL_LINEAR)
         GL.glTexParameteri(GL.GL_TEXTURE_2D,GL.GL_TEXTURE_WRAP_S,GL.GL_CLAMP_TO_EDGE)
         GL.glTexParameteri(GL.GL_TEXTURE_2D,GL.GL_TEXTURE_WRAP_T,GL.GL_CLAMP_TO_EDGE)
-        world=buildWorld()
+        // Allocate both surfaces before the first scene transition. The second texture
+        // is never sampled before it contains a complete, matching map.
+        if (filmExport && !lowRam) traceMap("Diary.allocateMaps") {
+            for (name in intArrayOf(spareTexture,mapTexture)) {
+                GL.glBindTexture(GL.GL_TEXTURE_2D,name)
+                GL.glTexImage2D(GL.GL_TEXTURE_2D,0,GL.GL_RGBA,size,size,0,GL.GL_RGBA,GL.GL_UNSIGNED_BYTE,null)
+            }
+            spareAllocated=true
+            textureAllocated=true
+        }
+        world=traceMap("Diary.terrain") { buildWorld() }
         routes=scene.routes.map { route ->
             val values=ArrayList<Float>()
             val length = max(1.0,route.distances.lastOrNull() ?: 0.0)
@@ -374,8 +389,8 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         if (shot != null) {
             // Gentle orbit over a leg, returning to the same bearing at either end.
             val arc = sin(PI * shot.phase)
-            val pitch = Math.toRadians(35.0 + 9.0*arc*(1-shot.media))
-            val azimuth = .115*arc*(1-shot.media)
+            val pitch = Math.toRadians(if(aerial) 12.0 else 35.0 + 9.0*arc*(1-shot.media))
+            val azimuth = if(aerial) 0.0 else .115*arc*(1-shot.media)
             eye = focus + up*(distance*cos(pitch)) -
                 (forward*cos(azimuth) + cameraRight*sin(azimuth))*(distance*sin(pitch))
         }
@@ -753,6 +768,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         } else if(changed) prepared(request) else null
         GL.glActiveTexture(GL.GL_TEXTURE1)
         if (atlas!=null) {
+            android.os.Trace.beginSection("Diary.upload")
             try {
                 val old=mapWindow
                 if ((asyncMaps || run != null) && old!=null) {
@@ -805,7 +821,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
                 localBase=Mesh(atlas.base,atlas.base.capacity()/9)
                 paintedEcology=atlas.request.ecology
                 mapRevision=atlas.request.revision;paintedTiles=atlas.request.tiles
-            } finally { atlasPainter.recycle(atlas.bitmap) }
+            } finally { android.os.Trace.endSection(); atlasPainter.recycle(atlas.bitmap) }
             if (run != null) forecastFilm(run)
         } else GL.glBindTexture(GL.GL_TEXTURE_2D,mapTexture)
         mapFrameReady=paintedEcology === ecology && mapWindow==requestWindow && mapRevision==request.revision && paintedTiles==request.tiles

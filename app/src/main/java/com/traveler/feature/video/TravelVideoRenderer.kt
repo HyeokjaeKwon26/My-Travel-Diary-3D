@@ -51,6 +51,7 @@ class TravelVideoRenderer(
 
     private var flight: com.traveler.feature.map.threed.FilmFlight? = null
 
+    internal var aerial = false
     internal var cinematic = false
     private var shutter = 0f
     internal fun prepareFrames(w: Int, h: Int, fps: Int, count: Int, check: (Int) -> Unit) {
@@ -77,6 +78,7 @@ class TravelVideoRenderer(
             com.traveler.feature.map.threed.StreetMapSession(context,cacheDirectory=streetCacheDirectory ?: java.io.File(context.cacheDir,"street_maps_v1"), theme=mapTheme))
             .also {
                 it.filmExport = true
+                it.aerial = aerial
                 it.smallPreview = preview!=null && maxOf(width,height)<=768
                 it.theme = mapTheme
                 it.initialize()

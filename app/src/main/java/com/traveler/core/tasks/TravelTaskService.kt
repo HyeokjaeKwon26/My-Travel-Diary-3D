@@ -112,11 +112,22 @@ class TravelTaskService : Service() {
     private suspend fun execute(task: TravelTask) {
         val repo = TripRepositoryImpl(TravelerDatabase.getDatabase(this))
         when (task.kind) {
-            "KEEP", "BACKUP", "VERIFY" -> task.trips.forEachIndexed { index, id ->
+            "PARTS_RESTORE" -> {
+                val name=task.options.getValue("book")
+                val restored=FolderArchive(this,Uri.parse(task.destination)).restore(name,task.operationId) { n,total ->
+                    progress(task.id,n.toFloat()/maxOf(1,total),"분할 복원 · $n/$total")
+                }
+                withContext(NonCancellable) { done(task,name,"trip:$restored") }
+            }
+            "KEEP", "BACKUP", "PARTS", "VERIFY" -> task.trips.forEachIndexed { index, id ->
                 if (id !in task.completed) {
                     val trip = repo.getTripById(id) ?: error("여행을 찾을 수 없습니다.")
                     val report: (Int, Int) -> Unit = { n, total -> progress(task.id, (index + n.toFloat() / total.coerceAtLeast(1)) / task.trips.size, "${trip.title} · $n / $total") }
                     val output = when (task.kind) {
+                        "PARTS" -> {
+                            FolderArchive(this,Uri.parse(task.destination)).write(trip,report)
+                            "trip:$id"
+                        }
                         "KEEP" -> { TripMediaFiles.keep(this, trip, report); "trip:$id" }
                         "VERIFY" -> { val result = MediaMigration.inspect(this, trip, report); check(result.missing.isEmpty()) { "${trip.title}: 읽을 수 없는 파일 ${result.missing.size}개" }; "trip:$id" }
                         else -> BackupCatalog.exportToFolder(this, trip, Uri.parse(task.destination), report).toString()
@@ -196,10 +207,13 @@ class TravelTaskService : Service() {
                     VideoResolution.valueOf(task.options.getValue("resolution")), task.options["privacy"] != "false",
                     mapTheme = com.traveler.feature.map.JourneyTheme.from(task.options["mapTheme"]),
                     cinematic = task.options["cinematic"] == "true",
+                    aerial = task.options["aerial"] == "true",
+                    followMusic = task.options["followMusic"] == "true",
                     fps = if (task.options["fps"] == "60") 60 else 30,
                     onProgress = { progress(task.id, it, "영상 제작 · ${(it * 100).toInt()}%") }) ?: error("영상을 만들지 못했습니다.")
                 val destination = File(File(filesDir, "finished_videos").apply { mkdirs() }, "${task.id}.mp4")
                 check(file.renameTo(destination)) { "완성 영상을 저장하지 못했습니다." }
+                com.traveler.feature.home.FinishedFilms.prefs(this).edit().putString(destination.name,trip.title).apply()
                 done(task, trip.id, destination.absolutePath)
             }
             else -> error("지원하지 않는 작업입니다.")

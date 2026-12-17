@@ -58,13 +58,13 @@ class ImportTripViewModel(application: Application) : AndroidViewModel(applicati
         tripRepository.renameTrip(id, title, subtitle, english)
     }
 
-    fun fromPhotos(uris: List<Uri>, fallback: LocalDate?, title: String) {
+    fun fromPhotos(uris: List<Uri>, fallback: LocalDate?, title: String, localTime:Boolean=true) {
         if (uris.isEmpty() || importJob?.isCompleted == false) return
         startedMs = android.os.SystemClock.elapsedRealtime()
         importJob = viewModelScope.launch {
             try {
                 _uiState.value = ImportUiState.Loading("사진 읽는 중")
-                val trip = PhotoJourney.save(getApplication(), tripRepository, uris, fallback, title) {
+                val trip = PhotoJourney.save(getApplication(), tripRepository, uris, fallback, title, localTime) {
                     _uiState.value = ImportUiState.Loading(it, startedMs = startedMs)
                 }
                 _uiState.value = ImportUiState.Success(trip.id, trip)

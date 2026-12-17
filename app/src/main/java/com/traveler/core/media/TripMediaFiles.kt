@@ -84,7 +84,7 @@ object TripMediaFiles {
                     try {
                         val size = (openSource(context, item)
                             ?: error("Cannot read ${item.fileName}. Restore photo access and try again.")).use { input ->
-                            pending.outputStream().use { output -> copy(input, output, minOf(MAX_FILE_BYTES, MAX_TOTAL_BYTES - total), dir) }
+                            pending.outputStream().use { output -> copy(input, output, minOf(8L*1024*1024*1024, 32L*1024*1024*1024 - total), dir) }
                         }
                         require(size > 0) { "Empty media file: ${item.fileName}" }
                         check(pending.renameTo(target)) { "Cannot save ${item.fileName}" }
@@ -104,7 +104,7 @@ object TripMediaFiles {
             val n = input.read(buffer)
             if (n < 0) break
             count += n
-            require(count <= limit) { "Media limit exceeded (512 MB per file, 2 GB per backup)" }
+            require(count <= limit) { "파일 크기 한도를 넘었습니다. 서재의 분할 백업을 이용하세요." }
             if (disk != null) check(disk.usableSpace > RESERVE_BYTES + n) { "Not enough free storage" }
             output.write(buffer, 0, n)
         }

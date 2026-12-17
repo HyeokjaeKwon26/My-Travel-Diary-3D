@@ -21,6 +21,14 @@ internal class FilmFrames private constructor(
         prepared = true
     }
 
+    private var warmed = false
+    fun warmMovement(at: Float) {
+        if (!warmed) {
+            draw(at).recycle()
+            warmed = true
+        }
+    }
+
     fun draw(seconds: Float): Bitmap {
         val image = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         renderer.previewFrame(image, seconds, surface)
@@ -41,6 +49,7 @@ internal class FilmFrames private constructor(
                 model, plan.timeline, sceneGeometry = com.traveler.feature.map.threed.SceneGeometry(model, plan.timeline, terrain),
                 tripStartDateIso = plan.trip.startDateIso, mapTheme = theme)
             renderer.environment = environment
+            renderer.aerial = plan.aerial
             return try {
                 if (landscape) FilmFrames(renderer, 768, 432) else FilmFrames(renderer, 432, 768)
             } catch (failure: Throwable) { renderer.release(); throw failure }

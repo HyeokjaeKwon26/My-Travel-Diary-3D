@@ -29,6 +29,7 @@ object TripArchive {
             movieDrafts = FilmDrafts(context, trip.id).snapshot())).toByteArray()
         require(bytes.size<=MAX) { "Journey is too large for a single backup" }
         (context.contentResolver.openOutputStream(uri,"wt") ?: error("Cannot write backup")).use { it.write(bytes) }
+        com.traveler.core.media.BackupCatalog.recordJson(context,trip.id)
     }
     suspend fun restore(context:Context,uri:Uri,restoreId:String = UUID.randomUUID().toString(),progress:(Int)->Unit = {}):String=withContext(Dispatchers.IO) {
         require(runCatching { UUID.fromString(restoreId).toString() == restoreId }.getOrDefault(false))

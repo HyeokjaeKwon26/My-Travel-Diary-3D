@@ -67,15 +67,18 @@ fun ExportVideoDialog(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
+    var protectedCut by rememberSaveable(trip.id) { mutableStateOf(false) }
     var privateEdition by rememberSaveable(trip.id) { mutableStateOf(false) }
     val drafts = remember(trip.id) { FilmDrafts(context, trip.id) }
     var edits by remember(trip.id) { mutableStateOf(StoryDurationProfile.entries.associateWith(drafts::load)) }
     var editing by rememberSaveable(trip.id) { mutableStateOf(false) }
     var selectedProfile by rememberSaveable(trip.id) { mutableStateOf(StoryDurationProfile.STANDARD) }
     var movieTheme by rememberSaveable(trip.id) { mutableStateOf(ThemeTarget.EXPORT.read(context)) }
+    var aerial by rememberSaveable(trip.id) { mutableStateOf(false) }
     var cinematic by rememberSaveable(trip.id) { mutableStateOf(false) }
     var prefer60 by rememberSaveable(trip.id) { mutableStateOf(false) }
     var resolution by rememberSaveable(trip.id) { mutableStateOf(VideoResolution.FULL_HD) }
+    var followMusic by rememberSaveable(trip.id) { mutableStateOf(true) }
     var includeMusic by rememberSaveable(trip.id) { mutableStateOf(true) }
     var generalizeHomeAddress by rememberSaveable(trip.id) { mutableStateOf(true) }
     var exportState by remember { mutableStateOf<VideoExportState>(VideoExportState.Idle) }
@@ -89,9 +92,11 @@ fun ExportVideoDialog(
         activeTaskId = task.id
         movieTheme = JourneyTheme.from(task.options["mapTheme"])
         prefer60 = task.options["fps"] == "60"
-            cinematic = task.options["cinematic"] == "true"
+        cinematic = task.options["cinematic"] == "true"
         VideoResolution.values().find { it.name == task.options["resolution"] }?.let { resolution = it }
         StoryDurationProfile.values().find { it.name == task.options["profile"] }?.let { selectedProfile = it }
+        aerial = task.options["aerial"] == "true"
+        followMusic = task.options["followMusic"] == "true"
         task.options["music"]?.toBooleanStrictOrNull()?.let { includeMusic = it }
         task.options["privacy"]?.toBooleanStrictOrNull()?.let { generalizeHomeAddress = it }
     }
@@ -156,7 +161,7 @@ fun ExportVideoDialog(
             resolution = options.firstOrNull { it.landscape == resolution.landscape } ?: options.first()
     }
     // Discard old timings immediately when a cut changes; never queue a stale selection.
-    val timings by key(trip, renderModel, edits, generalizeHomeAddress) {
+    val timings by key(trip, renderModel, edits, generalizeHomeAddress, includeMusic, followMusic) {
         produceState<Map<StoryDurationProfile, Cut>?>(null) {
             value = withContext(Dispatchers.Default) {
                 val candidates by lazy { movieCandidates(renderModel) }
@@ -164,7 +169,7 @@ fun ExportVideoDialog(
                     try {
                         val edit = edits[profile]
                         val plan = planFilm(trip, renderModel, profile, generalizeHomeAddress, edit,
-                            if (edit != null) candidates else null)
+                            if (edit != null) candidates else null, includeMusic && followMusic)
                         Cut(plan.seconds, plan.timeline.marks, plan.photos.size,
                             plan.photos.count { it.routeFraction != null }, plan.photos.take(5).map { it.photo })
                     } catch (e: kotlinx.coroutines.CancellationException) { throw e }
@@ -181,7 +186,7 @@ fun ExportVideoDialog(
             activeTaskId = TravelTasks.enqueue(context, TravelTask(
                 kind = "VIDEO", label = "${trip.title} 영상 제작", trips = listOf(trip.id), options = mapOf(
                     "mapTheme" to movieTheme.id, "profile" to selectedProfile.name, "resolution" to resolution.name, "fps" to fps.toString(), "cinematic" to cinematic.toString(),
-                    "music" to includeMusic.toString(), "privacy" to generalizeHomeAddress.toString()) +
+                    "aerial" to aerial.toString(), "followMusic" to followMusic.toString(), "music" to includeMusic.toString(), "privacy" to generalizeHomeAddress.toString()) +
                     (edits[selectedProfile]?.let { mapOf("filmEdit" to it.encode()) } ?: emptyMap())))
         }.onFailure { exportState = VideoExportState.Error(it.message ?: "작업을 시작하지 못했습니다.") }
     }
@@ -201,6 +206,10 @@ fun ExportVideoDialog(
     val usableHeight = with(density) {
         (host.rootView.height - (bars?.top ?: 0) - (bars?.bottom ?: 0)).coerceAtLeast(1).toDp()
     }
+    if (protectedCut) {
+        com.traveler.feature.atlas.PublicReview(trip) { protectedCut=false }
+        return
+    }
     if (privateEdition) {
         com.traveler.feature.atlas.PrivateEdition(trip) { privateEdition=false }
         return
@@ -211,7 +220,7 @@ fun ExportVideoDialog(
                 Surface(Modifier.heightIn(max = usableHeight).fillMaxSize()
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)), color = Atlas.paper) {
                     FilmStudio(trip, renderModel, selectedProfile, movieTheme, resolution.landscape,
-                        generalizeHomeAddress, includeMusic, edits[selectedProfile], close = { editing = false }) { edit ->
+                        generalizeHomeAddress, includeMusic, edits[selectedProfile], followMusic = followMusic, aerial = aerial, close = { editing = false }) { edit ->
                         drafts.save(selectedProfile, edit)
                         edits = edits + (selectedProfile to edit)
                         editing = false
@@ -256,6 +265,7 @@ fun ExportVideoDialog(
                                                     ThemeTarget.EXPORT.save(context, it)
                                                 }
                                                 if (movieTheme.styled) com.traveler.feature.map.environment.EnvironmentPanel()
+                                        MapCoverage(renderModel, movieTheme.styled)
                                                 Text("화면과 화질", fontWeight = FontWeight.Bold, color = Atlas.deep)
                                                 if (supported == null) LinearProgressIndicator(Modifier.fillMaxWidth())
                                                 else if (options.isEmpty()) Text("이 기기에서 지원하는 영상 해상도가 없습니다.")
@@ -303,11 +313,16 @@ fun ExportVideoDialog(
                                                 }
                                             }
                                             Panel {
-                                                StudioSwitch("지도 모션 블러", "이동 중인 지도를 두 번 그려 빠른 움직임을 부드럽게 합니다. 사진과 자막은 선명하게 유지합니다. 제작 시간이 늘어납니다.", cinematic) { cinematic = it }
+                                                StudioSwitch("위에서 내려다보기", "카메라가 회전하지 않고 위에서 경로를 따라갑니다. 길이 겹치는 시내나 급커브에서 유용합니다.", aerial) { aerial = it }
+                                            StudioSwitch("지도 모션 블러", "이동 중인 지도를 두 번 그려 빠른 움직임을 부드럽게 합니다. 사진과 자막은 선명하게 유지합니다. 제작 시간이 늘어납니다.", cinematic) { cinematic = it }
                                                     StudioSwitch("배경 음악", "여정에 맞춰 음악을 넣습니다.", includeMusic) { includeMusic = it }
+                                            if (includeMusic) StudioSwitch("음악에 맞춰 사진 전환", "배경 음악에서 강한 소리가 나는 지점에 맞춰 사진 길이를 최대 0.18초 조정합니다. 직접 정한 길이는 유지합니다.", followMusic) { followMusic = it }
                                                 HorizontalDivider(color = Atlas.rule)
                                                 StudioSwitch("집 주소 간략히 표시", "장소 이름만 줄입니다. 경로와 사진은 그대로 보입니다.", generalizeHomeAddress) { generalizeHomeAddress = it }
-                                                OutlinedButton({ privateEdition=true }, Modifier.fillMaxWidth()) {
+                                                FilledTonalButton({ protectedCut=true }, Modifier.fillMaxWidth()) {
+                                                Text("공개 전 위치 보호 · 장소별 제외")
+                                            }
+                                            OutlinedButton({ privateEdition=true }, Modifier.fillMaxWidth()) {
                                                     Text("위치 없이 공유 · 사진만 선택")
                                                 }
                                             }

@@ -11,18 +11,18 @@ import kotlinx.coroutines.*
 import java.security.MessageDigest
 import java.time.*
 
-internal data class PhotoDiff(val title: String, val before: String, val after: String)
+internal data class PhotoDiff(val id: String, val uri: String, val title: String, val before: String, val after: String)
 internal class RebuildPreview(
     val original: Trip, val proposed: Trip, val duplicates: Int, val partial: Boolean,
     val changes: List<PhotoDiff>, val previous: Map<String,List<PhotoStoryMoment>>,
-    private val commit: suspend () -> Unit
+    private val commit: suspend (Set<String>) -> Unit
 ) {
-    suspend fun applyConfirmed() = commit()
+    suspend fun applyConfirmed(accepted: Set<String> = changes.mapTo(mutableSetOf()) { it.id }) = commit(accepted)
 }
 
 internal object TripRebuild {
     private fun MediaItem.locked() = isVideo || isUserLocationOverride || isRepresentative ||
-        dayAssignmentProvenance == "USER_SELECTED" || id.contains(":added:")
+        dayAssignmentProvenance in setOf("USER_SELECTED","USER_DATE") || id.contains(":added:")
 
     private fun zone(id: String?) = id?.let { runCatching { ZoneId.of(it) }.getOrNull() }
 
@@ -177,23 +177,39 @@ internal object TripRebuild {
                 (stops[item.matchedVisitId] ?: if (item.matchedSegmentId!=null) "이동 구간" else "미분류")
             val changed=next.allMedia().filter { old[it.id]!=it }
             val changes=changed.map { photo ->
-                PhotoDiff(photo.fileName,old[photo.id]?.let(::label) ?: "새 사진",label(photo))
+                PhotoDiff(photo.id,TripMediaFiles.resolveMedia(c,id,photo).contentUriString,photo.fileName,old[photo.id]?.let(::label) ?: "새 사진",label(photo))
             }
             val store=tripMemoryStore(c,id)
             val previousSnapshot=store.snapshot(id)
             val previous=previousSnapshot?.selections.orEmpty()
-            RebuildPreview(trip,ready,duplicates,grants==MediaAccessCapabilities.AccessLevel.PARTIAL,changes,previous) {
+            RebuildPreview(trip,ready,duplicates,grants==MediaAccessCapabilities.AccessLevel.PARTIAL,changes,previous) { accepted ->
                 withContext(Dispatchers.IO) {
                     available()
                     check(access(c)==grants) { "사진 권한이 달라졌습니다. 다시 확인해 주세요." }
-                    for (photo in added) {
+                    val selected = changed.filter { it.id in accepted }
+                    val approved = if (selected.size == changed.size) ready else {
+                        val remaining = next.allMedia().mapNotNull { if (it.id in accepted) it else old[it.id] }
+                        val dated=remaining.filter { it.assignedDayIso!=null }
+                        val revised=trip.copy(days=TripRepositoryImpl.reconstructDays(model.visits,model.segments,dated,
+                            trip.startDateIso,trip.endDateIso),uncertainDateMedia=remaining.filter { it.assignedDayIso==null },
+                            totalMediaCount=remaining.size,memorySnapshot=null)
+                        check(revised.allMedia().map { it.id }.toSet()==remaining.map { it.id }.toSet())
+                        val files=java.nio.file.Files.createTempDirectory(c.cacheDir.toPath(),"subset-").toFile()
+                        try {
+                            val features=checkNotNull(ready.memorySnapshot).photos
+                            TripMemoryStore(files,{PhotoTaste.read(c)}) { items,_,_ ->
+                                items.map { it.copy(visualFeatures=features[it.id]?.features) }
+                            }.prepare(revised,true)
+                        } finally { files.listFiles()?.forEach { it.delete() };files.delete() }
+                    }
+                    for (photo in added.filter { it.id in accepted }) {
                         currentCoroutineContext().ensureActive()
                         check(digest(c,photo) == newHashes[photo.contentUriString]) {
                             "미리보기 이후 사진이 바뀌었습니다. 변경안을 다시 만들어 주세요."
                         }
                     }
                     currentCoroutineContext().ensureActive()
-                    store.publish(id,checkNotNull(ready.memorySnapshot)) { publish ->
+                    store.publish(id,checkNotNull(approved.memorySnapshot)) { publish ->
                         check(store.snapshot(id)==previousSnapshot) {
                             "추천 사진이 바뀌었습니다. 변경안을 다시 만들어 주세요."
                         }
@@ -201,8 +217,11 @@ internal object TripRebuild {
                             available()
                             check(base == revision()) { "여행 내용이 바뀌었습니다. 다시 확인해 주세요." }
                             // Only upsert changed media rows. No travel, diary, edit, clip or route is removed.
-                            db.tripMediaDao().insertMediaItems(changed.map { repo.mapMediaItemToEntity(id,it) })
+                            val priorRows=db.tripMediaDao().getMediaForTrip(id)
+                            db.tripMediaDao().insertMediaItems(selected.map { repo.mapMediaItemToEntity(id,it) })
                             db.tripDao().refreshCount(id)
+                            PhotoHistory.save(java.io.File(c.filesDir,"trip_memories"),id,previousSnapshot,
+                                checkNotNull(approved.memorySnapshot),priorRows,db.tripMediaDao().getMediaForTrip(id))
                             publish()
                         }
                     }

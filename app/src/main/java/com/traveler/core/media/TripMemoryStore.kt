@@ -66,6 +66,7 @@ class TripMemoryStore(
                     transaction {
                         Files.move(temp.toPath(),target.toPath(),StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE)
                         swapped=true
+                        com.traveler.feature.home.LibraryIndex.changed(id)
                     }
                 } catch (failure: Throwable) {
                     if (swapped && existed) Files.move(backup.toPath(),target.toPath(),
@@ -139,12 +140,14 @@ class TripMemoryStore(
             try {
                 temp.writeText(json.encodeToString(snapshot))
                 currentCoroutineContext().ensureActive()
+                if (refresh && saved != null && saved != snapshot) PhotoHistory.save(directory,trip.id,saved,snapshot)
                 Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
             } finally { temp.delete() }
+            com.traveler.feature.home.LibraryIndex.changed(trip.id)
             prepared.copy(memorySnapshot = snapshot)
         } }
 
-    suspend fun delete(tripId: String) = withContext(Dispatchers.IO) { lock.withLock { file(tripId).delete() } }
+    suspend fun delete(tripId: String) = withContext(Dispatchers.IO) { lock.withLock { PhotoHistory.clear(directory,tripId); file(tripId).delete() } }
 }
 
 fun Trip.memoryPhotos(): List<MediaItem> = days.flatMap { day -> day.items.flatMap { item -> when (item) {

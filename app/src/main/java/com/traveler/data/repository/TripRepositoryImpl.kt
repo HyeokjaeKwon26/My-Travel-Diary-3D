@@ -321,6 +321,7 @@ class TripRepositoryImpl(
             } }
 
         }
+        com.traveler.feature.home.LibraryIndex.changed(trip.id)
     }
 
     suspend fun renameTrip(id: String, title: String, subtitle: String?, english: Boolean): BookEdits =
@@ -342,6 +343,7 @@ class TripRepositoryImpl(
         val next = transform(before)
         if (next == BookEdits()) dao.deleteBookContent(tripId)
         else dao.putBookContent(BookEditEntity(tripId, json.encodeToString(next)))
+        com.traveler.feature.home.LibraryIndex.changed(tripId)
         next
     }
 
@@ -353,6 +355,7 @@ class TripRepositoryImpl(
             database.visitDao().deleteVisitsForTrip(tripId)
             database.tripDao().deleteTrip(tripId)
         }
+        com.traveler.feature.home.LibraryIndex.changed(tripId)
     }
 
     override suspend fun cleanOrphanTripData(): OrphanCleanupSummary = withContext(Dispatchers.IO) {
@@ -380,6 +383,7 @@ class TripRepositoryImpl(
                 )
             )
         }
+        com.traveler.feature.home.LibraryIndex.changed(tripId)
     }
 
     override suspend fun updateTransportMode(tripId: String, segmentSourceId: String, mode: TransportMode) = withContext(Dispatchers.IO) {
@@ -394,10 +398,12 @@ class TripRepositoryImpl(
                 )
             )
         }
+        com.traveler.feature.home.LibraryIndex.changed(tripId)
     }
 
     override suspend fun updateMediaVisit(tripId: String, mediaKey: String, visitSourceId: String?) = withContext(Dispatchers.IO) {
         database.tripMediaDao().updateMediaVisit(tripId, mediaKey, visitSourceId)
+        com.traveler.feature.home.LibraryIndex.changed(tripId)
     }
 
     override suspend fun setRepresentativeMedia(tripId: String, mediaKey: String, isRepresentative: Boolean) = withContext(Dispatchers.IO) {
@@ -412,6 +418,7 @@ class TripRepositoryImpl(
                 )
             )
         }
+        com.traveler.feature.home.LibraryIndex.changed(tripId)
     }
 
     override suspend fun getDurableUserOverrides(): List<UserOverrideEntity> = withContext(Dispatchers.IO) {

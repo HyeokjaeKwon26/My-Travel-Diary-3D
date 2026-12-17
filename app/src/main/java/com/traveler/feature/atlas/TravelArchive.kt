@@ -134,9 +134,11 @@ internal data class TravelArchive(val days: List<AtlasDay>, val failed: Int = 0)
                 for ((i, row) in rows.withIndex()) {
                     ensureActive()
                     try {
-                        val trip = requireNotNull(repo.getTripById(row.id))
-                        result += index(tripMemoryStore(context, trip.id).withCachedFeatures(trip), taste) {
-                            TripMediaFiles.resolveMedia(context, trip.id, it)
+                        result += com.traveler.feature.home.LibraryIndex.atlas(context,row,taste) {
+                            val trip = requireNotNull(repo.getTripById(row.id))
+                            index(tripMemoryStore(context, trip.id).withCachedFeatures(trip), taste) {
+                                TripMediaFiles.resolveMedia(context, trip.id, it)
+                            }
                         }
                     } catch (e: CancellationException) { throw e }
                     catch (_: Exception) { missing++ }

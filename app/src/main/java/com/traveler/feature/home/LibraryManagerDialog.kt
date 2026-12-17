@@ -35,6 +35,38 @@ import java.util.Date
     val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null && selected.isNotEmpty()) { BackupCatalog.retain(context, uri, true); submit(TravelTask(kind = "BACKUP", label = "여러 여행 백업", trips = selected.toList(), destination = uri.toString())) }
     }
+    var parts by remember { mutableStateOf(emptyList<FolderCopy>()) }
+    var source by remember { mutableStateOf<android.net.Uri?>(null) }
+    var selectedCopy by remember { mutableStateOf<FolderCopy?>(null) }
+    val partsFolder=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+        if(tree!=null && selected.isNotEmpty()){
+            BackupCatalog.retain(context,tree,true)
+            submit(TravelTask(kind="PARTS",label="분할 백업 · ${selected.size}개 여행",trips=selected.toList(),destination=tree.toString()))
+        }
+    }
+    val readFolder=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+        if(tree!=null) scope.launch {
+            busy=true
+            parts=emptyList()
+            source=tree
+            BackupCatalog.retain(context,tree)
+            try {
+                parts=FolderArchive(context,tree).list()
+                message=if(parts.isEmpty()) "이 폴더에 읽을 수 있는 분할 백업이 없습니다." else "복원할 버전을 누르세요."
+            } catch(e:CancellationException){throw e}
+            catch(e:Exception){message=e.message ?: "분할 백업을 확인하지 못했습니다."}
+            finally {busy=false}
+        }
+    }
+    if (selectedCopy!=null) {
+        val copy=selectedCopy!!
+        AlertDialog(onDismissRequest={selectedCopy=null},title={Text("새 여행으로 복원할까요?")},text={Text(copy.title+" · 미디어 ${copy.photos}개\n모든 조각을 검증하고 복원합니다. 기존 여행은 유지됩니다.")},
+            dismissButton={TextButton({selectedCopy=null}){Text("취소")}},
+            confirmButton={Button({
+                submit(TravelTask(kind="PARTS_RESTORE",label="분할 복원 · "+copy.title,destination=source.toString(),options=mapOf("book" to copy.name)))
+                selectedCopy=null
+            }){Text("복원")}})
+    }
     val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) scope.launch {
             busy = true; message = "백업 내용을 확인하고 있습니다. 큰 파일은 시간이 걸릴 수 있습니다."; previews = emptyList()
@@ -57,12 +89,57 @@ import java.util.Date
                     Checkbox(checked = trip.id in selected, onCheckedChange = { selected = if (it) selected + trip.id else selected - trip.id })
                     Column(Modifier.weight(1f)) {
                         Text(trip.title); Text("${trip.startDateIso} ~ ${trip.endDateIso} · 미디어 ${trip.totalMediaCount}개", style = MaterialTheme.typography.bodySmall)
-                        val last = remember(tasks, trip.id) { BackupCatalog.lastBackup(context, trip.id) }
-                        Text(if (last == 0L) "아직 사진 포함 백업 없음" else "최근 백업: ${DateFormat.getDateTimeInstance().format(Date(last))}", style = MaterialTheme.typography.bodySmall)
+                        val receipt by produceState("백업 상태 확인 중", trip, tasks.count { !it.active }) {
+                            value = withContext(Dispatchers.IO) {
+                                try {
+                                    val full = if (BackupCatalog.lastBackup(context,trip.id)>0) repo.getTripById(trip.id) else null
+                                    BackupCatalog.status(context,trip.id,full)
+                                } catch (e: CancellationException) { throw e }
+                                  catch (_: Exception) { "백업 상태를 확인할 수 없습니다." }
+                            }
+                        }
+                        Text(receipt, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
+            if(selected.isNotEmpty()) {
+                val size by produceState<String?>(null,selected,tasks.count { !it.active }){
+                    val ids=selected
+                    value=withContext(Dispatchers.IO){
+                        var total=0L
+                        var unknown=0
+                        var large=false
+                        for(id in ids) {
+                            val trip=repo.getTripById(id) ?: continue
+                            var journey=0L
+                            for(media in TripMediaFiles.resolve(context,trip).allMedia()){
+                                ensureActive()
+                                val bytes=runCatching { context.contentResolver.openAssetFileDescriptor(android.net.Uri.parse(media.contentUriString),"r")?.use { it.length } }.getOrNull()
+                                if(bytes==null || bytes<0) unknown++
+                                else {journey+=bytes; if(bytes>TripMediaFiles.MAX_FILE_BYTES) large=true}
+                            }
+                            total+=journey
+                            if(journey>TripMediaFiles.MAX_TOTAL_BYTES) large=true
+                        }
+                        "원본 합계 약 "+android.text.format.Formatter.formatFileSize(context,total)+
+                            (if(unknown>0) " · 크기 미확인 ${unknown}개" else "")+
+                            (if(large) "\nZIP 한도를 넘는 여행은 분할 백업을 이용하세요." else "")
+                    }
+                }
+                Text(size ?: "필요한 용량을 확인하고 있습니다.")
+            }
             Button(enabled = selected.isNotEmpty() && !busy, onClick = { folder.launch(null) }) { Text("${selected.size}개 여행 사진 포함 백업") }
+            Text("대용량 분할 백업",style=MaterialTheme.typography.titleMedium)
+            Text("여행당 32 GiB까지 지원합니다. 같은 폴더에 다시 백업하면 검증한 조각은 재사용합니다. 전용 폴더를 선택하고 목록과 조각을 함께 보관하세요. 원본 위치 정보가 포함되며 암호화되지 않습니다.",style=MaterialTheme.typography.bodySmall)
+            Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                FilledTonalButton({partsFolder.launch(null)},enabled=selected.isNotEmpty() && !busy){Text("분할 백업")}
+                OutlinedButton({readFolder.launch(null)},enabled=!busy){Text("폴더 복원")}
+            }
+            parts.forEach { item ->
+                OutlinedButton({selectedCopy=item},Modifier.fillMaxWidth()) {
+                    Text(item.title+"\n"+android.text.format.Formatter.formatFileSize(context,item.size)+" · "+item.name.take(12))
+                }
+            }
             OutlinedButton(enabled = selected.isNotEmpty() && !busy, onClick = { submit(TravelTask(kind = "KEEP", label = "선택 여행 사진 보관", trips = selected.toList())) }) { Text("선택한 여행 사진 모두 보관") }
             OutlinedButton(enabled = selected.isNotEmpty() && !busy, onClick = { submit(TravelTask(kind = "VERIFY", label = "사진 연결 검사", trips = selected.toList())) }) { Text("사진 연결 검사") }
             HorizontalDivider()

@@ -19,14 +19,35 @@ internal enum class Stock(val display: String, val paper: Int, val ink: Int, val
 }
 
 /** An isolated, positive selection. Neither exporter receives the source trip or its labels. */
-internal class ImageReel(private val context: Context, images: List<MediaItem>, val stock: Stock, year: String?) {
+internal fun chapterNumbers(rows:List<Plate>):List<Int> {
+    var group=0
+    return rows.mapIndexed { i,p ->
+        val prev=rows.getOrNull(i-1)
+        if (prev == null || p.trip != prev.trip || p.day.take(7) != prev.day.take(7)) group++
+        group
+    }
+}
+
+internal class ImageReel(private val context: Context, images: List<MediaItem>, val stock: Stock, year: String?,
+                         private val chapters:List<Int> = emptyList()) {
     init {
+        require(chapters.isEmpty() || chapters.size==images.size && year!=null)
         require(images.size in 1..60 && images.none { it.isVideo })
         require(year == null || year.matches(Regex("[0-9]{4}")))
     }
     private val images = images.toList()
     private val heading = year ?: "TRAVEL"
-    val seconds = 3.5f * images.size
+    private val annual = chapters.isNotEmpty()
+    private val intro = if (annual) 2.25f else 0f
+    private val cuts=FloatArray(images.size+1).also { times ->
+        times[0]=intro
+        for (i in images.indices) {
+            val first=annual && chapters.getOrNull(i-1)!=chapters[i]
+            val t=times[i]+if(first) 4.15f else 3.5f
+            times[i+1]=com.traveler.feature.video.MusicCues.near(t)
+        }
+    }
+    val seconds = cuts.last() + if(annual) 1.85f else 0f
     private var current = -1
     private var bitmap: Bitmap? = null
     private val ink = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -69,7 +90,8 @@ internal class ImageReel(private val context: Context, images: List<MediaItem>, 
         c.drawColor(stock.paper)
         val b = image(i)
         val number = String.format(Locale.ROOT,"%02d   /   %02d",i+1,images.size)
-        label(c,"PHOTOGRAPHS",42f,60f,15f)
+        val mark=if(annual) String.format(Locale.ROOT,"CHAPTER   %02d",chapters[i]) else "PHOTOGRAPHS"
+        label(c,mark,42f,60f,15f)
         label(c,number,678f,60f,15f,end=true)
         ink.strokeWidth=1.5f
         c.drawLine(42f,83f,678f,83f,ink)
@@ -83,12 +105,45 @@ internal class ImageReel(private val context: Context, images: List<MediaItem>, 
         label(c,"FIELD NOTES",678f,y-3f,14f,end=true)
         c.restore()
     }
+    private fun card(c:Canvas,t:Float,ending:Boolean) {
+        c.save()
+        val scale=c.width/720f
+        c.scale(scale,scale)
+        val p=t.coerceIn(0f,1f)
+        val h=c.height/scale
+        c.drawColor(stock.paper)
+        val center=h*.5f
+        val b=image(if(ending)images.lastIndex else 0)
+        val photo=RectF(52f,106f,668f,center+108f)
+        c.save()
+        c.clipRect(photo)
+        val k=max(photo.width()/b.width,photo.height()/b.height)*(1f+.045f*p)
+        val x=photo.centerX()
+        val y=photo.centerY()
+        c.drawBitmap(b,null,RectF(x-b.width*k/2,y-b.height*k/2,x+b.width*k/2,y+b.height*k/2),ink)
+        c.restore()
+        label(c,"MY TRAVEL DIARY",52f,72f,15f)
+        label(c,if(ending)"FIN" else "ANNUAL EDITION",668f,72f,13f,end=true)
+        label(c,heading,44f,center+318f-12f*p,187f,true)
+        ink.strokeWidth=1.8f
+        c.drawLine(52f,center+373f,668f,center+373f,ink)
+        label(c,if(ending)"THE END" else "A YEAR IN PHOTOGRAPHS",52f,center+427f,15f)
+        label(c,String.format(Locale.ROOT,"%02d",images.size),668f,center+427f,15f,end=true)
+        val veil=(1-min(p,1-p)*7f).coerceIn(0f,1f)
+        c.drawColor((stock.paper and 0xffffff) or ((veil*255).toInt() shl 24))
+        c.restore()
+    }
+
     fun draw(c:Canvas,t:Float) {
-        val i=(t/3.5f).toInt().coerceIn(0,images.lastIndex)
-        val elapsed=t-i*3.5f
-        val pos=(elapsed/3.5f).coerceIn(0f,1f)
-        page(c,i,.985f+.04f*pos*pos*(3-2*pos))
-        val fade = (1-min(elapsed,3.5f-elapsed)/.32f).coerceIn(0f,1f)
+        if(annual && t<intro) return card(c,t/intro,false)
+        if(annual && t>=cuts.last()) return card(c,(t-cuts.last())/1.85f,true)
+        val i=cuts.indexOfLast { it<=t }.coerceIn(0,images.lastIndex)
+        val duration=cuts[i+1]-cuts[i]
+        val elapsed=t-cuts[i]
+        val pos=(elapsed/duration).coerceIn(0f,1f)
+        val ease=pos*pos*(3-2*pos)
+        page(c,i,if (i%2==0) .975f+.05f*ease else 1.025f-.05f*ease)
+        val fade=(1-min(elapsed,duration-elapsed)/.30f).coerceIn(0f,1f)
         if (fade>0f) c.drawColor((stock.paper and 0xffffff) or ((fade*255).toInt() shl 24))
     }
 

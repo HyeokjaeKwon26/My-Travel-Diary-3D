@@ -117,7 +117,7 @@ class UpgradeFiveAndroidTest {
             insert("two",2,Color.BLUE)
             insert("copy",2,Color.BLUE)
             insert("road",15,Color.GREEN)
-            val manual=MediaItem("keep",one.toString(),"one.jpg","image/jpeg",time,
+            val manual=MediaItem("keep",one.toString(),"$id-one.jpg","image/jpeg",time,
                 captureTimezoneId="UTC",location=stop.location,matchedVisitId=stop.id,
                 isUserLocationOverride=true,isRepresentative=true,assignedDayIso=day,dayAssignmentProvenance="USER_SELECTED")
             val trip=Trip(id,"Private title",day,day,9200.0,
@@ -153,6 +153,28 @@ class UpgradeFiveAndroidTest {
             check(after.allMedia().size==3 && after.totalMediaCount==3)
             check(memory.snapshot(id)!!.selections.size==3 && memory.snapshot(id)!!.photos.size==3)
             check(TripRebuild.preview(c,id,{}).proposed.allMedia().size==3)
+            check(PhotoHistory.available(c,id))
+            PhotoHistory.undo(c,id)
+            check(repo.getTripById(id) == updated)
+            check(memory.snapshot(id) == ordinary)
+            val subset=TripRebuild.preview(c,id,{})
+            subset.applyConfirmed(setOf(subset.changes.first().id))
+            check(repo.getTripById(id)!!.allMedia().size==2)
+            check(repo.getTripById(id)!!.allMedia().contains(manual) || repo.getTripById(id)!!.allMedia().contains(updated.allMedia().single()))
+            PhotoHistory.undo(c,id)
+            check(repo.getTripById(id)==updated)
+            val zip=File(c.cacheDir,"sample-$id.travel.zip")
+            try {
+                PortableTripArchive.export(c,updated,Uri.fromFile(zip))
+                check(BackupCatalog.status(c,id,updated).contains("검증 완료"))
+                check(BackupCatalog.status(c,id,updated.copy(title="Another")).contains("변경됨"))
+                val copy=PortableTripArchive.restore(c,Uri.fromFile(zip),{})
+                try {
+                    val imported=checkNotNull(repo.getTripById(copy))
+                    check(imported.bookEdits.chapters[day]?.note=="Private note")
+                    check(imported.allMedia().single().isRepresentative)
+                } finally { repo.deleteTrip(copy);TripMediaFiles.delete(c,copy) }
+            } finally { zip.delete() }
         } finally {
             repo.deleteTrip(id)
             tripMemoryStore(c,id).delete(id)

@@ -17,6 +17,7 @@ import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
@@ -92,18 +93,23 @@ internal fun CollectionEditor(frames:List<Plate>, picks:List<Plate>,year:String?
     fun step(i:Int, delta:Int) {
         if (i+delta in keys.indices) keys=ArrayList(keys).apply { add(i+delta, removeAt(i)) }
     }
-    fun save(uri:android.net.Uri?,video:Boolean) {
+    var showPoster by rememberSaveable { mutableStateOf(false) }
+    fun save(uri:android.net.Uri?,video:Boolean,poster:Boolean=false) {
         if (uri==null || job!=null || order.isEmpty()) return
-        val reel=ImageReel(context,order.map { it.photo },stock,year)
+        val frozen=order.toList()
+        val paper=stock
+        val reel=ImageReel(context,frozen.map { it.photo },paper,year,
+            chapters=if (year!=null) chapterNumbers(frozen) else emptyList())
         message=null
         saved=null
         progress=0f
         job=scope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    val temp=File.createTempFile("edition-",if(video) ".mp4" else ".pdf",context.cacheDir)
+                    val temp=File.createTempFile("edition-",if(poster) ".png" else if(video) ".mp4" else ".pdf",context.cacheDir)
                     try {
-                        if (video) reel.movie(temp) { progress=it }
+                        if (poster) temp.outputStream().use { Poster.print(context,frozen,paper,year,it) }
+                        else if (video) reel.movie(temp) { progress=it }
                         else temp.outputStream().use { out -> reel.pdf(out) { progress=it } }
                         ensureActive()
                         checkNotNull(context.contentResolver.openOutputStream(uri,"wt")).use { output ->
@@ -111,13 +117,14 @@ internal fun CollectionEditor(frames:List<Plate>, picks:List<Plate>,year:String?
                         }
                     } finally { temp.delete() }
                 }
-                saved=uri to if (video) "video/mp4" else "application/pdf"
-                message=if (video) "영상을 저장했습니다." else "PDF를 저장했습니다."
+                saved=uri to if (poster) "image/png" else if (video) "video/mp4" else "application/pdf"
+                message=if (poster) "포스터를 저장했습니다." else if (video) "영상을 저장했습니다." else "PDF를 저장했습니다."
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { message=e.message ?: "저장 위치와 사진을 확인해 주세요." }
             finally { job=null }
         }
     }
+    val png=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { save(it,false,true) }
     val pdf=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { save(it,false) }
     val movie=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("video/mp4")) { save(it,true) }
     val title=when {
@@ -140,6 +147,9 @@ internal fun CollectionEditor(frames:List<Plate>, picks:List<Plate>,year:String?
                         Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
                             Text("사진을 길게 누르면 확대됩니다. 지도, 지명, 원본 소리와 촬영 정보는 빠집니다. 사진 속 얼굴과 글자는 그대로 보입니다.",
                                 fontSize=14.sp,color=Atlas.secondary,lineHeight=21.sp)
+                            if (year!=null && order.isNotEmpty()) Text(
+                                "연간 영상 · 여행 ${order.distinctBy { it.trip }.size}개 · ${chapterNumbers(order).last()}장으로 구성합니다. 여행이나 달이 바뀌면 새 장이 시작됩니다.",
+                                fontSize=14.sp,color=Atlas.copper)
                             if (protected > 0) {
                                 Row(verticalAlignment=Alignment.CenterVertically) {
                                     Text("집·직장 표시 지점 500m 안의 사진 ${protected}장 숨기기",Modifier.weight(1f),fontSize=14.sp)
@@ -222,8 +232,31 @@ internal fun CollectionEditor(frames:List<Plate>, picks:List<Plate>,year:String?
                         TextButton({job?.cancel()}) { Text("취소") }
                     }
                 } else Row(Modifier.padding(12.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton({showPoster=true},Modifier.weight(1f),enabled=order.isNotEmpty()) { Text("포스터") }
                     OutlinedButton({pdf.launch("photographs.pdf")},Modifier.weight(1f),enabled=order.isNotEmpty()) { Text("화보 PDF") }
                     Button({movie.launch("photographs.mp4")},Modifier.weight(1f),enabled=order.isNotEmpty()) { Text("음악 영상") }
+                }
+            }
+        }
+        if (showPoster && order.isNotEmpty()) {
+            val picture by produceState<android.graphics.Bitmap?>(null,order,stock,year) {
+                try { value=withContext(Dispatchers.IO) { Poster.draw(context,order,stock,year,720) } }
+                catch (e:CancellationException) { throw e }
+                catch (_:Exception) { message="포스터에 사용할 사진 원본을 확인하세요.";showPoster=false }
+            }
+            Dialog({ showPoster=false },properties=DialogProperties(usePlatformDefaultWidth=false)) {
+                Column(viewport.background(Color(stock.paper)).padding(18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                    Text("여행 포스터",color=Color(stock.ink),style=MaterialTheme.typography.headlineSmall)
+                    Text("앞에서부터 최대 네 장을 사용합니다. 사진의 가장자리가 잘릴 수 있습니다.",color=Color(stock.ink))
+                    Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center) {
+                        val image=picture
+                        if(image==null) CircularProgressIndicator()
+                        else Image(image.asImageBitmap(),"저장할 포스터",Modifier.fillMaxSize(),contentScale=ContentScale.Fit)
+                    }
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                        TextButton({showPoster=false}) { Text("닫기",color=Color(stock.ink)) }
+                        Button({showPoster=false;png.launch("travel-print.png")},enabled=picture!=null) { Text("PNG 저장") }
+                    }
                 }
             }
         }

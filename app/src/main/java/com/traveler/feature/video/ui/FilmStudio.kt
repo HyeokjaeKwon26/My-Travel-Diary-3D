@@ -63,7 +63,7 @@ internal fun SceneEntry(cut: Cut?, edited: Boolean, open: () -> Unit) {
 
 @Composable
 internal fun FilmStudio(trip: Trip, source: TravelMapRenderModel, profile: StoryDurationProfile,
-                        theme: JourneyTheme, landscape: Boolean, privacy: Boolean, music: Boolean, initial: FilmEdit?,
+                        theme: JourneyTheme, landscape: Boolean, privacy: Boolean, music: Boolean, initial: FilmEdit?, followMusic: Boolean = false, aerial: Boolean = false,
                         close: () -> Unit, save: (FilmEdit?) -> Unit) {
     val history = remember { mutableStateListOf(initial) }
     var cursor by remember { mutableIntStateOf(0) }
@@ -110,7 +110,7 @@ internal fun FilmStudio(trip: Trip, source: TravelMapRenderModel, profile: Story
         loading = true
         try {
             val candidates = inventory ?: withContext(Dispatchers.Default) { movieCandidates(source) }.also { inventory = it }
-            val next = withContext(Dispatchers.Default) { planFilm(trip, source, profile, privacy, edit, candidates) }
+            val next = withContext(Dispatchers.Default) { planFilm(trip, source, profile, privacy, edit, candidates, music && followMusic).copy(aerial=aerial) }
             val scenes = next.scenes()
             val target = scenes.find { it.key == focus }
                 ?: if (time < 0) scenes.firstOrNull { it.moment != null } ?: scenes.firstOrNull() else null

@@ -418,11 +418,10 @@ fun TravelDiaryScreen(
             }
 
             if (showRefreshConfirmation) {
-                AlertDialog(onDismissRequest = { showRefreshConfirmation = false },
-                    title = { Text("사진 다시 고르기") },
-                    text = { Text("사진을 다시 분석해 자동 선택을 갱신합니다. 직접 지정한 대표 사진은 유지되며, 사진 수에 따라 시간이 걸릴 수 있습니다.") },
-                    confirmButton = { TextButton(onClick = { showRefreshConfirmation = false; viewModel.refreshMemories() }) { Text("다시 고르기") } },
-                    dismissButton = { TextButton(onClick = { showRefreshConfirmation = false }) { Text("취소") } })
+                (uiState as? TripDetailUiState.Success)?.trip?.let { current ->
+                    com.traveler.feature.home.RebuildDialog(listOf(current),{showRefreshConfirmation=false},
+                        {viewModel.loadTrip(it)},current,{viewModel.refreshMemories()})
+                }
             }
 
             if (showMediaStorage && (uiState as? TripDetailUiState.Success)?.trip?.id == tripId) {

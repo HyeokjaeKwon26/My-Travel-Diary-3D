@@ -16,6 +16,13 @@ internal suspend fun FilmFrames.play(
     prepare(plan.seconds) { job.ensureActive() }
     display(run.start, draw(run.start))
     job.ensureActive()
+    // On first play, warm the moving scene before acquiring the audio clock. A software
+    // GL driver can otherwise stall the first second of music on shader compilation.
+    val entry = (plan.timeline.titleCard?.durationSeconds ?: 0f) + .92f
+    if (run.start < entry && entry < run.span.end && entry < plan.seconds - 2f) {
+        warmMovement(entry)
+        job.ensureActive()
+    }
     var sound: PreviewSound? = null
     var audio: Job? = null
     var elapsed = 0.0
