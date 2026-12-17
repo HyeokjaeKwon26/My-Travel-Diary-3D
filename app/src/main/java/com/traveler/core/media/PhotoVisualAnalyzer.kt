@@ -30,6 +30,8 @@ class PhotoVisualAnalyzer(private val context: Context, private val useCache: Bo
                 .setClassificationMode(FaceDetectorOptions.CLASSIFICATION_MODE_ALL)
                 .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL).build())
         }
+        val vision=LandmarkVision(context)
+        val available=RegionModel.entries.filter { it.installed(context) }
         var labelerUsed=false
         try {
             items.mapIndexed { index, item ->
@@ -38,7 +40,9 @@ class PhotoVisualAnalyzer(private val context: Context, private val useCache: Bo
                 if(item.isVideo) return@mapIndexed item
                 val feature = try {
                     val uri=Uri.parse(item.contentUriString)
-                    val key=fingerprint(uri,item)
+                    val region=if (item.location==null) available.singleOrNull()
+                        else RegionModel.suggested(item.location).takeIf { it in available }
+                    val key=fingerprint(uri,item) + (region?.sha?.take(10) ?: "")
                     val cached=File(directory,"$key.json")
                     if(useCache && cached.isFile) runCatching { json.decodeFromString<PhotoVisualFeatures>(cached.readText()) }.getOrNull()
                         ?.takeIf { it.labelsComputed && it.facesComputed }?.let { return@mapIndexed item.copy(visualFeatures=it) }
@@ -79,6 +83,10 @@ class PhotoVisualAnalyzer(private val context: Context, private val useCache: Bo
                             else -> "other"
                         }
                         features=features.copy(category=category,labels=labels,labelsComputed=labelsComputed)
+                        if (region != null) {
+                            val subject=vision.recognize(region,bitmap)?.takeIf { it.supported(item.location) }
+                            features=features.copy(subjectCandidate=subject?.name,subjectScore=subject?.score ?: 0f,subjectModel=region.slug)
+                        }
                         val temp=File.createTempFile(key,".tmp",directory)
                         try { temp.writeText(json.encodeToString(features)); java.nio.file.Files.move(temp.toPath(),cached.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING) }
                         finally { temp.delete() }
@@ -95,6 +103,7 @@ class PhotoVisualAnalyzer(private val context: Context, private val useCache: Bo
                 files.drop(20_000).forEach { it.delete() }
             }
         } finally {
+            vision.close()
             if (detector.isInitialized()) detector.value.close()
             if (labelerUsed) labeler.close()
         }
@@ -106,7 +115,7 @@ class PhotoVisualAnalyzer(private val context: Context, private val useCache: Bo
                 if(it.moveToFirst()) "${it.getLong(0)}:${it.getLong(1)}" else ""
             }
         }.getOrNull().orEmpty()
-        return MessageDigest.getInstance("SHA-256").digest("v2:$uri:$evidence:${item.timestampEpochMs}".toByteArray())
+        return MessageDigest.getInstance("SHA-256").digest("v3:$uri:$evidence:${item.timestampEpochMs}:${item.location?.latitude}:${item.location?.longitude}".toByteArray())
             .joinToString("") { "%02x".format(it) }
     }
 }

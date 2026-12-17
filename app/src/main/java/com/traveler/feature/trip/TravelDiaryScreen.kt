@@ -72,6 +72,7 @@ fun TravelDiaryScreen(
     var viewingGalleryPhotos by remember { mutableStateOf<List<MediaItem>?>(null) }
     var isExportVideoOpen by androidx.compose.runtime.saveable.rememberSaveable(tripId) { mutableStateOf(initialAction == "film") }
     var entry by androidx.compose.runtime.saveable.rememberSaveable(tripId) { mutableStateOf(initialAction) }
+    var draftLanguage by androidx.compose.runtime.saveable.rememberSaveable(tripId) { mutableStateOf<Writing?>(null) }
     var editingDay by androidx.compose.runtime.saveable.rememberSaveable(tripId) { mutableStateOf<String?>(null) }
     var fullscreen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val migrationContext = androidx.compose.ui.platform.LocalContext.current
@@ -215,7 +216,7 @@ fun TravelDiaryScreen(
                     }
                     if (currentBook != null) chapters[editingDay]?.let { chapter ->
                         PhotoBookEditor(currentBook, chapter, onSave = { viewModel.editBook(trip.id, it) },
-                            onClose = { editingDay = null })
+                            draftLanguage = draftLanguage, onClose = { editingDay = null; draftLanguage=null })
                     }
                     if (bookOpen && currentBook != null && currentBook.chapters.isNotEmpty()) {
                         bookState.SaveableStateProvider(trip.id) {
@@ -279,6 +280,7 @@ fun TravelDiaryScreen(
                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     DiaryIndex(trip) { targetRow = it }
                                     TripSummaryHeader(trip)
+                                    PlaceJournal(trip,viewModel::refreshMemories,viewModel::openPhotoDetail) { day, lang -> editingDay=day; draftLanguage=lang }
                                     PhotoCurationPanel(trip) { viewModel.openPhotoDetail(it) }
                                     if (currentBook != null && currentBook.chapters.isNotEmpty()) {
                                         PhotoBookButton(currentBook) { bookOpen = true }
@@ -436,6 +438,7 @@ fun TravelDiaryScreen(
                 FullscreenPhotoDialog(
                     photo = photo,
                     initialShowTechDetails = showPhotoMetadata,
+                    feedbackTripId = tripId,
                     onToggleRepresentative = { viewModel.toggleRepresentativeMedia(photo) },
                     onDismiss = { viewModel.closePhotoDetail() }
                 )
@@ -888,7 +891,7 @@ private fun PhotoVisualHierarchy(
 private fun ConfidencePill(photo: MediaItem, modifier: Modifier = Modifier) {
     val badgeEmoji = when (photo.locationConfidence) {
         LocationConfidenceLevel.GPS_EXACT -> "🎯 EXIF GPS"
-        LocationConfidenceLevel.VISIT_INFERRED -> "📍 Matched"
+        LocationConfidenceLevel.VISIT_INFERRED -> if (photo.location == null) "앞뒤 사진으로 추정" else "방문 시간으로 추정"
         LocationConfidenceLevel.TIMELINE_INTERPOLATED -> "〰️ Route"
         else -> "⏱️ Time"
     }
@@ -906,6 +909,7 @@ private fun ConfidencePill(photo: MediaItem, modifier: Modifier = Modifier) {
 fun FullscreenPhotoDialog(
     photo: MediaItem,
     initialShowTechDetails: Boolean = false,
+    feedbackTripId: String? = null,
     onToggleRepresentative: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
@@ -1004,6 +1008,12 @@ fun FullscreenPhotoDialog(
                     fontSize = 15.sp
                 )
 
+                if(photo.locationConfidence == LocationConfidenceLevel.VISIT_INFERRED && photo.location==null)
+                    Text("같은 방문지의 앞뒤 사진으로 추정 · 원본 GPS 없음",color=Color(0xFFFDE047),fontSize=13.sp)
+                photo.visualFeatures?.subjectCandidate?.takeIf { photo.visualFeatures.category != "food" }?.let {
+                    Text("사진 속 명소 후보 · $it",color=Color(0xFF93C5FD),fontSize=13.sp)
+                }
+                if(feedbackTripId!=null) TasteFeedback(feedbackTripId,photo)
                 AnimatedVisibility(visible = showTechDetails) {
                     Column(
                         modifier = Modifier.padding(top = 8.dp),

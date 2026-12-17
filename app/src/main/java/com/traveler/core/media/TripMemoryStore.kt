@@ -63,6 +63,7 @@ class TripMemoryStore(
             val inputModel = trip.memoryRenderModel()
             val taste = preferences().toSortedMap()
             val input = buildList {
+                add("world-story-45")
                 if (taste.isNotEmpty()) add(taste.toString())
                 add(trip.startDateIso); add(trip.endDateIso)
                 inputModel.visits.sortedBy { it.id }.forEach { v ->

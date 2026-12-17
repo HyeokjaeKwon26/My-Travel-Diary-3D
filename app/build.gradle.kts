@@ -21,8 +21,8 @@ android {
         targetSdk = 36
         // Optional device-specific distribution APK; CI/default keeps all supported ABIs.
         providers.gradleProperty("targetAbi").orNull?.let { ndk.abiFilters.add(it) }
-        versionCode = 24
-        versionName = "4.0.0"
+        versionCode = 29
+        versionName = "4.5.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -38,7 +38,7 @@ android {
             keyPassword = localSigning.getProperty("keyPassword")
         }
     }
-    androidResources { noCompress += listOf("m4a", "hshade") }
+    androidResources { noCompress += listOf("m4a", "hshade", "gaz") }
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -135,6 +135,7 @@ dependencies {
     testImplementation("androidx.room:room-testing:$roomVersion")
     androidTestImplementation("androidx.room:room-testing:$roomVersion")
 
+    implementation("com.google.ai.edge.litert:litert:1.4.2")
     implementation("com.google.mlkit:image-labeling:17.0.9")
     implementation("com.google.mlkit:face-detection:16.1.7")
 

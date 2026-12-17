@@ -9,7 +9,10 @@ data class PhotoVisualFeatures(val hash: Long, val sharpness: Float, val exposur
     val composition: Float = 0f,
     val faceCount: Int = 0,
     val portraitBonus: Int = 0,
-    val facesComputed: Boolean = false
+    val facesComputed: Boolean = false,
+    val subjectCandidate: String? = null,
+    val subjectScore: Float = 0f,
+    val subjectModel: String? = null
 ) {
     val qualityScore: Int get() = (min(1f, sharpness / 900f)*240 + exposure*120 + composition*60).toInt() + portraitBonus
     fun similar(other: PhotoVisualFeatures): Boolean = java.lang.Long.bitCount(hash xor other.hash) <= 6 &&

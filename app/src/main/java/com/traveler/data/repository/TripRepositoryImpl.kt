@@ -159,12 +159,15 @@ class TripRepositoryImpl(
         }
 
         // P0-01: Separate confident day-assigned photos from uncertain date photos
-        val confidentMediaItems = mediaItems.filter { it.assignedDayIso != null }
+        val dated = mediaItems.filter { it.assignedDayIso != null }
+        // Also recover old photo-only imports on read. No migration or disk write on open.
+        val confidentMediaItems = if (visits.isNotEmpty() && visits.all { it.id.startsWith("photo_") })
+            com.traveler.core.media.PhotoBrackets.assign(dated) else dated
         val uncertainDateMediaList = mediaItems.filter { it.assignedDayIso == null }
 
         // Reconstruct TripDays using persisted timezones without blocking on TimeShape
         val days = reconstructDays(visits, segments, confidentMediaItems, tripEntity.startDateIso, tripEntity.endDateIso)
-        val visitPhotoCounts = mediaItems.mapNotNull { it.matchedVisitId }.groupingBy { it }.eachCount()
+        val visitPhotoCounts = confidentMediaItems.mapNotNull { it.matchedVisitId }.groupingBy { it }.eachCount()
 
         Trip(
             id = tripEntity.id,

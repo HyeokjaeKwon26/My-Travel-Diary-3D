@@ -1,20 +1,34 @@
 # My Travel Diary 3D
 
-[한국어](README.md) · **English** · Android 8.0+ · **4.0.0**
+[한국어](README.md) · **English** · Android 8.0+ · **4.5.0**
 
 Build a travel diary from your phone's photos or Google Maps Timeline. Replay a route on 3D terrain, then gather photos from several trips into a PDF or a short film with music.
 
-**[Download the Android APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v4.0.0/My-Travel-Diary-3D-4.0.0.apk)** · [What's new in 4.0.0](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v4.0.0) · [Installation and user guide](docs/INSTALLATION_3D.en.md) · [Report an issue](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
+**[Download the Android APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v4.5.0/My-Travel-Diary-3D-4.5.0.apk)** · [What's new in 4.5.0](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v4.5.0) · [Installation and user guide](docs/INSTALLATION_3D.en.md) · [Report an issue](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
 
-<img src="docs/screenshots/4.0.0/replay.png" width="960" alt="A car follows the Grand Canyon sample route in the illustrated hex map theme" />
+<img src="docs/screenshots/4.5.0/replay.png" width="960" alt="A car follows the Grand Canyon sample route in the illustrated hex map theme" />
 
-*The Grand Canyon demo running in My Travel Diary 3D 4.0.0. All screenshots on this page come from the signed release APK on an Android 16 emulator. The captions below match the Korean interface.*
+*The Grand Canyon demo running in My Travel Diary 3D 4.5.0. All screenshots on this page come from the signed release APK on an Android 16 emulator. The captions below match the Korean interface.*
 
-## Three ways to find a trip in 4.0.0
+## Turn a day of photos into a diary entry
+
+Open **장소별 사진 이야기** in your diary to see photos taken at each stop and on the way there. If you recognize a building but can't remember its name, tap **명소 인식**.
+
+| Photos by stop | Landmark models | Diary draft |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/4.5.0/places.png" width="285" alt="Photos grouped by date and place" /> | <img src="docs/screenshots/4.5.0/models.png" width="285" alt="Regional landmark models with download sizes" /> | <img src="docs/screenshots/4.5.0/draft-en.png" width="285" alt="English diary draft in the photo book editor" /> |
+
+1. **Identify a landmark.** Tap **받기** beside the region you visited, then **이 여행 다시 분석** to analyze the trip again. Each optional model takes about 23–51 MB. Your phone processes the photos locally. Check the suggested name, especially when you took the photo from a distance.
+2. **Write an entry.** Tap **이날 일기 초안 쓰기** on a place card. Choose Korean, English or Japanese for a draft based on your visits and photos. Tap **초안 넣기** to insert it, edit the text and tap **저장** to save it in your photo book. Before saving, **이전 글 복원** brings back your previous text.
+3. **Compare visits.** Open **나의 세계 지도 → 다시 찾은 곳** to see the same place on different trips at least 14 days apart. Automatic suggestions exclude photos within 500 m of places marked as home or work.
+
+The app can group a photo without GPS with the surrounding shots when they belong to the same stop and were taken within 10 minutes and 100 m of each other. Your original photo metadata stays intact. [How photos are grouped (Korean)](docs/PLACE_STORIES.md)
+
+## The library and world map
 
 | Trip library | Travel diary | World map |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/4.0.0/home.png" width="285" alt="Niagara Falls trip cover with daily photos" /> | <img src="docs/screenshots/4.0.0/journal.png" width="285" alt="The route from Boston to Niagara Falls on 3D terrain" /> | <img src="docs/screenshots/4.0.0/globe.png" width="285" alt="Rotating globe and totals for distance, days and visits" /> |
+| <img src="docs/screenshots/4.5.0/home.png" width="285" alt="Niagara Falls trip cover with daily photos" /> | <img src="docs/screenshots/4.5.0/journal.png" width="285" alt="The route from Boston to Niagara Falls on 3D terrain" /> | <img src="docs/screenshots/4.5.0/globe.png" width="285" alt="Rotating globe and totals for distance, days and visits" /> |
 
 - **Start from a photo.** Tap a cover or a day in the library. Use **기록 찾기** to search, or filter by year, country or departure month.
 - **Start from a place.** Tap a photo on the diary map to open the entry. Pick a date in the diary to focus the map on that day's route.
@@ -34,15 +48,15 @@ For a trip built from photos, the map connects known GPS points with an estimate
 
 | Photo import | Photo preferences | From pin to diary |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/4.0.0/import.png" width="285" alt="Date for photos without a timestamp and the photo selection button" /> | <img src="docs/screenshots/4.0.0/taste.png" width="285" alt="Topics and optional on-device learning from representative photos" /> | <img src="docs/screenshots/4.0.0/pin.png" width="285" alt="Selected day on the world map and the link to its entry" /> |
+| <img src="docs/screenshots/4.5.0/import.png" width="285" alt="Date for photos without a timestamp and the photo selection button" /> | <img src="docs/screenshots/4.5.0/taste.png" width="285" alt="Topics and optional on-device learning from representative photos" /> | <img src="docs/screenshots/4.5.0/pin.png" width="285" alt="Selected day on the world map and the link to its entry" /> |
 
-In **나의 세계 지도 → 사진 취향**, choose scenery, people, architecture and cities, food or activities. You can also let the app learn topics on your device from photos you pick to represent a stop. Reopen the trip to see the new suggestions. Your manual scene edits stay in place.
+Open a photo and tap **더 자주** for more like it or **덜 자주** for fewer. Tap again to undo. In **나의 세계 지도 → 사진 취향**, choose scenery, people, architecture and cities, food or activities. You can also let the app learn topics on your device from photos you pick to represent a stop. Reopen the trip to see the new suggestions. Your manual scene edits stay in place.
 
 ## Make a film or a year in pictures
 
 | Travel film | Scene editor | Annual highlights |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/4.0.0/export.png" width="285" alt="Estimated runtime, scenes at stops and in transit, and map theme" /> | <img src="docs/screenshots/4.0.0/editor.png" width="285" alt="Timeline, live preview and display duration for an individual photo" /> | <img src="docs/screenshots/4.0.0/album.png" width="285" alt="Photo order, PDF and music video options for the selected year" /> |
+| <img src="docs/screenshots/4.5.0/export.png" width="285" alt="Estimated runtime, scenes at stops and in transit, and map theme" /> | <img src="docs/screenshots/4.5.0/editor.png" width="285" alt="Timeline, live preview and display duration for an individual photo" /> | <img src="docs/screenshots/4.5.0/album.png" width="285" alt="Photo order, PDF and music video options for the selected year" /> |
 
 **For one route**, tap the clapperboard at the top right of the diary.
 
@@ -58,7 +72,7 @@ In **나의 세계 지도 → 사진 취향**, choose scenery, people, architect
 
 | Map settings | Replay themes | About |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/4.0.0/settings.png" width="285" alt="Playback settings and regional scenery downloads" /> | <img src="docs/screenshots/4.0.0/themes.png" width="285" alt="Original map and five illustrated themes" /> | <img src="docs/screenshots/4.0.0/about.png" width="285" alt="My Travel Diary 3D version 4.0.0 build 24 and the update button" /> |
+| <img src="docs/screenshots/4.5.0/settings.png" width="285" alt="Playback settings and regional scenery downloads" /> | <img src="docs/screenshots/4.5.0/themes.png" width="285" alt="Original map and five illustrated themes" /> | <img src="docs/screenshots/4.5.0/about.png" width="285" alt="My Travel Diary 3D version 4.5.0 build 29 and the update button" /> |
 
 - Tap the palette during replay to switch between the original map and five illustrated styles, including ink landscapes, miniature scenery, pixel art, a national park map and a hex map. You can choose a different theme for the exported film.
 - Trees and buildings illustrate the region. Snow and fall colors reflect climate averages. Tap **ⓘ** at the lower left to see the map credits.
@@ -99,3 +113,5 @@ Map data by © [OpenStreetMap contributors](https://www.openstreetmap.org/copyri
 For build instructions and technical details, see the **[developer guide](docs/DEVELOPMENT.md)**.
 
 Scenery uses [MODIS land cover, climate normals from Beck et al. and NOAA elevation data](https://github.com/HyeokjaeKwon26/My-Travel-Diary-Maps#data-credits-and-limitations). See [data processing and licensing](https://github.com/HyeokjaeKwon26/My-Travel-Diary-Maps/blob/main/LANDCOVER.md).
+
+Optional landmark recognition uses regional [Google Landmarks v1](https://www.kaggle.com/models/google/landmarks/tfLite) models. [Place data and model credits](app/src/main/assets/place_sources.txt)

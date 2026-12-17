@@ -77,7 +77,7 @@ internal object PhotoJourney {
             val point = first.location!!
             val city = OfflineCityResolver.resolveNearestCity(point, 25.0)
             city?.let { cities.add(it.name); if (it.country.isNotBlank()) countries.add(it.country) }
-            val label = OfflineCityResolver.resolveNearestLandmark(point, 1.5)?.name ?: city?.name
+            val label = WorldPlaces.visitName(point) ?: city?.name
             val visit = Visit("photo_${id}_$i", placeName = label, location = point,
                 startTimestampEpochMs = first.timestampEpochMs!!, endTimestampEpochMs = group.last().timestampEpochMs!!,
                 timezoneId = first.captureTimezoneId)
@@ -94,7 +94,7 @@ internal object PhotoJourney {
                 startTimezoneId = a.timezoneId, endTimezoneId = b.timezoneId,
                 geometryProvenance = GeometryProvenance.ESTIMATED_GEODESIC)
         }
-        val items = media.map { it.copy(matchedVisitId = matched[it.id]) }
+        val items = PhotoBrackets.assign(media.map { it.copy(matchedVisitId = matched[it.id]) })
         val diary = TripRepositoryImpl.reconstructDays(visits, legs, items, days.first(), days.last())
         return Trip(id, title.trim().ifBlank { cities.firstOrNull()?.let { "$it 여행" } ?: "사진으로 남긴 여행" },
             days.first(), days.last(), legs.sumOf { it.distanceMeters }, cities.toList(), countries.toList(),

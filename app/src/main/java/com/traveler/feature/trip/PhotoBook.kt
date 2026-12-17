@@ -110,11 +110,12 @@ internal class PhotoBook(val trip: Trip, val chapters: List<BookChapter>) {
             for (m in ranked) {
                 if (m.isRepresentative && chosen.size < 3) chosen += m
             }
-            for (differentPlace in listOf(true, false)) {
+            for (pass in 0..2) {
                 for (m in ranked) {
                     if (chosen.size == 3) return chosen
                     if (chosen.any { it.id == m.id || RepresentativeMediaSelector.visuallyDuplicate(it, m) }) continue
-                    if (differentPlace && chosen.any { anchor(it) == anchor(m) }) continue
+                    if (pass == 0 && chosen.any { anchor(it) == anchor(m) }) continue
+                    if (pass == 1 && chosen.any { it.visualFeatures?.category == m.visualFeatures?.category }) continue
                     chosen += m
                 }
             }

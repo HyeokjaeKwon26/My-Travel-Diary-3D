@@ -29,7 +29,7 @@ import kotlinx.coroutines.launch
 
 @Composable
 internal fun PhotoBookEditor(book: PhotoBook, chapter: BookChapter,
-                            onSave: suspend ((BookEdits) -> BookEdits) -> Unit, onClose: () -> Unit) {
+                            onSave: suspend ((BookEdits) -> BookEdits) -> Unit, draftLanguage:Writing?=null, onClose: () -> Unit) {
     val initial = book.trip.bookEdits
     var coverTab by rememberSaveable { mutableStateOf(false) }
     var title by rememberSaveable { mutableStateOf(initial.title) }
@@ -93,6 +93,7 @@ internal fun PhotoBookEditor(book: PhotoBook, chapter: BookChapter,
                             OutlinedTextField(note, { if (it.length <= 240) note = it }, Modifier.fillMaxWidth(),
                                 label = { Text("이 날의 이야기") }, supportingText = { Text("${note.length} / 240") },
                                 minLines = 2, maxLines = 5)
+                            EntryDraft(book,chapter,note,draftLanguage) { note=it }
                             Text("사진 순서", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             picks.mapNotNull(mediaById::get).forEachIndexed { index, m ->
                                 Row(verticalAlignment = Alignment.CenterVertically) {

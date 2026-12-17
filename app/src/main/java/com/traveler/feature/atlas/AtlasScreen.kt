@@ -75,8 +75,14 @@ internal fun AtlasScreen(vm: HomeViewModel, trips: List<Trip>, back: () -> Unit,
                 val selectedYear = year?.takeIf { it in all.years }
                 val data = remember(all,selectedYear) { all.year(selectedYear) }
                 var focus by remember(data) { mutableStateOf<AtlasDay?>(null) }
-                val memories = remember(data) { data.memories(LocalDate.now()) }
+                var rotation by rememberSaveable(selectedYear) { mutableIntStateOf(0) }
+                val memories = remember(data,rotation) { data.memories(LocalDate.now(),rotation) }
                 val highlights = remember(data) { data.highlights() }
+                val returns by key(all,selectedYear) {
+                    produceState<List<ReturnVisit>>(emptyList()) {
+                        value=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { returnVisits(all.days,selectedYear) }
+                    }
+                }
                 val list = rememberLazyListState()
                 var center by remember { mutableIntStateOf(0) }
                 LaunchedEffect(center) { if (center > 0) list.animateScrollToItem(1) }
@@ -115,12 +121,18 @@ internal fun AtlasScreen(vm: HomeViewModel, trips: List<Trip>, back: () -> Unit,
                         }
                     }
                     item { Stats(data) }
+                    if(returns.isNotEmpty()) item {
+                        Section("다시 찾은 곳")
+                        ReturnGallery(returns,open)
+                    }
                     if (data.frames.isNotEmpty()) item {
                         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Atlas.deep)
                             .testTag("annual-edition").clickable { printing=true }.padding(14.dp),
                             verticalAlignment=Alignment.CenterVertically) {
-                            AsyncImage(highlights.first().photo.contentUriString,null,Modifier.size(68.dp,84.dp)
-                                .clip(RoundedCornerShape(5.dp)),contentScale=ContentScale.Crop)
+                            highlights.firstOrNull()?.let { lead ->
+                                AsyncImage(lead.photo.contentUriString,null,Modifier.size(68.dp,84.dp)
+                                    .clip(RoundedCornerShape(5.dp)),contentScale=ContentScale.Crop)
+                            }
                             Column(Modifier.weight(1f).padding(start=14.dp)) {
                                 Text(if (selectedYear == null) "여행 화보집" else "${selectedYear} 연간 하이라이트",
                                     color=Atlas.paper,fontWeight=FontWeight.Bold,fontSize=18.sp)
@@ -130,7 +142,10 @@ internal fun AtlasScreen(vm: HomeViewModel, trips: List<Trip>, back: () -> Unit,
                         }
                     }
                     if (memories.isNotEmpty()) item {
-                        Section("오늘 다시 만나는 추억")
+                        Row(verticalAlignment=Alignment.CenterVertically) {
+                            Box(Modifier.weight(1f)) { Section("오늘 다시 만나는 추억") }
+                            if(data.frames.count { !it.sensitive }>1) TextButton({rotation++}) { Text("다른 추억") }
+                        }
                         LazyRow(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                             items(memories) { (day,reason) ->
                                 Box(Modifier.width(222.dp).height(190.dp).clip(RoundedCornerShape(16.dp))
@@ -208,12 +223,14 @@ private fun TasteDialog(close:()->Unit, updated:()->Unit) {
                 }
             }
             Row(verticalAlignment=Alignment.CenterVertically) {
-                Text("직접 고른 대표 사진에서 배우기",Modifier.weight(1f))
+                Text("대표 사진과 더 자주·덜 자주 선택에서 배우기",Modifier.weight(1f))
                 Switch(learn,{learn=it})
             }
             Text("이 기기에 사진 주제만 기록합니다. 변경 내용은 여행을 다시 열 때 반영됩니다.",fontSize=13.sp,color=Atlas.secondary)
-            val labels=profile.filterValues { it % 135 != 0 }.keys.mapNotNull(PhotoTaste.categories::get)
-            if (labels.isNotEmpty()) Text("대표 사진에서 배운 주제   "+labels.joinToString(" · "),fontSize=13.sp)
+            val more=profile.filterValues { it>0 }.keys.mapNotNull(PhotoTaste.categories::get)
+            val less=profile.filterValues { it<0 }.keys.mapNotNull(PhotoTaste.categories::get)
+            if(more.isNotEmpty()) Text("자주 추천   "+more.joinToString(" · "),fontSize=13.sp)
+            if(less.isNotEmpty()) Text("덜 추천   "+less.joinToString(" · "),fontSize=13.sp)
             TextButton({ PhotoTaste.clear(context); updated() }) { Text("취향 기록 지우고 학습 끄기") }
         }
     },confirmButton={Button({PhotoTaste.set(context,picks,learn);updated()}) {Text("적용")}},

@@ -9,7 +9,7 @@ import java.util.Locale
 data class TitleIdea(val style: String, val title: String)
 
 /** Resolve only public geographic names. Raw visit labels can be home addresses. */
-private object Regions {
+internal object Regions {
     val korean = mapOf(
         "New York" to "뉴욕", "Boston" to "보스턴", "Erie" to "이리", "Niagara Falls" to "나이아가라 폭포",
         "Toronto" to "토론토", "Montreal" to "몬트리올", "Quebec City" to "퀘벡", "Vancouver" to "밴쿠버",

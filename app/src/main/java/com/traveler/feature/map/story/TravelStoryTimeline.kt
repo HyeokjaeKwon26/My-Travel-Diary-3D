@@ -589,7 +589,13 @@ class TravelStoryTimeline private constructor(
             fun displaySeconds(photo: MediaItem): Float {
                 val edited = renderModel.filmDurations[photo.id]
                 if (edited != null && photo.videoClip?.enabled != true) return edited.coerceIn(1, 6).toFloat()
-                return desiredMediaDuration(photo)
+                val base = desiredMediaDuration(photo)
+                if (photo.isRepresentative || photo.isVideo || photo.matchedVisitId == null) return base
+                return when (photo.visualFeatures?.category) {
+                    "people" -> 2.35f
+                    "places", "scenery" -> 2.15f
+                    else -> base
+                }
             }
             val photoMoments = renderModel.photoSelections?.get(profile.name) ?: PhotoStoryEngine.buildGlobalPhotoStoryMoments(
                 visits = canonicalVisits,

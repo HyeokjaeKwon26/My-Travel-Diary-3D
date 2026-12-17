@@ -1,7 +1,5 @@
 package com.traveler.core.media
 
-import com.traveler.core.common.geo.OfflineCityResolver
-import com.traveler.core.common.geo.LandmarkType
 import com.traveler.core.model.*
 import java.time.Instant
 import java.time.ZoneId
@@ -38,7 +36,8 @@ internal object JourneyPhotoCurator {
             val located = if (leg == null) raw else RoutePhotoPosition(leg).locate(raw)
             val extent = if (leg == null) 0.0 else max(leg.distanceMeters/15000.0, leg.durationMillis/900000.0)
             val limit = if (leg != null) min(listOf(4,8,14)[tier], 1 + ceil(extent*(.6+tier*.5)).toInt())
-                else if (anchor.isHighImportance) listOf(2,3,3)[tier] else 1
+                else if (anchor.isHighImportance) listOf(2,3,3)[tier]
+                else if (tier>0 && raw.size >= 3 && raw.mapNotNull { it.photo.visualFeatures?.category }.distinct().size>1) 2 else 1
             val weight = if (leg != null) ln(1+extent) + .1*ln(1.0+raw.size) else anchor.importanceScore.toDouble()
             Pool(anchor,day,limit,located.toMutableList(),weight)
         }
@@ -61,7 +60,8 @@ internal object JourneyPhotoCurator {
         val favorites = candidates.values.filter { it.photo.isRepresentative }.mapNotNull { it.photo.visualFeatures }
         val favoriteLabels = favorites.flatMap { it.labels }.toSet()
         val favoriteCategories = favorites.map { it.category }.toSet() - "other"
-        val landmarks = mutableMapOf<String, Boolean>()
+        val evaluator = PlaceStories()
+        val scenes = mutableMapOf<String,Scene>()
         val variety = mutableMapOf<String, Int>()
         fun pick(pool: Pool, moment: PhotoStoryMoment) {
             if (selected.containsKey(moment.mediaId)) return
@@ -98,11 +98,16 @@ internal object JourneyPhotoCurator {
                 }) continue
                 val liked = features != null && (features.category in favoriteCategories ||
                     features.labels.any { it in favoriteLabels })
-                val local = if (photo.locationConfidence == LocationConfidenceLevel.GPS_EXACT) photo.location
-                    else if (!pool.moving) pool.anchor.spatialAnchor else null
-                val landmark = local != null && landmarks.getOrPut(if (local == pool.anchor.spatialAnchor)
-                    pool.anchor.anchorId else moment.mediaId) {
-                    OfflineCityResolver.resolveNearestLandmark(local, 1.0)?.let { it.type != LandmarkType.CITY } == true
+                val scene = scenes.getOrPut(photo.id) {
+                    evaluator.scene(photo, pool.anchor.spatialAnchor.takeUnless { pool.moving }, pool.moving)
+                }
+                // Only diversify within a stop. The route spread and manual selections keep priority.
+                val chapter = when {
+                    pool.moving -> 0
+                    pool.chosen.isEmpty() && scene.role == SceneRole.VIEW && favoriteCategories.isEmpty() -> 65
+                    pool.chosen.any { (scenes[it.mediaId] ?: evaluator.scene(it.photo)).role == scene.role } -> -150
+                    pool.chosen.isNotEmpty() -> 65
+                    else -> 0
                 }
                 val repeated = features != null && pool.chosen.any { chosen ->
                     val other = chosen.photo.visualFeatures ?: return@any false
@@ -112,13 +117,15 @@ internal object JourneyPhotoCurator {
                 val fresh = features != null && features.category != "other" && features.category !in variety
                 val personal = features?.category?.let(taste::get) ?: 0
                 val score = RepresentativeMediaSelector.scorePhoto(photo) + personal + gap*1450 +
-                    (if (liked) 60 else 0) + (if (landmark) 55 else 0) +
+                    (if (liked) (if (pool.moving) 60 else 140) else 0) + scene.bonus + chapter +
                     (if (fresh) 45 else 0) - (if (repeated) 125 else 0)
                 if (score > top) {
                     top = score
                     winner = moment.copy(reasons=moment.reasons + buildList {
                         if (pool.moving) add("route")
-                        if (landmark) add("landmark")
+                        if (scene.corroborated) add("subject")
+                        else if (scene.matchingTags) add("setting")
+                        if (!pool.moving) add(scene.role.key)
                         if (liked) add("preference")
                         if (personal > 0) add("taste")
                         if ((features?.portraitBonus ?: 0) >= 45) add("portrait")

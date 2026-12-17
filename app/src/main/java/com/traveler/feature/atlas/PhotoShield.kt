@@ -18,6 +18,8 @@ internal class PhotoShield(trip: Trip) {
         sensitive.containsMatchIn(text) || stop.placeId?.lowercase() in setOf("home","work","inferred_home","inferred_work")
     }.map { it.location }.distinct()
 
+    fun hidden(visit:Visit):Boolean = privateStops.any { GeodesicUtils.distanceMeters(it,visit.location)<=500 }
+
     fun hidden(photo: MediaItem): Boolean {
         if (privateStops.isEmpty()) return false
         val stop = places[photo.matchedVisitId]?.location

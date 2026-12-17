@@ -131,7 +131,7 @@ class JourneyPhotoCuratorTest {
         assertEquals(0,PhotoVisualMath.portraitScore(null,null,null,0))
     }
 
-    @Test fun preferenceIsTripLocalAndLandmarkIsProximityOnly() {
+    @Test fun preferenceIsTripLocalAndLandmarkRequiresMatchingContent() {
         val stop = Visit("falls", location=GeoPoint(43.0962,-79.0377), startTimestampEpochMs=start+7200000,
             endTimestampEpochMs=start+7300000)
         val food = PhotoVisualFeatures(0,550f,.9f,listOf(1f),"food",listOf("dessert"))
@@ -145,8 +145,11 @@ class JourneyPhotoCuratorTest {
             listOf(stop),listOf(car.copy(distanceMeters=2000.0)),input).single { it.parentId==stop.id }
         val liked = first(listOf(a,b,pinned))
         assertEquals("b",liked.mediaId)
-        assertTrue(liked.reasons.containsAll(listOf("landmark","preference")))
-        assertEquals("a",first(listOf(a,b)).mediaId)
+        assertTrue(liked.reasons.containsAll(listOf("experience","preference")))
+        assertFalse(liked.reasons.any { it in setOf("landmark","setting","subject") })
+        val landscape = first(listOf(a,b))
+        assertEquals("a",landscape.mediaId)
+        assertTrue("setting" in landscape.reasons)
     }
 
     @Test fun splitMovementRetainsPhotosInTheCorrectPart() {
