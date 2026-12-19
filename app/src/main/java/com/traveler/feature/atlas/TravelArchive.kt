@@ -12,10 +12,12 @@ import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import kotlin.math.*
 
+@kotlinx.serialization.Serializable
 internal data class Plate(val trip: String, val day: String, val photo: MediaItem, val rank: Int, val sensitive: Boolean = false, val preference:Int = 0) {
     val key = trip + "/" + photo.id
 }
 
+@kotlinx.serialization.Serializable
 internal data class AtlasDay(
     val trip: String, val title: String, val date: String, val heading: String,
     val pins: List<GeoPoint>, val paths: List<List<GeoPoint>>, val meters: Double,

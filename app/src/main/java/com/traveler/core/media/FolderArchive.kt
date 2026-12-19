@@ -156,6 +156,28 @@ internal class FolderArchive(private val c:Context,private val root:Uri) {
             } catch(e:CancellationException){throw e} catch(_:Exception){null}
         }
     }
+    private suspend fun checkFile(doc:PartsBook,packed:PackedMedia,output:OutputStream?) {
+        val whole=sha()
+        var n=0L
+        for (key in doc.pieces.getValue(packed.id)) {
+            val part=files["mtd-$key.part"] ?: error("백업 조각이 누락됐습니다. 같은 폴더에서 다시 백업하세요.")
+            val needed=minOf(chunkSize,packed.bytes-n)
+            check(readChecked(part,needed,key,output,whole)==needed)
+            n+=needed
+        }
+        check(n==packed.bytes && whole.hex()==packed.sha256) { "백업 원본을 확인할 수 없습니다." }
+    }
+
+    suspend fun verify(name:String,progress:suspend (Int,Int)->Unit) = withContext(Dispatchers.IO) {
+        refresh()
+        val doc=book(name)
+        doc.manifest.media.forEachIndexed { index,packed ->
+            currentCoroutineContext().ensureActive()
+            checkFile(doc,packed,null)
+            progress(index+1,doc.manifest.media.size)
+        }
+    }
+
     suspend fun restore(name:String,restoreId:String,progress:(Int,Int)->Unit):String=withContext(Dispatchers.IO) {
         require(UUID.fromString(restoreId).toString()==restoreId)
         val repo=TripRepositoryImpl(TravelerDatabase.getDatabase(c))
@@ -175,17 +197,7 @@ internal class FolderArchive(private val c:Context,private val root:Uri) {
                     require(m.mimeType.startsWith("image/") || m.isVideo)
                     val packed=filesById.getValue(m.id)
                     val dest=File(stage,TripMediaFiles.name(m.copy(id="$restoreId:${m.id}")))
-                    val whole=sha()
-                    var n=0L
-                    dest.outputStream().use { output ->
-                        for(key in doc.pieces.getValue(m.id)){
-                            val part=files["mtd-$key.part"] ?: error("백업 조각이 누락됐습니다. 같은 폴더에서 다시 백업하세요.")
-                            val needed=minOf(chunkSize,packed.bytes-n)
-                            check(readChecked(part,needed,key,output,whole)==needed)
-                            n+=needed
-                        }
-                    }
-                    check(n==packed.bytes && whole.hex()==packed.sha256)
+                    dest.outputStream().use { output -> checkFile(doc,packed,output) }
                     progress(i+1,filesById.size)
                 }
                 currentCoroutineContext().ensureActive()

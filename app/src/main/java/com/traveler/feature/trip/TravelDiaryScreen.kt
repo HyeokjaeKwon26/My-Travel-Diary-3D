@@ -434,7 +434,7 @@ fun TravelDiaryScreen(
             if (showRefreshConfirmation) {
                 (uiState as? TripDetailUiState.Success)?.trip?.let { current ->
                     com.traveler.feature.home.RebuildDialog(listOf(current),{showRefreshConfirmation=false},
-                        {viewModel.loadTrip(it)},current,{viewModel.refreshMemories()})
+                        {viewModel.loadTrip(it)},current)
                 }
             }
 
@@ -1025,7 +1025,7 @@ fun FullscreenPhotoDialog(
                 if(photo.locationConfidence == LocationConfidenceLevel.VISIT_INFERRED && photo.location==null)
                     Text("같은 방문지의 앞뒤 사진으로 추정 · 원본 GPS 없음",color=Color(0xFFFDE047),fontSize=13.sp)
                 photo.visualFeatures?.subjectCandidate?.takeIf { photo.visualFeatures.category != "food" }?.let {
-                    Text("사진 속 명소 후보 · $it",color=Color(0xFF93C5FD),fontSize=13.sp)
+                    Text(if(photo.visualFeatures.geographicHint) "위치와 사진으로 추정 · $it" else "사진 속 명소 후보 · $it",color=Color(0xFF93C5FD),fontSize=13.sp)
                 }
                 if(feedbackTripId!=null) TasteFeedback(feedbackTripId,photo)
                 AnimatedVisibility(visible = showTechDetails) {

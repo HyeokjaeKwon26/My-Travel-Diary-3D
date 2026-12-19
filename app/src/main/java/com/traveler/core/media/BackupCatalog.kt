@@ -16,7 +16,7 @@ import java.security.MessageDigest
 import java.util.zip.ZipInputStream
 
 data class BackupPreview(val uri: String, val title: String, val start: String, val end: String,
-    val photos: Int, val containsMedia: Boolean, val digest: String, val similar: Boolean, val movieDrafts: Int = 0)
+    val photos: Int, val containsMedia: Boolean, val digest: String, val similar: Boolean, val movieDrafts: Int = 0, val mediaBytes: Long = 0)
 
 /** Preview never writes a journey. Actual restore still validates every media hash before committing. */
 object BackupCatalog {
@@ -62,6 +62,11 @@ object BackupCatalog {
         }
         return "$label · " + date(last) + note
     }
+    internal fun needsCopy(c:Context,trip:Trip):Boolean {
+        val p = prefs(c)
+        return !p.getBoolean("verified:${trip.id}",false) ||
+            p.getString("fingerprint:${trip.id}",null) != fingerprint(trip,FilmDrafts(c,trip.id).snapshot())
+    }
     fun retain(c: Context, uri: Uri, write: Boolean = false) {
         runCatching { c.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
             if (write) android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0) }
@@ -81,6 +86,7 @@ object BackupCatalog {
             val input = BufferedInputStream(hashed)
             input.mark(4); val zipped = input.read() == 0x50 && input.read() == 0x4b; input.reset()
             var document: JsonObject? = null
+            val actual = linkedMapOf<String,Pair<Long,String>>()
             if (zipped) {
                 val zip = ZipInputStream(input)
                 var inflated = 0L
@@ -91,12 +97,14 @@ object BackupCatalog {
                     require(names.add(entry.name) && names.size <= TripMediaFiles.MAX_MEDIA + 1 && !entry.isDirectory)
                     require(entry.name == "manifest.json" || PortableTripArchive.safeEntry(entry.name)) { "지원하지 않는 백업 항목입니다." }
                     val sink = if (entry.name == "manifest.json") ByteArrayOutputStream() else null
-                    val bytes = TripMediaFiles.copy(zip, sink ?: object : OutputStream() {
+                    val entryHash = MessageDigest.getInstance("SHA-256")
+                    val bytes = TripMediaFiles.copy(if (sink==null) DigestInputStream(zip,entryHash) else zip, sink ?: object : OutputStream() {
                         override fun write(b: Int) {}
                         override fun write(b: ByteArray, off: Int, len: Int) {}
                     }, if (sink != null) MAX_JSON else minOf(TripMediaFiles.MAX_FILE_BYTES, MAX_ARCHIVE - inflated))
                     inflated += bytes; require(inflated <= MAX_ARCHIVE)
                     if (sink != null) document = json.parseToJsonElement(sink.toString("UTF-8")).jsonObject
+                    else actual[entry.name] = bytes to entryHash.digest().joinToString("") { "%02x".format(it) }
                     zip.closeEntry()
                 }
                 // Include central-directory/trailing bytes in the fingerprint without buffering the archive.
@@ -111,11 +119,16 @@ object BackupCatalog {
             require(if (zipped) format == "MyTravelDiaryMedia" && doc["version"]?.jsonPrimitive?.int == 2
                 else (format ?: "MyTravelDiary") in setOf("MyTravelDiary", "MyTravelDiary3D") &&
                     (doc["version"]?.jsonPrimitive?.int ?: 1) == 1)
-            val trip = json.decodeFromJsonElement<Trip>(doc.getValue("trip")); TripArchive.validate(trip)
+            val trip = if (zipped) {
+                val manifest = json.decodeFromJsonElement<PortableManifest>(doc)
+                PortableTripArchive.checkContents(manifest,actual)
+                manifest.trip
+            } else json.decodeFromJsonElement<Trip>(doc.getValue("trip"))
+            TripArchive.validate(trip)
             BackupPreview(uri.toString(), trip.title, trip.startDateIso, trip.endDateIso, trip.allMedia().size, zipped,
                 digest.digest().joinToString("") { "%02x".format(it) }, existing.any {
                     it.title == trip.title && it.startDateIso == trip.startDateIso && it.endDateIso == trip.endDateIso
-                }, doc["movieDrafts"]?.jsonObject?.size ?: 0)
+                }, doc["movieDrafts"]?.jsonObject?.size ?: 0, actual.values.sumOf { it.first })
         }
     }
     suspend fun exportToFolder(c: Context, trip: Trip, folder: Uri, progress: (Int, Int) -> Unit): Uri = withContext(Dispatchers.IO) {

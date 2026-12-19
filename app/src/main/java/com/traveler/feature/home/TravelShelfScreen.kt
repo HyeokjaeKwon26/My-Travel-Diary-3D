@@ -137,7 +137,7 @@ internal fun TravelShelfScreen(viewModel: HomeViewModel, trips: List<Trip>,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                     leadingIcon = { Icon(Icons.Default.Search, null) },
                     trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Default.Close, "검색어 지우기") } },
-                    placeholder = { Text("여행 · 장소 · 날짜 · 이야기 · 파일명", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    placeholder = { Text("장소 · 날짜 · 글 · 파일명 · 인물 · 음식", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     shape = RoundedCornerShape(16.dp))
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {

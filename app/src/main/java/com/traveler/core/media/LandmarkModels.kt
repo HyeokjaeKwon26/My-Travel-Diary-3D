@@ -32,7 +32,7 @@ internal enum class RegionModel(val slug:String, val title:String, val size:Long
     fun installed(c: Context) = file(c).length() == size
 
     private var verified: List<Long>? = null // guarded by the installation lock
-    private fun signature(file: File): List<Long>? {
+    internal fun signature(file: File): List<Long>? {
         if (android.os.Build.VERSION.SDK_INT < 27) return null
         val st = android.system.Os.stat(file.path)
         if (st.st_ctim.tv_nsec == 0L && st.st_mtim.tv_nsec == 0L) return null
@@ -63,7 +63,11 @@ internal enum class RegionModel(val slug:String, val title:String, val size:Long
     }
 
     suspend fun remove(c: Context) = withContext(Dispatchers.IO) {
-        lock.withLock { check(file(c).delete() || !file(c).exists()) }
+        lock.withLock {
+            check(file(c).delete() || !file(c).exists())
+            verified=null
+            LandmarkEngines.discard(this@RegionModel)
+        }
     }
 
     suspend fun install(c: Context, progress: (Float)->Unit) = withContext(Dispatchers.IO) {
@@ -145,9 +149,10 @@ internal data class Recognition(val name:String,val score:Float) {
 internal class LandmarkVision(private val context: Context, private val large: Set<RegionModel> = emptySet()) : Closeable {
     private var model:RegionModel?=null
     private var engine:Classifier?=null
+    private var lease:LandmarkEngines.Key?=null
     private val broken=mutableSetOf<RegionModel>()
     fun failed(region: RegionModel) = region in broken
-    fun recognize(region:RegionModel, bitmap: Bitmap): Recognition? {
+    fun recognize(region:RegionModel, bitmap: Bitmap, rgb:ByteBuffer?=null): Recognition? {
         if(region in broken) return null
         try {
             if (model != region) {
@@ -155,15 +160,29 @@ internal class LandmarkVision(private val context: Context, private val large: S
                 val hardware = region in large && android.os.Build.VERSION.SDK_INT >= 29 &&
                     android.os.Build.SUPPORTED_ABIS.any { it == "arm64-v8a" } &&
                     !context.getSystemService(android.app.ActivityManager::class.java).isLowRamDevice
-                engine=Classifier(region.file(context),hardware)
+                val file=region.file(context)
+                val allowReuse = !hardware && context.getSystemService(android.app.ActivityManager::class.java)?.isLowRamDevice==false
+                val key=if (allowReuse) region.signature(file)?.let { LandmarkEngines.Key(region,it) } else null
+                engine=key?.let(LandmarkEngines::take) ?: Classifier(file,hardware)
+                lease=key
                 model=region
             }
-            return engine?.recognize(bitmap)
+            return engine?.recognize(bitmap,rgb)
         } catch (_: Exception) { broken.add(region); close() }
           catch (_: LinkageError) { broken.add(region); close() }
         return null
     }
-    override fun close() { engine?.close(); engine=null; model=null }
+    override fun close() {
+        val current=engine ?: return
+        val key=lease
+        engine=null
+        lease=null
+        model=null
+        if (key!=null && broken.isEmpty() && runCatching {
+                key.region.signature(key.region.file(context))==key.signature
+            }.getOrDefault(false)) LandmarkEngines.giveBack(key,current)
+        else current.close()
+    }
 
     internal class Classifier(path:File, accelerate:Boolean=false) : Closeable {
         // Android 16 rejects ZipFile on a FlatBuffer with an appended ZIP. Each verified
@@ -196,22 +215,11 @@ internal class LandmarkVision(private val context: Context, private val large: S
         }
         private val interpreter=Interpreter(mapped, Interpreter.Options().setNumThreads(2))
         private val delegate = if (accelerate) LandmarkAcceleration(mapped,labels.size) else null
-        private val bytes = ByteArray(321*321*3)
+        private val fallback by lazy { LandmarkPixels() to LandmarkPixels.buffer() }
         private val output=arrayOf(FloatArray(labels.size))
-        private val pixels=IntArray(321*321)
-        private val input=ByteBuffer.allocateDirect(pixels.size*3).order(ByteOrder.nativeOrder())
 
-        fun recognize(source:Bitmap): Recognition? {
-            val image=Bitmap.createScaledBitmap(source,321,321,true)
-            try { image.getPixels(pixels,0,321,0,0,321,321) } finally { if(image !== source) image.recycle() }
-            input.clear()
-            var n=0
-            for (p in pixels) {
-                bytes[n++]=(p shr 16).toByte()
-                bytes[n++]=(p shr 8).toByte()
-                bytes[n++]=p.toByte()
-            }
-            input.put(bytes)
+        fun recognize(source:Bitmap, prepared:ByteBuffer?=null): Recognition? {
+            val input = prepared ?: fallback.first.fill(source,fallback.second)
             fun cpu() {
                 input.rewind()
                 interpreter.run(input,output)

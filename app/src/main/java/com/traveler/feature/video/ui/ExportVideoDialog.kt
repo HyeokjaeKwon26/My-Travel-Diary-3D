@@ -164,6 +164,9 @@ fun ExportVideoDialog(
             resolution = options.firstOrNull { it.landscape == resolution.landscape } ?: options.first()
     }
     // Discard old timings immediately when a cut changes; never queue a stale selection.
+    val memo = remember(trip, renderModel, generalizeHomeAddress, includeMusic, followMusic) {
+        java.util.concurrent.ConcurrentHashMap<StoryDurationProfile,Pair<FilmEdit?,Cut>>()
+    }
     val timings by key(trip, renderModel, edits, generalizeHomeAddress, includeMusic, followMusic) {
         produceState<Map<StoryDurationProfile, Cut>?>(null) {
             value = withContext(Dispatchers.Default) {
@@ -171,10 +174,12 @@ fun ExportVideoDialog(
                 StoryDurationProfile.entries.associateWith { profile ->
                     try {
                         val edit = edits[profile]
+                        memo[profile]?.takeIf { it.first == edit }?.let { return@associateWith it.second }
                         val plan = planFilm(trip, renderModel, profile, generalizeHomeAddress, edit,
                             if (edit != null) candidates else null, includeMusic && followMusic)
                         Cut(plan.seconds, plan.timeline.marks, plan.photos.size,
-                            plan.photos.count { it.routeFraction != null }, plan.photos.take(5).map { it.photo })
+                            plan.photos.count { it.routeFraction != null }, plan.photos.take(5).map { it.photo },
+                            sources = plan.photos.map { it.photo }.distinctBy { it.id }).also { memo[profile] = edit to it }
                     } catch (e: kotlinx.coroutines.CancellationException) { throw e }
                     catch (e: Exception) { Cut(error = e.message ?: "편집 내용을 확인해 주세요.") }
                 }
@@ -182,6 +187,19 @@ fun ExportVideoDialog(
         }
     }
     val cut = timings?.get(selectedProfile)
+    val budget by key(cut, resolution, fps, includeMusic, exportState == VideoExportState.Idle) {
+        produceState<FilmBudget?>(null) {
+            if (cut != null && exportState == VideoExportState.Idle)
+                value = withContext(Dispatchers.IO) { FilmBudget.read(context,resolution,fps,includeMusic,cut.seconds) }
+        }
+    }
+    val missing by key(cut?.sources) {
+        produceState<Int?>(null) {
+            if (cut != null) value = withContext(Dispatchers.IO) { FilmBudget.unavailable(context,cut.sources) }
+        }
+    }
+    val preset = remember { context.getSharedPreferences("movie-style",0) }
+    var savedStyle by remember { mutableStateOf(preset.contains("theme")) }
     val cover = remember(trip, generalizeHomeAddress) { TravelVideoExporter.titleForExport(trip, generalizeHomeAddress) }
     fun create() {
         exportState = VideoExportState.Encoding(0f)
@@ -273,6 +291,35 @@ fun ExportVideoDialog(
                                     when (state) {
                                         VideoExportState.Idle -> {
                                             SceneEntry(cut, edits[selectedProfile] != null) { editing = true }
+                                            budget?.let { b ->
+                                                Text("예상 용량 ${b.mib} MiB" +
+                                                    (b.etaSeconds?.let { " · 인코딩 약 ${clockText(it)}" } ?: "") +
+                                                    when {
+                                                        b.short -> " · 공간 부족, 해상도를 낮추거나 공간을 확보하세요"
+                                                        missing == null -> " · 원본 확인 중"
+                                                        missing == 0 -> " · 원본 접근 확인"
+                                                        else -> " · 원본 ${missing}개 확인 필요, 장면 편집에서 교체하세요"
+                                                    }, style = MaterialTheme.typography.bodySmall,
+                                                    color = if (b.short || (missing ?: 0) > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                            Row {
+                                                TextButton(onClick = {
+                                                    preset.edit().putString("theme",movieTheme.id).putString("size",resolution.name)
+                                                        .putBoolean("smooth",prefer60).putBoolean("cinematic",cinematic)
+                                                        .putBoolean("music",includeMusic).putBoolean("sync",followMusic).putBoolean("aerial",aerial).apply()
+                                                    savedStyle = true
+                                                    Toast.makeText(context,"영상 스타일을 저장했습니다",Toast.LENGTH_SHORT).show()
+                                                }) { Text("내 스타일 저장") }
+                                                TextButton(enabled = savedStyle, onClick = {
+                                                    movieTheme = JourneyTheme.from(preset.getString("theme",null))
+                                                    options.find { it.name == preset.getString("size",null) }?.let { resolution = it }
+                                                    prefer60 = preset.getBoolean("smooth",false)
+                                                    cinematic = preset.getBoolean("cinematic",false)
+                                                    includeMusic = preset.getBoolean("music",true)
+                                                    followMusic = preset.getBoolean("sync",true)
+                                                    aerial = preset.getBoolean("aerial",false)
+                                                }) { Text("불러오기") }
+                                            }
                                             if (cut?.error != null) Text(cut.error, color = MaterialTheme.colorScheme.error)
                                             Panel {
                                                 ThemePicker(movieTheme, true) {
@@ -389,7 +436,7 @@ fun ExportVideoDialog(
                         Button(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)
                             .fillMaxWidth().heightIn(min = 50.dp)
                             .testTag("studio.action"), shape = RoundedCornerShape(16.dp),
-                            enabled = state != VideoExportState.Idle || (cut != null && cut.error == null && resolution in options),
+                            enabled = state != VideoExportState.Idle || (cut != null && cut.error == null && budget?.short == false && resolution in options),
                             onClick = {
                                 when (state) {
                                     VideoExportState.Idle -> create()
@@ -418,7 +465,7 @@ fun ExportVideoDialog(
 
 internal data class Cut(val seconds: Float = 0f, val marks: JourneyMarks = JourneyMarks(),
                         val count: Int = 0, val moving: Int = 0, val frames: List<MediaItem> = emptyList(),
-                        val error: String? = null)
+                        val error: String? = null, val sources: List<MediaItem> = emptyList())
 internal fun clockText(seconds: Float?): String = seconds?.toInt()?.let {
     "%d:%02d".format(java.util.Locale.ROOT, it / 60, it % 60)
 } ?: "–:––"

@@ -117,6 +117,8 @@ internal fun AlbumLibrary(vm: HomeViewModel, trips: List<Trip>, sort: TripSort, 
     val scope=rememberCoroutineScope()
     val revision by vm.albumRevision.collectAsState()
     val position=remember { ReadingPosition(context) }
+    val lastId = prefs.getString("lastTrip",null)
+    val recent = remember(rows,lastId) { rows.firstOrNull { it.id == lastId } }
     choose?.let { id -> ChangeCover(id,vm) { choose=null } }
     if (options) {
         AlertDialog(onDismissRequest={options=false},title={ Text("서재 보기") },text={
@@ -151,6 +153,15 @@ internal fun AlbumLibrary(vm: HomeViewModel, trips: List<Trip>, sort: TripSort, 
                         Icon(Icons.Default.Search,null,Modifier.size(18.dp));Text(" 기록 찾기",fontSize=13.sp)
                     }
                     IconButton({ options=true }) { Icon(Icons.Default.Tune,"서재 보기와 정렬") }
+                }
+                if (recent != null && rows.size > 1) {
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        TextButton({open(recent.id)},Modifier.weight(1f)) {
+                            Text("최근 본 여행  ·  "+recent.title, maxLines=1,overflow=TextOverflow.Ellipsis)
+                        }
+                        if (position.read(recent.id)>0f) TextButton({launch(recent.id,"play")}) { Text("이어보기") }
+                        TextButton({launch(recent.id,"film")}) { Text("영상 만들기") }
+                    }
                 }
                 com.traveler.feature.atlas.AtlasEntry(atlas)
                 Spacer(Modifier.height(8.dp))

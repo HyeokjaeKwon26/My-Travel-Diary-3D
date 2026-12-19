@@ -108,6 +108,35 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
     private var blendUniform=0
     private var spareTexture=0
     private var spareAllocated=false
+    // One reusable, GL-thread-owned staging surface for small atlas updates.
+    // texSubImage2D consumes the pixels before returning. No atlas ownership escapes.
+    private var patchBuffer: android.graphics.Bitmap? = null
+    private val patchCanvas=android.graphics.Canvas()
+    private val patchPaint=android.graphics.Paint().apply {
+        xfermode=android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC)
+    }
+    private fun uploadPatch(source:android.graphics.Bitmap, bounds:android.graphics.Rect) {
+        val w=bounds.width()
+        val h=bounds.height()
+        val bytes=w*h*4
+        if(bytes>4*1024*1024) {
+            val image=android.graphics.Bitmap.createBitmap(source,bounds.left,bounds.top,w,h)
+            try { GLUtils.texSubImage2D(GL.GL_TEXTURE_2D,0,bounds.left,bounds.top,image) }
+            finally { if(image!==source) image.recycle() }
+            return
+        }
+        val staging=patchBuffer?.takeIf { it.allocationByteCount>=bytes }?.apply {
+            if(width!=w || height!=h) reconfigure(w,h,android.graphics.Bitmap.Config.ARGB_8888)
+        } ?: run {
+            patchBuffer?.recycle()
+            android.graphics.Bitmap.createBitmap(w,h,android.graphics.Bitmap.Config.ARGB_8888).also { patchBuffer=it }
+        }
+        patchCanvas.setBitmap(staging)
+        try { patchCanvas.drawBitmap(source,bounds,android.graphics.Rect(0,0,w,h),patchPaint) }
+        finally { patchCanvas.setBitmap(null) }
+        GLUtils.texSubImage2D(GL.GL_TEXTURE_2D,0,bounds.left,bounds.top,staging)
+    }
+
     private var mapTexture = 0
     private lateinit var mapDrape: OfflineMapDrape
     private var mapWindow: OfflineMapDrape.Window? = null
@@ -864,9 +893,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
                     if (patch?.isEmpty==true) changedPixels=false
                     else if (patch == null) GLUtils.texSubImage2D(GL.GL_TEXTURE_2D,0,0,0,atlas.bitmap)
                     else {
-                        val image=android.graphics.Bitmap.createBitmap(atlas.bitmap,patch.left,patch.top,patch.width(),patch.height())
-                        try { GLUtils.texSubImage2D(GL.GL_TEXTURE_2D,0,patch.left,patch.top,image) }
-                        finally { if (image !== atlas.bitmap) image.recycle() }
+                        uploadPatch(atlas.bitmap,patch)
                     }
                 }
                 resident[mapTexture]=atlas.request
@@ -1053,6 +1080,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
     }
 
     fun release() {
+        patchBuffer?.recycle(); patchBuffer=null
         aheadPainter?.let { executor ->
             executor.shutdown()
             // A seek or cancellation can leave a finished atlas unused. Drain it before

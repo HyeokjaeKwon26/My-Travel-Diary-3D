@@ -8,6 +8,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LibraryReanalysisTest {
+    @Test fun progressFollowsMediaCountAndStartsAtCheckpoint()=runBlocking {
+        val batch=LibraryReanalysis({ at(it, seoul) },{_,_->},
+            { _,_,step -> step(1,1); AnalysisTotals(photos=1) },
+            weights=mapOf("one" to 10,"two" to 1000))
+        val samples=mutableListOf<Float>()
+        batch.run(listOf("one","two"),emptyList(),AnalysisTotals(),
+            {value,_->samples.add(value)},{_,_->})
+        assertTrue(samples.zipWithNext().all { it.first<=it.second })
+        assertTrue(samples[2]<.01f)
+        samples.clear()
+        batch.run(listOf("one","two"),listOf("one"),AnalysisTotals(photos=10),
+            {value,_->samples.add(value)},{_,_->})
+        assertEquals(10f/1010f,samples.first(),.00001f)
+    }
+
     @Test fun savedCountsIncludeBothPartsAfterRetry() {
         val before=AnalysisTotals(photos=23,identical=3,screened=7)
         val next=AnalysisTotals(photos=10,reused=5,identical=2,screened=4)

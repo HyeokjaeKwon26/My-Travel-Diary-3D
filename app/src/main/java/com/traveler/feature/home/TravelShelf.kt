@@ -24,6 +24,7 @@ internal enum class ShelfFilter(val label: String) {
 private fun normalized(value: String) =
     Normalizer.normalize(value, Normalizer.Form.NFKC).lowercase(Locale.ROOT)
 
+@kotlinx.serialization.Serializable
 internal data class ShelfDay(
     val tripId: String,
     val tripTitle: String,
@@ -61,7 +62,18 @@ internal data class ShelfDay(
                     appendLine(ch.heading)
                     appendLine(ch.edit.note)
                     ch.places.forEach { appendLine(it) }
-                    ch.media.forEach { appendLine(it.fileName) }
+                    val topics = mutableSetOf<String>()
+                    ch.media.forEach { item ->
+                        appendLine(item.fileName)
+                        item.visualFeatures?.let { v ->
+                            if (v.faceCount > 0) topics.add("인물 사람")
+                            topics.add(v.category)
+                            com.traveler.core.media.PhotoTaste.categories[v.category]?.let(topics::add)
+                            v.subjectCandidate?.let(topics::add)
+                            topics.addAll(v.labels)
+                        }
+                    }
+                    topics.forEach { appendLine(it) }
                 }
                 // Keep only the frames used by the shelf. Full photo lists and tracks stay in the diary.
                 ShelfDay(trip.id, trip.title, ch.copy(media = emptyList(), spread = ch.spread.map(resolve)),

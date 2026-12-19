@@ -153,19 +153,12 @@ object PortableTripArchive {
                 val doc = manifest ?: error("Missing backup manifest")
                 require(doc.format == "MyTravelDiaryMedia" && doc.version == 2) { "Unsupported photo backup" }
                 validate(doc.trip)
-                val photos = doc.trip.allMedia()
-                require(doc.media.size == photos.size && doc.media.map { it.id }.toSet() == photos.map { it.id }.toSet() &&
-                    doc.media.map { it.path }.toSet().size == doc.media.size && actual.keys == doc.media.map { it.path }.toSet()) {
-                    "Backup media list is incomplete or duplicated"
-                }
-                doc.media.forEach { item ->
-                    require(item.bytes > 0 && actual[item.path] == (item.bytes to item.sha256)) { "Backup media is damaged" }
-                }
+                checkContents(doc,actual)
                 // Namespace imported IDs, so unrelated local gallery IDs/manual overrides cannot collide.
                 val restored = remap(doc.trip, newId)
                 val byOldId = doc.media.associateBy { it.id }
                 val renamed = File(stage, "ready").apply { check(mkdir()) }
-                photos.forEach { old ->
+                doc.trip.allMedia().forEach { old ->
                     require(old.mimeType.startsWith("image/") || old.isVideo) { "Unsupported backup media" }
                     val media = old.copy(id = "$newId:${old.id}")
                     check(File(stage, byOldId.getValue(old.id).path.substringAfter('/'))
@@ -187,6 +180,17 @@ object PortableTripArchive {
                 stage.deleteRecursively()
                 if (!committed) target.deleteRecursively()
             }
+        }
+    }
+
+    internal fun checkContents(doc:PortableManifest,actual:Map<String,Pair<Long,String>>) {
+        val photos = doc.trip.allMedia()
+        require(doc.media.size == photos.size && doc.media.map { it.id }.toSet() == photos.map { it.id }.toSet() &&
+            doc.media.map { it.path }.toSet().size == doc.media.size && actual.keys == doc.media.map { it.path }.toSet()) {
+            "Backup media list is incomplete or duplicated"
+        }
+        doc.media.forEach { item ->
+            require(item.bytes > 0 && actual[item.path] == (item.bytes to item.sha256)) { "Backup media is damaged" }
         }
     }
 

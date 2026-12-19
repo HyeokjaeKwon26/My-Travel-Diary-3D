@@ -237,6 +237,8 @@ class PortableMediaAndroidTest {
                     output.putNextEntry(ZipEntry(entry.name)); output.write(bytes); output.closeEntry()
                 }
             } }
+            val mismatch = runCatching { BackupCatalog.preview(context,Uri.parse(TripMediaFiles.uri(context,bad)), emptyList()) }.exceptionOrNull()
+            assertTrue(mismatch is IllegalArgumentException)
             try { TripArchive.restore(context, Uri.parse(TripMediaFiles.uri(context, bad))); fail("Hash mismatch") }
             catch (_: IllegalArgumentException) { }
             assertEquals(before, TripMediaFiles.root(context).list()!!.toSet())

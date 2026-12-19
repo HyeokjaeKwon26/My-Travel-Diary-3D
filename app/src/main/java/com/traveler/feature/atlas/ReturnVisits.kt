@@ -21,6 +21,7 @@ import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import kotlin.math.roundToInt
 
+@kotlinx.serialization.Serializable
 internal data class VisitPrint(val point:GeoPoint,val label:String,val placeId:String?,val image:Plate)
 internal data class ReturnVisit(val before:VisitPrint,val after:VisitPrint,val days:Long,val metres:Double,val count:Int)
 

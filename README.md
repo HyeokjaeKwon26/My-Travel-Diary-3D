@@ -1,16 +1,26 @@
 # My Travel Diary 3D
 
-**한국어** · [English](README.en.md) · Android 8.0 이상 · **9.0.0**
+**한국어** · [English](README.en.md) · Android 8.0 이상 · **10.0.0**
 
 휴대폰 사진이나 Google 지도 타임라인으로 여행 일기를 만드세요. 입체 지형 위에서 지나온 길을 다시 따라가고, 여러 여행에서 고른 사진을 한 권의 화보나 음악이 흐르는 영상으로 남길 수 있습니다.
 
-**[범용 APK 다운로드](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v9.0.0/My-Travel-Diary-3D-9.0.0-universal.apk)** · [ARM64용 APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v9.0.0/My-Travel-Diary-3D-9.0.0-arm64-v8a.apk) · [9.0.0 변경 사항](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v9.0.0) · [설치와 사용법](docs/INSTALLATION_3D.md) · [문제 신고](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
+**[범용 APK 다운로드](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v10.0.0/My-Travel-Diary-3D-10.0.0-universal.apk)** · [ARM64용 APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v10.0.0/My-Travel-Diary-3D-10.0.0-arm64-v8a.apk) · [10.0.0 변경 사항](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v10.0.0) · [설치와 사용법](docs/INSTALLATION_3D.md) · [문제 신고](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
 
 기종을 모르면 범용 APK를 선택하세요. 이미 3D를 사용 중이라면 앱을 지우지 말고 설치 화면에서 **업데이트**를 누르세요.
 
-<img src="docs/screenshots/9.0.0/playback.png" width="950" alt="My Travel Diary 3D에서 그랜드 캐니언 예시 경로를 재생하는 화면" />
+<img src="docs/screenshots/10.0.0/playback.png" width="950" alt="My Travel Diary 3D에서 그랜드 캐니언 예시 경로를 재생하는 화면" />
 
-*서명된 3D 9.0.0 앱을 Android 에뮬레이터에서 실행해 촬영했습니다. 위 화면은 그랜드 캐니언 예시 경로를 **문명 대륙** 테마로 재생한 장면입니다. 아래는 보스턴·나이아가라 예시 여행입니다.*
+*서명된 3D 10.0.0 앱을 Android 에뮬레이터에서 실행해 촬영했습니다. 위 화면은 그랜드 캐니언 예시 경로를 **문명 대륙** 테마로 재생한 장면입니다. 아래는 보스턴·나이아가라 예시 여행입니다.*
+
+## 10.0.0에서 사진을 다시 고르는 법
+
+일기의 **사진 다시 고르기**를 열면 기존 분석을 쓸 수 있는 사진과 명소만 더 확인할 사진이 몇 장인지 미리 볼 수 있습니다.
+
+- **취향만 바꿨다면** ‘사진만 다시 고르기’를 누르세요. 저장된 분석이 충분하면 원본을 다시 열지 않고 여정과 영상 길이에 맞춰 추천을 바꿉니다.
+- **명소 모델을 나중에 받았다면** ‘명소만 추가 확인’을 선택하세요. 대상 사진의 얼굴과 장면 분석은 그대로 씁니다. 촬영 위치와 장면을 함께 참고한 명소에는 추정이라고 표시합니다.
+- **영상으로 남기려면** 제작 화면에서 예상 용량과 원본 접근 상태를 확인하세요. 자주 쓰는 설정은 ‘내 스타일 저장’으로 기억해 둘 수 있습니다.
+
+서재에서는 파일명이나 일기 속 단어로 사진을 찾을 수 있습니다. 백업할 때는 **미백업 · 변경 · 미검증 여행만 선택**으로 확인이 필요한 여행을 모으세요.
 
 ## 사진을 고르는 동안 일기 먼저 보기
 
@@ -20,12 +30,12 @@
 
 <table>
 <tr><th>여행 서재</th><th>여행 일기</th><th>정밀 분석</th></tr>
-<tr><td width="33%"><img src="docs/screenshots/9.0.0/home.png" width="300" alt="여행 서재" /></td><td width="33%"><img src="docs/screenshots/9.0.0/journal.png" width="300" alt="여행 일기" /></td><td width="33%"><img src="docs/screenshots/9.0.0/precision.png" width="300" alt="정밀 분석" /></td></tr>
+<tr><td width="33%"><img src="docs/screenshots/10.0.0/home.png" width="300" alt="여행 서재" /></td><td width="33%"><img src="docs/screenshots/10.0.0/journal.png" width="300" alt="여행 일기" /></td><td width="33%"><img src="docs/screenshots/10.0.0/precision.png" width="300" alt="정밀 분석" /></td></tr>
 </table>
 
 같은 장소에서 연속으로 찍은 사진은 분석용 이미지까지 같을 때만 결과를 공유합니다. 표정이나 구도가 달라지면 따로 검사합니다. 중간에 멈췄다면 **작업 → 완료된 항목 유지하고 다시 시작**을 누르세요. 전체 여행을 분석하다 멈춘 경우에는 서재의 **이어하기**를 선택하세요.
 
-[8.0.0과 비교한 분석 시간·사진 선정·명소 인식 결과](docs/VERIFICATION_9_0.md)
+[9.0.0과 비교한 분석 시간·사진 선정·명소 인식 결과](docs/VERIFICATION_10_0.md)
 
 ## 사진으로 시작하는 여행 일기
 
@@ -33,7 +43,7 @@
 
 <table>
 <tr><th>여행 만들기</th><th>사진 다시 고르기</th><th>작업 기록</th></tr>
-<tr><td width="33%"><img src="docs/screenshots/9.0.0/import.png" width="300" alt="여행 만들기" /></td><td width="33%"><img src="docs/screenshots/9.0.0/modes.png" width="300" alt="사진 다시 고르기" /></td><td width="33%"><img src="docs/screenshots/9.0.0/tasks.png" width="300" alt="작업 기록" /></td></tr>
+<tr><td width="33%"><img src="docs/screenshots/10.0.0/import.png" width="300" alt="여행 만들기" /></td><td width="33%"><img src="docs/screenshots/10.0.0/modes.png" width="300" alt="사진 다시 고르기" /></td><td width="33%"><img src="docs/screenshots/10.0.0/tasks.png" width="300" alt="작업 기록" /></td></tr>
 </table>
 
 ## 기존 여행에서 빠진 사진 찾기
@@ -42,7 +52,9 @@
 
 | 원하는 작업 | 선택 |
 | --- | --- |
-| 지금 기기에 있는 모델로 다시 고르기 | 빠른 재추천 |
+| 저장된 분석과 현재 취향으로 추천만 바꾸기 | 사진만 다시 고르기 |
+| 기존 얼굴·장면 분석을 유지하고 필요한 사진의 명소만 확인하기 | 명소만 추가 확인 |
+| 모델을 새로 받지 않고 등록된 사진 분석하기 | 모델을 받지 않고 분석 |
 | 등록된 사진의 유효한 결과를 재사용하고 새 사진과 수정한 사진을 분석해 추천 바꾸기 | 일반 재분석 |
 | 간편 검사한 사진도 얼굴과 명소를 자세히 확인하기 | 정밀 분석 켜기 |
 | 허용한 갤러리에서 같은 기간의 사진을 찾고 배치 변경안 검토하기 | 전체 재구성 |
@@ -55,7 +67,7 @@
 
 <table>
 <tr><th>지도 설정</th><th>지도 테마</th><th>영상 만들기</th></tr>
-<tr><td width="33%"><img src="docs/screenshots/9.0.0/settings.png" width="300" alt="지도 설정" /></td><td width="33%"><img src="docs/screenshots/9.0.0/themes.png" width="300" alt="지도 테마" /></td><td width="33%"><img src="docs/screenshots/9.0.0/export.png" width="300" alt="영상 만들기" /></td></tr>
+<tr><td width="33%"><img src="docs/screenshots/10.0.0/settings.png" width="300" alt="지도 설정" /></td><td width="33%"><img src="docs/screenshots/10.0.0/themes.png" width="300" alt="지도 테마" /></td><td width="33%"><img src="docs/screenshots/10.0.0/export.png" width="300" alt="영상 만들기" /></td></tr>
 </table>
 
 **장면 편집 → 여행 검토**에서 금색 점을 눌러 확인할 장면으로 이동하세요. **추천 시간으로 미리보기**를 누르면 직접 정한 사진 길이는 유지한 채 나머지 사진의 전환을 확인할 수 있습니다. **사진책에도 반영**을 켜면 자동으로 구성한 날짜에만 하루 최대 3장을 저장합니다.
@@ -64,7 +76,7 @@
 
 <table>
 <tr><th>장면 편집</th><th>여행 검토</th><th>공개 전 위치 보호</th></tr>
-<tr><td width="33%"><img src="docs/screenshots/9.0.0/editor.png" width="300" alt="장면 편집" /></td><td width="33%"><img src="docs/screenshots/9.0.0/review.png" width="300" alt="여행 검토" /></td><td width="33%"><img src="docs/screenshots/9.0.0/public.png" width="300" alt="공개 전 위치 보호" /></td></tr>
+<tr><td width="33%"><img src="docs/screenshots/10.0.0/editor.png" width="300" alt="장면 편집" /></td><td width="33%"><img src="docs/screenshots/10.0.0/review.png" width="300" alt="여행 검토" /></td><td width="33%"><img src="docs/screenshots/10.0.0/public.png" width="300" alt="공개 전 위치 보호" /></td></tr>
 </table>
 
 **보호 구역 설정 · 위치 없는 사진 상영본**을 열어 공개할 사진을 검토하세요. **공개 전 위치 보호**는 출발지, 도착지, 집·직장과 직접 고른 장소 주변을 제외합니다. 반경은 500m, 1km, 2km 중에서 선택하세요. GPS가 불확실한 사진과 동영상은 빠집니다. 공개용 사진 화보와 영상에는 지도나 장소명이 들어가지 않습니다. 사진 속 얼굴과 간판은 직접 확인하세요.
@@ -79,7 +91,7 @@
 
 <table>
 <tr><th>오프라인 지도</th><th>경로 상세 지도</th><th>오프라인 재생</th></tr>
-<tr><td width="33%"><img src="docs/screenshots/9.0.0/coast.png" width="300" alt="오프라인 지도" /></td><td width="33%"><img src="docs/screenshots/9.0.0/pack.png" width="300" alt="경로 상세 지도" /></td><td width="33%"><img src="docs/screenshots/9.0.0/coastalplaying.png" width="300" alt="오프라인 재생" /></td></tr>
+<tr><td width="33%"><img src="docs/screenshots/10.0.0/coast.png" width="300" alt="오프라인 지도" /></td><td width="33%"><img src="docs/screenshots/10.0.0/pack.png" width="300" alt="경로 상세 지도" /></td><td width="33%"><img src="docs/screenshots/10.0.0/coastalplaying.png" width="300" alt="오프라인 재생" /></td></tr>
 </table>
 
 기본 지도와 다섯 테마는 재생과 영상 제작에 같은 지도 자료를 씁니다. 한 여행에 최대 96개 타일을 고르므로 긴 경로에는 상세 지도가 없는 곳도 있습니다. 앱 전체에 저장할 수 있는 경로 상세 지도는 128MiB입니다.
@@ -92,14 +104,14 @@
 
 <table>
 <tr><th>나의 세계 지도</th><th>사진과 장 순서</th><th>포스터 미리보기</th></tr>
-<tr><td width="33%"><img src="docs/screenshots/9.0.0/globe.png" width="300" alt="나의 세계 지도" /></td><td width="33%"><img src="docs/screenshots/9.0.0/album.png" width="300" alt="사진과 장 순서" /></td><td width="33%"><img src="docs/screenshots/9.0.0/poster.png" width="300" alt="포스터 미리보기" /></td></tr>
+<tr><td width="33%"><img src="docs/screenshots/10.0.0/globe.png" width="300" alt="나의 세계 지도" /></td><td width="33%"><img src="docs/screenshots/10.0.0/album.png" width="300" alt="사진과 장 순서" /></td><td width="33%"><img src="docs/screenshots/10.0.0/poster.png" width="300" alt="포스터 미리보기" /></td></tr>
 </table>
 
 **여행 회고 쓰기**는 기기에서 분석한 사진 주제와 여행 기록을 참고해 초안을 만듭니다. 사진 중심과 월별 기록을 오가며 글을 고치고 저장하세요. 분류 결과는 틀릴 수 있습니다. 글을 만들기 위해 사진을 외부 AI 서비스에 보내지 않습니다.
 
 <table>
 <tr><th>연간 여행 통계</th><th>사진 중심 회고</th><th>월별 기록</th></tr>
-<tr><td width="33%"><img src="docs/screenshots/9.0.0/year.png" width="300" alt="연간 여행 통계" /></td><td width="33%"><img src="docs/screenshots/9.0.0/memoir.png" width="300" alt="사진 중심 회고" /></td><td width="33%"><img src="docs/screenshots/9.0.0/months.png" width="300" alt="월별 기록" /></td></tr>
+<tr><td width="33%"><img src="docs/screenshots/10.0.0/year.png" width="300" alt="연간 여행 통계" /></td><td width="33%"><img src="docs/screenshots/10.0.0/memoir.png" width="300" alt="사진 중심 회고" /></td><td width="33%"><img src="docs/screenshots/10.0.0/months.png" width="300" alt="월별 기록" /></td></tr>
 </table>
 
 ## 백업과 저장 공간
@@ -108,7 +120,7 @@
 
 <table>
 <tr><th>백업과 복원</th><th>분할 백업</th><th>완성 영상과 저장 공간</th></tr>
-<tr><td width="33%"><img src="docs/screenshots/9.0.0/backup.png" width="300" alt="백업과 복원" /></td><td width="33%"><img src="docs/screenshots/9.0.0/folder.png" width="300" alt="분할 백업" /></td><td width="33%"><img src="docs/screenshots/9.0.0/storage.png" width="300" alt="완성 영상과 저장 공간" /></td></tr>
+<tr><td width="33%"><img src="docs/screenshots/10.0.0/backup.png" width="300" alt="백업과 복원" /></td><td width="33%"><img src="docs/screenshots/10.0.0/folder.png" width="300" alt="분할 백업" /></td><td width="33%"><img src="docs/screenshots/10.0.0/storage.png" width="300" alt="완성 영상과 저장 공간" /></td></tr>
 </table>
 
 ## 설치와 업데이트
@@ -117,7 +129,7 @@
 
 **앱 실행 시 업데이트 확인**이 켜져 있으면 온라인에서 앱을 열 때 새 버전을 확인합니다. 알림이 보이지 않으면 서재 상단의 **업데이트 확인**을 누르세요. **업데이트 다운로드 → 설치**를 누르고 Android에서 승인하면 됩니다.
 
-<img src="docs/screenshots/9.0.0/about.png" width="300" alt="앱 정보와 빌드 번호" />
+<img src="docs/screenshots/10.0.0/about.png" width="300" alt="앱 정보와 빌드 번호" />
 
 ## 만든이와 프로젝트
 

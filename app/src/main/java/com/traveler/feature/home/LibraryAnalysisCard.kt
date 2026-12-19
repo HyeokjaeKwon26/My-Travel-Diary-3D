@@ -34,7 +34,7 @@ internal fun LibraryAnalysisCard(trips: List<Trip>, manual: Boolean = false) {
     }
     fun start() = submit {
         TravelTasks.enqueue(context, TravelTask(kind = REANALYZE, label = "전체 여행 재분석",
-            trips = trips.map { it.id }.distinct(), message = "전체 여행 재분석 대기 중"))
+            trips = trips.map { it.id }.distinct(), workSizes=trips.associate { it.id to it.totalMediaCount }, message = "전체 여행 재분석 대기 중"))
     }
     Surface(color = Atlas.paper, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {

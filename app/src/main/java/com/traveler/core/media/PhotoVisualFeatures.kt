@@ -16,7 +16,10 @@ data class PhotoVisualFeatures(val hash: Long, val sharpness: Float, val exposur
     // A deliberate screening decision is different from a failed detector.
     val emptyFrame: Boolean = false,
     val faceScreened: Boolean = false,
-    val landmarkScreened: Boolean = false
+    val landmarkScreened: Boolean = false,
+    val regionalLabel: String? = null,
+    val regionalScore: Float = 0f,
+    val geographicHint: Boolean = false
 ) {
     val qualityScore: Int get() = (min(1f, sharpness / 900f)*240 + exposure*120 + composition*60).toInt() + portraitBonus
     fun similar(other: PhotoVisualFeatures): Boolean = java.lang.Long.bitCount(hash xor other.hash) <= 6 &&
@@ -33,10 +36,11 @@ object PhotoVisualMath {
 
     fun extract(pixels: IntArray, width: Int, height: Int): PhotoVisualFeatures {
         require(width >= 9 && height >= 8 && pixels.size == width*height)
-        fun gray(x: Int,y: Int): Double {
-            val p=pixels[y*width+x]
-            return ((p shr 16 and 255)*.299+(p shr 8 and 255)*.587+(p and 255)*.114)
+        val light = DoubleArray(pixels.size) { i ->
+            val p=pixels[i]
+            (p shr 16 and 255)*.299+(p shr 8 and 255)*.587+(p and 255)*.114
         }
+        fun gray(x: Int,y: Int) = light[y*width+x]
         var hash=0L
         for(y in 0..7) for(x in 0..7) if(gray(x*width/9,y*height/8)>gray((x+1)*width/9,y*height/8))
             hash=hash or (1L shl (y*8+x))

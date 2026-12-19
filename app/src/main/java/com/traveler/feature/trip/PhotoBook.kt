@@ -10,6 +10,7 @@ import com.traveler.core.model.TripDayItem
 import com.traveler.core.model.Visit
 import java.util.Locale
 
+@kotlinx.serialization.Serializable
 internal data class BookChapter(
     val key: String,
     val dayNumber: Int?,

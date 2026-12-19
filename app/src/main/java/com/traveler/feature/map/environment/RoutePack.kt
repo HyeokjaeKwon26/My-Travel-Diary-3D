@@ -30,7 +30,17 @@ internal object RoutePack {
         return List(limit) { points[(it.toLong()*points.lastIndex/(limit-1)).toInt()] }
     }
     fun plan(model:TravelMapRenderModel):List<Key> {
-        val stops=sample(model.visits.filter { it.placeName!="Private place" }.map { it.location }.distinct(),18)
+        // Spend detail on what viewers will see. Preserve sampling across the whole
+        // journey, including visits without photos, and never infer a route across a gap.
+        val visits=model.visits.filterNot { it.placeName=="Private place" }
+        val exposure=model.photoSelections.orEmpty().values.asSequence().flatten()
+            .filter { it.parentType=="VISIT" }.groupBy { it.parentId }
+        val pinned=model.photos.asSequence().filter { it.isRepresentative }.mapNotNull { it.matchedVisitId }.toSet()
+        val anchors=visits.sortedByDescending { v ->
+            val screen=exposure[v.id].orEmpty().sumOf { it.durationStorySeconds.toDouble().coerceIn(0.0,60.0) }
+            screen + (if(v.id in pinned) 30 else 0) + ln(1.0+v.durationMillis.coerceAtMost(86400000L)/60000.0)
+        }.map { it.location }.distinct().take(6)
+        val stops=(sample(visits.map { it.location }.distinct(),12)+anchors).distinct()
         val legs = model.segments.filterNot { it.isRecordingGap }
         val ends = listOfNotNull(legs.firstOrNull()?.startPoint,legs.lastOrNull()?.endPoint)
         val focus = (ends+listOfNotNull(model.focusedLocation)+stops).distinct()
@@ -77,6 +87,8 @@ internal object RoutePack {
         distribute(ring(ends.distinct(),12,1))
         val hubs = (ends + listOfNotNull(model.focusedLocation)).distinct()
         for (z in listOf(9,10,14)) distribute(hubs.map { key(it,z) })
+        // Keep up to six close-ups before a long track consumes the entire budget.
+        distribute(anchors.map { key(it,14) })
         val middle = path.map { it.parent().parent() }.distinct()
         if (middle.count { it !in result } > MAX-result.size) distribute(middle.map { it.parent() })
         distribute(middle)
@@ -99,7 +111,7 @@ internal object RoutePack {
             var template:String?=null
             var used=dir.listFiles().orEmpty().sumOf { it.length() }
             var count=saved(c,keys)
-            val missing=keys.filter { !File(dir,it.name).isFile }
+            val missing=keys.filter { File(dir,it.name).length() !in 1L..GeoDetail.LIMIT.toLong() }
             try {
                 for(key in missing) {
                     ensureActive()

@@ -1,0 +1,13 @@
+round,step,elapsed_ms,photos,reused,named,selection_hash
+0,initial_no_model,3997,36,0,0,-1063300835
+0,model_added,2651,36,0,19,1215926812
+0,same_models,376,36,36,19,1215926812
+1,initial_no_model,2132,36,0,0,-1063300835
+1,model_added,1710,36,0,19,1215926812
+1,same_models,340,36,36,19,1215926812
+2,initial_no_model,2002,36,0,0,-1063300835
+2,model_added,1691,36,0,19,1215926812
+2,same_models,301,36,36,19,1215926812
+3,initial_no_model,2542,36,0,0,-1063300835
+3,model_added,1832,36,0,19,1215926812
+3,same_models,434,36,36,19,1215926812

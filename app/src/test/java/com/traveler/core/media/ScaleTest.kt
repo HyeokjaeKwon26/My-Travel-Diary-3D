@@ -20,6 +20,18 @@ class ScaleTest {
             MediaItem("$index-$i","content://fixture/$index-$i","p.jpg","image/jpeg",leg.startTimestampEpochMs+i*55000,
                 TimestampConfidence.EXIF_EXACT,matchedSegmentId=leg.id,isRepresentative=i==0 && index%200==0)
         } }
+        for (count in listOf(1000,5000,10000)) {
+            val limited=photos.take(count)
+            val begin=System.nanoTime()
+            val cuts=PhotoStoryEngine.selectProfiles(visits.take(count/10),legs.take(count/10),limited,StoryDurationProfile.entries,emptyMap())
+            val elapsed=(System.nanoTime()-begin)/1000000
+            check(cuts.size==StoryDurationProfile.entries.size)
+            for (cut in cuts.values) {
+                val ids=cut.map { it.mediaId }.toSet()
+                check(ids.size==cut.size && ids.containsAll(limited.filter { it.isRepresentative }.map { it.id }))
+            }
+            println("scale=$count ms=$elapsed picks="+cuts.values.map { it.size })
+        }
         val t = System.nanoTime()
         val sorted=TravelStoryTimeline.resolveCrossTypeTemporalOverlaps(legs,visits)
         check(legs==sorted)

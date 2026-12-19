@@ -25,7 +25,7 @@ data class TravelTask(val id: String = UUID.randomUUID().toString(), val kind: S
     val options: Map<String, String> = emptyMap(), val status: String = "QUEUED", val progress: Float = 0f,
     val message: String = "대기 중", val completed: List<String> = emptyList(), val outputs: List<String> = emptyList(),
     val created: Long = System.currentTimeMillis(), val operationId: String = id,
-    val analysis: com.traveler.core.media.AnalysisTotals? = null) {
+    val analysis: com.traveler.core.media.AnalysisTotals? = null, val workSizes: Map<String,Int> = emptyMap()) {
     val active get() = status in setOf("QUEUED", "RUNNING")
 }
 

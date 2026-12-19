@@ -37,6 +37,7 @@ private fun PhotoStoryMoment.explanation() = reasons.mapNotNull {
         "gps" -> "촬영 위치 기준"
         "estimated" -> "촬영 시각으로 위치 추정"
         "landmark" -> "명소 근처"
+        "sightHint" -> "촬영 위치와 장면으로 명소 추정"
         "subject" -> "사진 인식 결과와 주변 명소가 일치"
         "setting" -> "사진 속 특징과 주변 명소 유형이 일치"
         "view" -> "장소를 보여주는 풍경"

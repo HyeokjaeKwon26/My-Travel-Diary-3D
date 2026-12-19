@@ -47,7 +47,7 @@ import java.io.File
             if (tasks.isEmpty()) Text("진행한 작업이 없습니다.")
             tasks.forEach { task ->
                 Text(task.label, style = MaterialTheme.typography.titleSmall); Text(task.message)
-                if (task.active) { LinearProgressIndicator(progress = { task.progress }, modifier = Modifier.fillMaxWidth()); TextButton(onClick = { TravelTasks.cancel(context, task) }) { Text("작업 중단") } }
+                if (task.active) { LinearProgressIndicator(progress = { task.progress }, modifier = Modifier.fillMaxWidth()); TextButton(onClick = { TravelTasks.cancel(context, task) }) { Text(if(task.photoAnalysis) "중단하고 진행 내용 저장" else "작업 중단") } }
                 if (task.kind != "NOTICE" && task.kind != REANALYZE && task.status in setOf("FAILED", "INTERRUPTED", "CANCELLED")) TextButton(onClick = { runCatching { TravelTasks.retry(context, task) }.onFailure { error = it.message ?: "재시작하지 못했습니다." } }) { Text(if (task.kind == "VIDEO") "처음부터 다시 제작" else "완료된 항목 유지하고 다시 시작") }
                 task.outputs.distinct().filterNot { it.startsWith("/") && !File(it).exists() }.forEach { output -> TextButton(onClick = {
                     runCatching {

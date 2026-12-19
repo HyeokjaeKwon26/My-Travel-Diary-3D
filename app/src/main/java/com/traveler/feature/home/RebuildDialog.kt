@@ -23,7 +23,7 @@ import kotlinx.coroutines.*
 
 @Composable
 internal fun RebuildDialog(trips: List<Trip>, dismiss: ()->Unit, openTrip: (String)->Unit,
-                           initial: Trip?=null, quick: (() -> Unit)?=null) {
+                           initial: Trip?=null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var selected by remember { mutableStateOf(initial) }
@@ -98,12 +98,44 @@ internal fun RebuildDialog(trips: List<Trip>, dismiss: ()->Unit, openTrip: (Stri
                         }
                     }
                     result==null -> item {
-                        if (quick!=null) {
-                            Text("현재 기기에 있는 모델로 사진을 다시 고릅니다. 추가 다운로드는 없습니다.")
-                            OutlinedButton({dismiss();quick()},Modifier.fillMaxWidth()){Text("빠른 재추천")}
-                            HorizontalDivider(Modifier.padding(vertical=12.dp))
+                        val id=selected!!.id
+                        var info by remember(id,exact) { mutableStateOf<AnalysisPreview?>(null) }
+                        var failed by remember(id,exact) { mutableStateOf(false) }
+                        LaunchedEffect(id,exact) {
+                            try { info=previewAnalysis(context,id,exact) }
+                            catch(e:CancellationException){ throw e }
+                            catch(_:Exception){ failed=true }
                         }
-                        Text("등록된 사진을 확인한 뒤 새 사진과 변경된 사진을 분석합니다. 같은 사진은 분석 결과를 재사용하고 영상 길이별 추천은 다시 고릅니다. 갤러리는 검색하지 않습니다.")
+                        fun queue(label:String,options:Map<String,String>) {
+                            runCatching {
+                                TravelTasks.enqueue(context,TravelTask(kind=SINGLE_ANALYSIS,label="$label · ${selected!!.title}",
+                                    options=options, trips=listOf(id)))
+                                dismiss()
+                            }.onFailure { error=it.message ?: "다시 시도하세요." }
+                        }
+                        val forecast=info
+                        Surface(shape=androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+                            color=MaterialTheme.colorScheme.secondaryContainer) {
+                            Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
+                                if(forecast==null) Text(if(failed) "작업량을 미리 확인하지 못했습니다." else "사진 변경 내역 확인 중")
+                                else {
+                                    Text("사진 ${forecast.photos}장",style=MaterialTheme.typography.titleMedium)
+                                    Text("재사용 예상 ${forecast.valid}장 · 명소만 ${forecast.sightOnly}장")
+                                    Text("추가 확인 ${forecast.unknown}장", style=MaterialTheme.typography.bodySmall)
+                                    Text(if(forecast.regions.isEmpty()) "추가 다운로드 없음" else
+                                        forecast.regions.joinToString { it.title }+" 모델 약 ${forecast.downloadMb} MB",
+                                        style=MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton({ queue("사진만 다시 고르기",mapOf("ranking" to "true")) },
+                            Modifier.fillMaxWidth().testTag("rank-only"),enabled=forecast?.ranked==true) { Text("사진만 다시 고르기") }
+                        Text(if(forecast?.ranked==false) "저장된 분석이 부족합니다. 일반 재분석을 먼저 실행하세요."
+                            else "저장된 결과와 현재 취향으로 추천만 바꿉니다. 원본을 열거나 모델을 받지 않습니다.",
+                            style=MaterialTheme.typography.bodySmall)
+                        HorizontalDivider(Modifier.padding(vertical=12.dp))
+                        Text("일반 재분석은 등록된 사진만 확인합니다. 필요한 모델을 받고 바뀐 부분만 분석합니다.")
                         Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically,
                             modifier=Modifier.fillMaxWidth()) {
                             Column(Modifier.weight(1f)) {
@@ -113,14 +145,15 @@ internal fun RebuildDialog(trips: List<Trip>, dismiss: ()->Unit, openTrip: (Stri
                             }
                             Switch(checked=exact,onCheckedChange={exact=it},modifier=Modifier.testTag("precision-pass"))
                         }
-                        Button({
-                            runCatching {
-                                TravelTasks.enqueue(context,TravelTask(kind=SINGLE_ANALYSIS, label=(if (exact) "정밀 분석" else "일반 재분석")+" · "+selected!!.title,
-                                    options=mapOf("precision" to exact.toString()),
-                                    trips=listOf(selected!!.id)))
-                                dismiss()
-                            }.onFailure { error=it.message ?: "다시 시도하세요." }
-                        },Modifier.fillMaxWidth()) { Text(if (exact) "정밀 분석 시작" else "일반 재분석") }
+                        Button({ queue(if(exact) "정밀 분석" else "일반 재분석",mapOf("precision" to exact.toString())) },
+                            Modifier.fillMaxWidth()) { Text(if (exact) "정밀 분석 시작" else "일반 재분석") }
+                        if(forecast!=null && forecast.sightOnly>0 && forecast.unknown==0 && !exact)
+                            OutlinedButton({ queue("명소 인식 강화",mapOf("sights" to "true")) },
+                                Modifier.fillMaxWidth().testTag("sights-only")) { Text("명소만 추가 확인 · ${forecast.sightOnly}장") }
+                        if(forecast?.regions?.isNotEmpty()==true && !exact)
+                            TextButton({queue("기기 내 분석",mapOf("local" to "true"))},Modifier.fillMaxWidth()) {
+                                Text("모델을 받지 않고 분석")
+                            }
                         HorizontalDivider(Modifier.padding(vertical=14.dp))
                         Text("갤러리에서 여행 기간에 찍은 사진을 다시 찾고 시간과 위치로 배치를 제안합니다. 변경안을 확인한 뒤 적용할 수 있습니다.")
                         OutlinedButton(::inspect,Modifier.fillMaxWidth().testTag("rebuild-preview")) { Text("전체 재구성 · 변경안 만들기") }

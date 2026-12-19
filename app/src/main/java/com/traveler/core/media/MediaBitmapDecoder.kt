@@ -22,6 +22,19 @@ object MediaBitmapDecoder {
         val uri = Uri.parse(media.contentUriString)
         if (media.mimeType == "image/jpeg" && (uri.authority == context.packageName+".fileprovider" ||
                 uri.authority == android.provider.MediaStore.AUTHORITY)) {
+            // The platform parses EXIF orientation while reading the JPEG header.
+            // Preserve the previous power-of-two sampling and final bilinear fit.
+            if (Build.VERSION.SDK_INT >= 28) {
+                try {
+                    val source=android.graphics.ImageDecoder.createSource(context.contentResolver,uri)
+                    val image=android.graphics.ImageDecoder.decodeBitmap(source) { decoder,info,_ ->
+                        decoder.allocator=android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+                        val longEdge=maxOf(info.size.width,info.size.height)
+                        decoder.setTargetSampleSize(Integer.highestOneBit((longEdge/512).coerceAtLeast(1)))
+                    }
+                    return fit(image,512,512)
+                } catch (_: Exception) { /* compatibility path for other providers */ }
+            }
             try {
                 context.contentResolver.openAssetFileDescriptor(uri,"r")?.use { asset ->
                     if (asset.startOffset != 0L || asset.declaredLength >= 0) return@use

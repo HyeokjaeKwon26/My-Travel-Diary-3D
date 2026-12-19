@@ -51,6 +51,9 @@ internal class PlaceIndex(private val open: () -> InputStream) {
             for (y in ys) for (x in xs) {
                 for (sight in tile((y+90)*360 + Math.floorMod(x+180,360))) {
                     if (abs(sight.point.latitude-p.latitude) > dy) continue
+                    // Avoid a trig calculation for every entry in the latitude strip.
+                    val longitudeGap = abs(sight.point.longitude-p.longitude)
+                    if (longitudeGap>dx && 360.0-longitudeGap>dx) continue
                     val distance = GeodesicUtils.distanceMeters(sight.point,p)
                     if (distance <= metres) add(sight.copy(distance=distance))
                 }

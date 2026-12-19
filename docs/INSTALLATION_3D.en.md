@@ -1,6 +1,16 @@
 # My Travel Diary 3D user guide
 
-[Download 9.0.0 for Android 8.0 or later](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v9.0.0/My-Travel-Diary-3D-9.0.0-universal.apk) · [Screenshots](../README.en.md) · [한국어](INSTALLATION_3D.md)
+[Download 10.0.0 for Android 8.0 or later](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v10.0.0/My-Travel-Diary-3D-10.0.0-universal.apk) · [Screenshots](../README.en.md) · [한국어](INSTALLATION_3D.md)
+
+## Choosing photos again in 10.0.0
+
+Open **사진 다시 고르기** in a diary to see how many photos can reuse earlier results and how many need a landmark check.
+
+- **Changed your preferences?** Choose **사진만 다시 고르기**. If the saved analysis is complete, the app picks photos for playback and each movie length without opening the originals.
+- **Added a regional model?** Choose **명소만 추가 확인** when offered. It keeps the face and scene results. The app flags names inferred from the scene and the camera location.
+- **Making a movie?** Check the estimated file size and access to the original files before you start. Save your usual settings with **내 스타일 저장**.
+
+Search the library by file name or diary text. In Backups, **미백업 · 변경 · 미검증 여행만 선택** selects trips with missing, outdated or unverified backups.
 
 ## Update without losing a trip
 
@@ -61,7 +71,9 @@ Tap the title to change it or select a suggested title and subtitle. Use the pho
 
 | Choose | Use it to |
 | --- | --- |
-| 빠른 재추천 | Refresh recommendations with models already on this device. |
+| 사진만 다시 고르기 | Ranks photos from saved results without opening originals or downloading models. |
+| 명소만 추가 확인 | Checks eligible photos for landmarks and reuses face and scene results. |
+| 모델을 받지 않고 분석 | Checks photos using only installed models. |
 | 일반 재분석 | Reuse valid results and analyze new or edited photos. The app can download regional models. |
 | 정밀 분석 | Enable the switch before starting to check faces and landmarks even in photos that received a quick scan. |
 | 전체 재구성 | Search authorized gallery photos from the same trip dates, review proposed placements and apply only selected changes. |

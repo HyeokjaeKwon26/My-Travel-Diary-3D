@@ -62,7 +62,7 @@ class PhotoQualityAndroidTest {
                     for ((i,row) in rows.withIndex()) {
                         val v=checkNotNull(snap.photos["p-$i-0"]?.features)
                         for (n in 1 until copies) assertEquals(v,snap.photos["p-$i-$n"]?.features)
-                        appendLine("photo\t${row[0]}\t${v.subjectCandidate ?: "-"}\t${v.faceCount}\t${v.category}\t${v.qualityScore}\t${v.labels.joinToString(",")}\t${v.sharpness}\t${v.exposure}")
+                        appendLine("photo\t${row[0]}\t${v.subjectCandidate ?: "-"}\t${v.faceCount}\t${v.category}\t${v.qualityScore}\t${v.labels.joinToString(",")}\t${v.sharpness}\t${v.exposure}\t${v.geographicHint}\t${v.regionalLabel ?: "-"}")
                     }
                     for ((name,cut) in snap.selections) {
                         check(cut.isNotEmpty() && cut.any { it.mediaId=="p-0-0" })

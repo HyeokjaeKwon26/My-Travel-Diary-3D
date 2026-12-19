@@ -26,7 +26,10 @@ data class TripMemorySnapshot(
 )
 
 @Serializable
-data class SavedPhotoFeatures(val sourceKey: String, val features: PhotoVisualFeatures?)
+data class SavedPhotoFeatures(val sourceKey: String, val features: PhotoVisualFeatures?,
+    // Non-reversible digest of a trusted generation or of the decoded input. An old
+    // URI/time pair alone never authorizes reuse during an explicit refresh.
+    val imageKey: String? = null, val inferenceKey: String? = null)
 
 /** Durable journey data, deliberately outside cacheDir. A normal open never queries MediaStore. */
 class TripMemoryStore(
@@ -34,7 +37,11 @@ class TripMemoryStore(
     private val preferences: () -> Map<String, Int> = { emptyMap() },
     private val analyze: suspend (List<MediaItem>, Boolean, (Int, Int) -> Unit) -> List<MediaItem>
 ) {
-    companion object { private val lock = Mutex() }
+    companion object {
+        // Bounded stripes keep unrelated diaries readable during a large analysis.
+        private val writers = Array(64) { Mutex() }
+        private fun writer(id:String) = writers[Math.floorMod(id.hashCode(),writers.size)]
+    }
     private val json = Json { ignoreUnknownKeys = true }
     private fun hash(value: String) = MessageDigest.getInstance("SHA-256").digest(value.toByteArray())
         .fastDigestHex()
@@ -50,7 +57,7 @@ class TripMemoryStore(
     // A preview never touches the active snapshot. Swap under the normal writer lock, and
     // restore it if Room cannot commit. The input digest invalidates stale cache after a crash.
     internal suspend fun publish(id: String, value: TripMemorySnapshot,
-                                 transaction: suspend (() -> Unit) -> Unit) = lock.withLock {
+                                 transaction: suspend (() -> Unit) -> Unit) = writer(id).withLock {
         directory.mkdirs()
         val target = file(id)
         val temp = File.createTempFile("rebuild-", ".tmp", directory)
@@ -89,7 +96,11 @@ class TripMemoryStore(
     }
 
     suspend fun prepare(trip: Trip, refresh: Boolean = false, progress: (Int, Int) -> Unit = { _, _ -> }): Trip =
-        withContext(Dispatchers.IO) { lock.withLock {
+        preparePass(trip,refresh,null,false,progress)
+
+    internal suspend fun preparePass(trip: Trip, refresh: Boolean, session: PhotoVisualAnalyzer?,
+        rankingOnly:Boolean=false, progress:(Int,Int)->Unit={_,_->}):Trip =
+        withContext(Dispatchers.IO) { writer(trip.id).withLock {
             // Include photos waiting for a date in the feature cache, never in the film timeline.
             val originals = trip.allMedia().sortedBy { it.id }
             // Saved metadata detects additions, removal, overrides, and changed route/visit membership.
@@ -120,20 +131,32 @@ class TripMemoryStore(
                     p.id to p.copy(visualFeatures = saved.photos[p.id]?.features)
                 }).copy(memorySnapshot = saved)
             }
-            val needed = originals.filter { p -> refresh || saved?.version == 1 ||
+            session?.previous = saved?.photos.orEmpty()
+            if (rankingOnly) {
+                require(originals.filterNot { it.isVideo }.all { p ->
+                    saved?.photos?.get(p.id)?.let { it.sourceKey==sourceKey(p) && it.features!=null } == true
+                }) { "분석 기록이 없는 사진이 있습니다. 일반 재분석을 먼저 실행하세요." }
+            }
+            val needed = if (rankingOnly) emptyList() else originals.filter { p -> refresh || saved?.version == 1 ||
                 (saved?.photos?.get(p.id)?.sourceKey != sourceKey(p) && p.visualFeatures == null) }
             val updated = if (needed.isEmpty()) emptyMap() else analyze(needed, refresh, progress).associateBy { it.id }
-            val features = originals.associate { p -> p.id to SavedPhotoFeatures(sourceKey(p),
-                if (p.id in updated) updated[p.id]?.visualFeatures ?: saved?.photos?.get(p.id)
-                    ?.takeIf { it.sourceKey == sourceKey(p) }?.features
-                else if (saved?.photos?.get(p.id)?.sourceKey == sourceKey(p)) saved.photos[p.id]?.features
-                else p.visualFeatures) }
+            val features = originals.associate { p ->
+                val src=sourceKey(p)
+                val prior=saved?.photos?.get(p.id)?.takeIf { it.sourceKey==src }
+                val next=updated[p.id]?.visualFeatures
+                p.id to when {
+                    next != null -> SavedPhotoFeatures(src,next,session?.imageKeys?.get(p.id),session?.inferenceKeys?.get(p.id))
+                    prior != null -> prior
+                    else -> SavedPhotoFeatures(src,p.visualFeatures)
+                }
+            }
             val prepared = trip.withMemoryPhotos(originals.associate { p -> p.id to p.copy(visualFeatures = features[p.id]?.features) }).copy(memorySnapshot = null)
             val model = prepared.memoryRenderModel()
             val (visits, segments) = TravelStoryTimeline.canonicalParents(model)
             val selections = PhotoStoryEngine.selectProfiles(visits, segments, model.photos, StoryDurationProfile.entries, taste)
             val snapshot = TripMemorySnapshot(version = 2, inputKey = key, photos = features, selections = selections)
             currentCoroutineContext().ensureActive()
+            if (snapshot == saved) return@withLock prepared.copy(memorySnapshot=saved)
             directory.mkdirs()
             val temp = File.createTempFile("memories-", ".tmp", directory)
             try {
@@ -146,7 +169,7 @@ class TripMemoryStore(
             prepared.copy(memorySnapshot = snapshot)
         } }
 
-    suspend fun delete(tripId: String) = withContext(Dispatchers.IO) { lock.withLock { PhotoHistory.clear(directory,tripId); File(directory, hash(tripId)+".pending").delete(); file(tripId).delete() } }
+    suspend fun delete(tripId: String) = withContext(Dispatchers.IO) { writer(tripId).withLock { PhotoHistory.clear(directory,tripId); File(directory, hash(tripId)+".pending").delete(); file(tripId).delete() } }
 }
 
 fun Trip.memoryPhotos(): List<MediaItem> = days.flatMap { day -> day.items.flatMap { item -> when (item) {

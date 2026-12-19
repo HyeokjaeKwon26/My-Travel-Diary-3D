@@ -60,6 +60,7 @@ class TravelDiaryViewModel(application: Application) : AndroidViewModel(applicat
             try {
                 val trip = repository.getTripById(tripId)
                 if (trip != null) {
+                    getApplication<Application>().getSharedPreferences("library_views",0).edit().putString("lastTrip",tripId).apply()
                     val store = tripMemoryStore(getApplication(), tripId)
                     if (!refreshPhotos) {
                         val preview = withContext(Dispatchers.IO) {

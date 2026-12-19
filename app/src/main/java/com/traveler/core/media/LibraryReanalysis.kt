@@ -57,10 +57,13 @@ internal fun Trip.landmarkPlan(): Map<String, RegionModel> {
 
 @Serializable
 data class AnalysisTotals(val photos: Int = 0, val skipped: Int = 0, val landmarks: Int = 0, val reused: Int = 0,
-                          val identical: Int = 0, val screened: Int = 0) {
+                          val identical: Int = 0, val screened: Int = 0,
+    val sightOnly: Int = 0, val restored: Int = 0,
+    val analysisMs: Long = 0, val modelMs: Long = 0, val selectionMs: Long = 0) {
     operator fun plus(other: AnalysisTotals) = AnalysisTotals(
         photos + other.photos, skipped + other.skipped, landmarks + other.landmarks, reused + other.reused,
-        identical + other.identical, screened + other.screened)
+        identical + other.identical, screened + other.screened, sightOnly + other.sightOnly,
+        restored + other.restored, analysisMs + other.analysisMs, modelMs + other.modelMs, selectionMs + other.selectionMs)
 }
 
 internal class LibraryReanalysis(
@@ -68,6 +71,7 @@ internal class LibraryReanalysis(
     private val ensureModel: suspend (RegionModel, (Float) -> Unit) -> Unit,
     private val refresh: suspend (Trip, Map<String, RegionModel>, (Int, Int) -> Unit) -> AnalysisTotals,
     private val planFor: (Trip) -> Map<String, RegionModel> = { it.landmarkPlan() },
+    private val weights: Map<String, Int> = emptyMap(),
 ) {
     // Only one full trip and one classifier are needed at a time. A failed region does not
     // prevent unrelated trips from completing or trigger another request per photograph.
@@ -77,14 +81,19 @@ internal class LibraryReanalysis(
         val ready = mutableSetOf<RegionModel>()
         val failed = mutableSetOf<RegionModel>()
         val total = pending.size + completed.size
+        fun weight(id:String) = (weights[id] ?: 1).coerceAtLeast(1).toLong()
+        val units = (pending + completed).sumOf(::weight).coerceAtLeast(1)
+        var base = completed.sumOf(::weight)
         var totals = initial
         var errors = 0
         var unreadable = 0
         for ((index, id) in pending.withIndex()) {
             currentCoroutineContext().ensureActive()
             val position = completed.size + index
+            val prefix = base
+            base += weight(id)
             fun report(part: Float, message: String) =
-                progress((position + part.coerceIn(0f, .999f)) / total, "${position+1}/$total · $message")
+                progress((prefix + part.coerceIn(0f, .999f)*weight(id)) / units, "${position+1}/$total · $message")
             report(0f, "사진과 필요한 모델 확인 중")
             val outcome = try {
                 val trip = load(id)
@@ -92,6 +101,7 @@ internal class LibraryReanalysis(
                     AnalysisTotals(skipped = 1)
                 } else {
                     val plan = planFor(trip)
+                    val modelStart = System.nanoTime()
                     val needed = plan.values.distinct().filterNot { it in ready }
                     for ((i, model) in needed.withIndex()) {
                         if (model in failed) continue
@@ -110,10 +120,16 @@ internal class LibraryReanalysis(
                         continue
                     }
                     currentCoroutineContext().ensureActive()
+                    val started=System.nanoTime()
+                    val wait=(started-modelStart)/1_000_000
                     val from = if (needed.isEmpty()) 0f else .35f
                     refresh(trip, plan) { n, count ->
-                        report(from + (1f - from) * n / count.coerceAtLeast(1), "사진 분석 · $n/$count")
-                    }
+                        val elapsed = (System.nanoTime()-started)/1_000_000
+                        val eta = if(n>=5 && elapsed>=2000 && n<count)
+                            " · 이 여행 약 "+(elapsed*(count-n)/n/1000+1)+"초 남음" else ""
+                        val info = if(n==count) "추천 구성·저장 중" else "사진 분석 · $n/$count$eta"
+                        report(from + (.98f - from) * n / count.coerceAtLeast(1),info)
+                    }.let { it.copy(modelMs=it.modelMs+wait) }
                 }
             } catch (e: CancellationException) { throw e }
               catch (e: PhotoReadFailure) { unreadable += e.count; errors++; continue }
@@ -125,6 +141,8 @@ internal class LibraryReanalysis(
         val summary = "여행 ${total-errors-totals.skipped}개 · 사진 ${totals.photos}장 · 명소 후보 ${totals.landmarks}장 · 재사용 ${totals.reused}장" +
             (if (totals.identical > 0) " · 동일 사진 ${totals.identical}장" else "") +
             (if (totals.screened > 0) " · 간편 검사 ${totals.screened}장" else "") +
+            (if (totals.sightOnly>0) " · 명소만 ${totals.sightOnly}장" else "") +
+            (if (totals.restored>0) " · 여행 기록에서 ${totals.restored}장" else "") +
             (if (totals.skipped > 0) " · 제외 ${totals.skipped}개" else "")
         if (errors > 0) error(buildString {
             append("여행 ${errors}개 재시도 필요")
@@ -132,13 +150,14 @@ internal class LibraryReanalysis(
             if (unreadable > 0) append(" · 사진 ${unreadable}장 분석 불가. 원본과 접근 권한을 확인하세요.")
             append("\n$summary")
         })
-        return "완료 · $summary"
+        return "완료 · $summary\n모델 준비 ${totals.modelMs} ms · 분석 ${totals.analysisMs} ms · 추천·저장 ${totals.selectionMs} ms"
     }
 }
 
 internal class PhotoReadFailure(val count: Int) : Exception()
 
-internal fun libraryReanalysis(context: Context, installedOnly: Boolean = false, precision: Boolean = false, read: suspend (String) -> Trip?) = LibraryReanalysis(
+internal fun libraryReanalysis(context: Context, installedOnly: Boolean = false, precision: Boolean = false, weights:Map<String,Int> = emptyMap(), sightsOnly:Boolean=false, read: suspend (String) -> Trip?) = LibraryReanalysis(
+    weights = weights,
     load = { id -> if (id in TripTrash.ids(context)) null else read(id) },
     planFor = { trip ->
         val all = trip.landmarkPlan()
@@ -151,19 +170,23 @@ internal fun libraryReanalysis(context: Context, installedOnly: Boolean = false,
         if (installedOnly) check(model.verifiedLocal(context)) else model.install(context, progress)
     },
     refresh = { trip, plan, report ->
+        val startTime=System.nanoTime()
+        var timeAnalyzing=0L
         var reused = 0
         var candidates = 0
         var identical = 0
         var screened = 0
         val directory = File(context.filesDir, "trip_memories")
         val pending = File(directory, TripMediaFiles.hash(trip.id)+".pending")
+        val analyzer = PhotoVisualAnalyzer(context, precision=precision).apply { onlyLandmarks=sightsOnly }
         val store = TripMemoryStore(directory, { PhotoTaste.read(context) }) { items, _, _ ->
+            val analysisStart=System.nanoTime()
             val photos = items.filterNot { it.isVideo }.map { TripMediaFiles.resolveMedia(context, trip.id, it).copy(visualFeatures = null) }
-            val analyzer = PhotoVisualAnalyzer(context, precision=precision)
             val results = AnalysisJournal(pending).use { journal ->
                 analyzer.journal = journal
                 analyzer.analyzePlanned(photos, plan, report)
             }
+            timeAnalyzing=(System.nanoTime()-analysisStart)/1_000_000
             reused = analyzer.reused
             identical = analyzer.identical
             screened = results.count { it.visualFeatures?.run { emptyFrame || faceScreened || landmarkScreened } == true }
@@ -172,10 +195,11 @@ internal fun libraryReanalysis(context: Context, installedOnly: Boolean = false,
             if (misses != 0) throw PhotoReadFailure(misses)
             results
         }
-        store.prepare(trip, refresh = true)
+        store.preparePass(trip, true, analyzer)
         // Commit first. Keep the journal on cancellation, a failed model, or an unreadable original.
         pending.delete()
         AnalysisTotals(photos = trip.allMedia().count { !it.isVideo }, landmarks = candidates, reused = reused,
-            identical = identical, screened = screened)
+            identical = identical, screened = screened, sightOnly=analyzer.sightOnly, restored=analyzer.restored, analysisMs=timeAnalyzing,
+            selectionMs=((System.nanoTime()-startTime)/1_000_000-timeAnalyzing).coerceAtLeast(0))
     }
 )

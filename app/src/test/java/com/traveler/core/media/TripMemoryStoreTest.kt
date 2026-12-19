@@ -35,6 +35,19 @@ class TripMemoryStoreTest {
         }
     }
 
+    @Test fun rankingOnlyNeverReadsMediaAndRejectsIncompleteInputs()=runBlocking {
+        val input=trip(listOf(photo("a",15).copy(isRepresentative=true)))
+        val source=TripMemoryStore(temp.root) { items,_,_ ->
+            items.map { it.copy(visualFeatures=PhotoVisualFeatures(5L,12f,.9f,listOf())) }
+        }
+        val first=source.prepare(input)
+        val offline=TripMemoryStore(temp.root) { _,_,_ -> error("must not decode") }
+        assertEquals(first.memorySnapshot,offline.preparePass(input,true,null,true).memorySnapshot)
+        val different=trip(listOf(photo("b",20)))
+        assertTrue(runCatching { offline.preparePass(different,true,null,true) }.isFailure)
+        assertEquals(first.memorySnapshot,source.snapshot(input.id))
+    }
+
     @Test fun onlyAddedPhotosAreAnalyzedAndManualSelectionIsPreservedOnRefresh() = runBlocking {
         val calls=mutableListOf<List<String>>()
         val forced=mutableListOf<Boolean>()

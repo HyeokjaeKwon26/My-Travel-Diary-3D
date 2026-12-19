@@ -126,7 +126,7 @@ internal object JourneyPhotoCurator {
                     top = score
                     winner = moment.copy(reasons=moment.reasons + buildList {
                         if (pool.moving) add("route")
-                        if (scene.corroborated) add("subject")
+                        if (scene.corroborated) add(if(features?.geographicHint==true) "sightHint" else "subject")
                         else if (scene.matchingTags) add("setting")
                         if (!pool.moving) add(scene.role.key)
                         if (liked) add("preference")

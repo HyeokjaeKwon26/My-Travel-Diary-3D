@@ -27,6 +27,12 @@ class PhotoVisualAnalyzer(private val context: Context, private val useCache: Bo
         private set
     internal var reused = 0
         private set
+    internal var previous: Map<String,SavedPhotoFeatures> = emptyMap()
+    internal val imageKeys = HashMap<String,String>()
+    internal val inferenceKeys = HashMap<String,String>()
+    internal var sightOnly = 0
+    internal var restored = 0
+    internal var onlyLandmarks=false
     private val directory=File(context.cacheDir,"photo_features_v2").apply { mkdirs() }
     private val json=Json { ignoreUnknownKeys=true }
     suspend fun analyze(items: List<MediaItem>, progress: (Int,Int)->Unit = {_,_->}): List<MediaItem> =
@@ -36,6 +42,10 @@ class PhotoVisualAnalyzer(private val context: Context, private val useCache: Bo
                                         progress: (Int,Int)->Unit): List<MediaItem> = withContext(Dispatchers.IO) {
         reused = 0
         identical = 0
+        sightOnly = 0
+        restored = 0
+        imageKeys.clear()
+        inferenceKeys.clear()
         val labeler = lazy { ImageLabeling.getClient(ImageLabelerOptions.DEFAULT_OPTIONS) }
         val detector = lazy {
             FaceDetection.getClient(FaceDetectorOptions.Builder()
@@ -52,32 +62,40 @@ class PhotoVisualAnalyzer(private val context: Context, private val useCache: Bo
             .filterNot { it.isVideo }.mapNotNull { item -> if (plan != null) plan[item.id] else item.location?.let(RegionModel::suggested) }
             .groupingBy { it }.eachCount().filterValues { it >= 64 }.keys
         val vision=LandmarkVision(context, large)
-        suspend fun infer(bitmap: Bitmap, initial: PhotoVisualFeatures, region: RegionModel?,
+        // At most two buffers in flight on a normal phone, three with the extra prefetch slot.
+        val packer by lazy { LandmarkPixels() }
+        val buffers = java.util.concurrent.ArrayBlockingQueue<java.nio.ByteBuffer>(3)
+        fun pack(bitmap: Bitmap) = packer.fill(bitmap,buffers.poll() ?: LandmarkPixels.buffer())
+        suspend fun infer(bitmap: Bitmap, rgb:java.nio.ByteBuffer?, initial: PhotoVisualFeatures, region: RegionModel?,
                           item: MediaItem, firstPass: Task<List<ImageLabel>>?, protect: Boolean): PhotoVisualFeatures {
             var features = initial
             // Launch independent ML Kit tasks on one immutable bitmap. Drain both even
             // when the job was cancelled before releasing the pixels or closing clients.
             currentCoroutineContext().ensureActive()
-            val scene = firstPass ?: try {
+            val needFace = !(initial.facesComputed || (initial.faceScreened && !protect && !precision))
+            check(!onlyLandmarks || (initial.labelsComputed && !needFace)) { "사진이 변경됐습니다." }
+            val scene = if (initial.labelsComputed) null else firstPass ?: try {
                 labeler.value.process(InputImage.fromBitmap(bitmap,0))
             } catch (_: Exception) { null }
-            val portrait = try { (if (protect || !staged) detector else scout).value.process(InputImage.fromBitmap(bitmap,0)) }
-                catch (_: Exception) { null }
+            val portrait = if (!needFace) null else try {
+                (if (protect || !staged) detector else scout).value.process(InputImage.fromBitmap(bitmap,0))
+            } catch (_: Exception) { null }
+            if (initial.labelsComputed && !needFace && region!=null) sightOnly++
             val subject = try {
                 val point = item.location
                 val eligible = staged && !protect && point != null &&
                     item.locationConfidence == com.traveler.core.model.LocationConfidenceLevel.GPS_EXACT
-                // Keep inference overlapped on unlocated photos. A positive geographic hint wins.
-                val skip = region != null && eligible && firstPass != null && runCatching {
-                    val labels = firstPass.result.filter { it.confidence >= .65f }.map { it.text.lowercase() }
-                    PhotoTriage.skipSight(labels, eligible, item.isRepresentative) {
+                val known = initial.labels.takeIf { initial.labelsComputed } ?: runCatching {
+                    firstPass?.result?.filter { it.confidence >= .65f }?.map { it.text.lowercase() }
+                }.getOrNull()
+                val skip = region != null && eligible && known != null &&
+                    PhotoTriage.skipSight(known,true,item.isRepresentative) {
                         WorldPlaces.index == null || WorldPlaces.nearby(checkNotNull(point),500.0).isNotEmpty()
                     }
-                }.getOrDefault(false)
                 if (skip) {
-                    features = features.copy(landmarkScreened=true)
+                    features=features.copy(landmarkScreened=true)
                     null
-                } else region?.let { vision.recognize(it,bitmap)?.takeIf { match -> match.supported(point) } }
+                } else region?.let { vision.recognize(it,bitmap,rgb) }
             } finally {
                 for (task in listOfNotNull(scene, portrait)) {
                     while (!task.isComplete) {
@@ -86,15 +104,15 @@ class PhotoVisualAnalyzer(private val context: Context, private val useCache: Bo
                 }
             }
             currentCoroutineContext().ensureActive()
-            var labelsComputed=false
-            val labels=try {
+            var labelsComputed=initial.labelsComputed
+            val labels=if(labelsComputed) initial.labels else try {
                 checkNotNull(scene).result.also { labelsComputed=true }
                     .filter { it.confidence>=.65f }.sortedByDescending { it.confidence }.take(8).map { it.text.lowercase() }
             } catch(_:Exception) { emptyList() }
             currentCoroutineContext().ensureActive()
             val direct = protect || !staged
             val boxes = runCatching { portrait?.result }.getOrNull()
-            if (!direct && !PhotoTriage.needsPortrait(false, labels, boxes?.size)) {
+            if (needFace) if (!direct && !PhotoTriage.needsPortrait(false, labels, boxes?.size)) {
                 features = features.copy(faceScreened=true)
             } else try {
                 // People in scenery and low-confidence portraits still receive full scoring.
@@ -110,7 +128,7 @@ class PhotoVisualAnalyzer(private val context: Context, private val useCache: Bo
                     PhotoVisualMath.portraitScore(face.smilingProbability, face.leftEyeOpenProbability,
                         face.rightEyeOpenProbability, visible)
                 }
-                features = features.copy(faceCount=faces.size, facesComputed=true,
+                features = features.copy(faceCount=faces.size, facesComputed=true,faceScreened=false,
                     portraitBonus=if (scores.isEmpty()) 0 else scores.average().toInt())
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { /* Keep labels and optical scores if detection is unavailable. */ }
@@ -126,7 +144,10 @@ class PhotoVisualAnalyzer(private val context: Context, private val useCache: Bo
             features=features.copy(category=category,labels=labels,labelsComputed=labelsComputed)
             if (region != null) {
                 if (plan != null && vision.failed(region)) error("명소 모델을 실행하지 못했습니다.")
-                features=features.copy(subjectCandidate=subject?.name,subjectScore=subject?.score ?: 0f,subjectModel=region.slug)
+                val accepted = if(features.landmarkScreened) null else LandmarkEvidence.resolve(
+                    subject, item.location, item.locationConfidence == com.traveler.core.model.LocationConfidenceLevel.GPS_EXACT, features)
+                features=features.copy(subjectCandidate=accepted?.name, subjectScore=accepted?.score ?: 0f,subjectModel=region.slug,
+                    regionalLabel=subject?.name, regionalScore=subject?.score ?: 0f, geographicHint=accepted!=null && accepted!=subject)
             }
             return features
         }
@@ -144,62 +165,108 @@ class PhotoVisualAnalyzer(private val context: Context, private val useCache: Bo
             data class Frame(val bitmap: Bitmap? = null, val cached: File? = null,
                              val burstKey: String? = null, val saved: PhotoVisualFeatures? = null,
                              val firstPass: Task<List<ImageLabel>>? = null,
-                             val sample: IntArray? = null, val prepared: PhotoVisualFeatures? = null)
+                             val sample: IntArray? = null, val prepared: PhotoVisualFeatures? = null,
+                             val rgb:java.nio.ByteBuffer? = null)
+            // Only the producer reads this list. A match suppresses speculative work, never
+            // the actual inference unless the consumer confirms the corresponding result.
+            val ahead = ArrayDeque<String>()
             fun read(original: Int): Frame {
                 val item = items[original]
                 if (item.isVideo) return Frame()
                 val region = regions[original]
                 val stamp = generation(Uri.parse(item.contentUriString), versions)
-                fun cacheFile(identity: String, legacy: Boolean = false): File {
-                    val prefix = if (legacy) "pixels4|$identity|" else "pixels9|$identity|${item.isRepresentative}|"
-                    val key = TripMediaFiles.hash(prefix +
-                        region?.sha+"|"+item.location?.latitude+"|"+item.location?.longitude)
-                    return File(directory, "$key.json")
+                val strict = precision || item.isRepresentative
+                var base: PhotoVisualFeatures? = null
+                var cached: File? = null
+                fun find(identity:String): PhotoVisualFeatures? {
+                    val imageKey=TripMediaFiles.hash("input9|$identity")
+                    val location="${item.location?.latitude}|${item.location?.longitude}"
+                    val inferenceKey=sightKey(region,item)
+                    imageKeys[item.id]=imageKey
+                    inferenceKeys[item.id]=inferenceKey
+                    val prefix="pixels9|$identity|${item.isRepresentative}|"
+                    fun file(key:String)=File(directory,TripMediaFiles.hash(key)+".json")
+                    val full=file(if(region==null) prefix+"null|$location" else "$prefix$inferenceKey")
+                    cached=full
+                    if(!useCache) return null
+                    val prior=previous[item.id]?.takeIf { it.imageKey==imageKey }
+                    val value=prior?.features
+                    if(value!=null && prior.inferenceKey==inferenceKey &&
+                        PhotoTriage.reusable(value,region?.slug,strict)) {
+                        restored++
+                        return value
+                    }
+                    fun get(path:File):PhotoVisualFeatures? {
+                        val text=if(path.isFile) runCatching { path.readText() }.getOrNull() else null
+                        val raw=text ?: journal?.find(path.nameWithoutExtension) ?: return null
+                        return runCatching { json.decodeFromString<PhotoVisualFeatures>(raw) }.getOrNull()
+                    }
+                    if(value!=null && region!=null && prior.inferenceKey?.startsWith(region.sha+":")==true &&
+                        !value.landmarkScreened && !value.emptyFrame && PhotoTriage.reusable(value,region.slug,strict)) {
+                        val raw=value.regionalLabel?.let { Recognition(it,value.regionalScore) }
+                        val accepted=LandmarkEvidence.resolve(raw,item.location,
+                            item.locationConfidence==com.traveler.core.model.LocationConfidenceLevel.GPS_EXACT,value)
+                        restored++
+                        return value.copy(subjectCandidate=accepted?.name,subjectScore=accepted?.score ?: 0f,
+                            geographicHint=accepted!=null && accepted!=raw)
+                    }
+                    val exact=get(full)
+                    if(exact!=null && PhotoTriage.reusable(exact,region?.slug,strict)) return exact
+                    // Upgrade 8.x/9.0 without assuming that a model result is valid for a new place.
+                    val old=value ?: exact ?: if(region==null)
+                        get(file("pixels4|$identity|null|$location"))
+                    else get(file(prefix+"null|$location")) ?: get(file(prefix+region.sha+"|$location"))
+                    base=old?.takeIf { !it.emptyFrame && (it.labelsComputed || it.facesComputed) }
+                        ?.copy(subjectCandidate=null,subjectScore=0f,subjectModel=null,landmarkScreened=false,regionalLabel=null,regionalScore=0f,geographicHint=false)
+                    if(region==null && base?.let { PhotoTriage.reusable(it,null,strict) }==true) return base
+                    return null
                 }
-                fun hit(file: File): PhotoVisualFeatures? {
-                    if (!useCache) return null
-                    val stored = if (file.isFile) runCatching { file.readText() }.getOrNull() else null
-                    val entry = stored ?: journal?.find(file.nameWithoutExtension) ?: return null
-                    val value = runCatching { json.decodeFromString<PhotoVisualFeatures>(entry) }.getOrNull()
-                        ?: return null
-                    return value.takeIf { PhotoTriage.reusable(it,region?.slug,precision || item.isRepresentative) }
-                }
-                val stamped = stamp?.let { cacheFile(it) }
-                if (stamp != null && stamped != null) {
-                    (hit(stamped) ?: hit(cacheFile(stamp,true)))?.let { return Frame(saved=it) }
-                }
+                if(stamp!=null) find(stamp)?.let { return Frame(saved=it) }
+                if (onlyLandmarks && (stamp==null || base==null || region==null ||
+                    !PhotoTriage.reusable(checkNotNull(base),null,item.isRepresentative))) return Frame()
                 val bitmap = MediaBitmapDecoder.analysisPhoto(context,item) ?: return Frame()
                 var owned = true
                 try {
-                    val digest = if (stamped == null || candidates[original]) pixelKey(bitmap) else null
-                    val cached = stamped ?: cacheFile(checkNotNull(digest))
-                    if (stamped == null) (hit(cached) ?: hit(cacheFile(checkNotNull(digest),true)))?.let {
-                        return Frame(saved=it)
+                    val digest = if (stamp == null || candidates[original]) pixelKey(bitmap) else null
+                    if(stamp==null) find(checkNotNull(digest))?.let { return Frame(saved=it) }
+                    val burstKey = digest?.let { "$it|${inferenceKeys[item.id]}" }
+                    val repeated = burstKey!=null && burstKey in ahead
+                    if (burstKey!=null && !repeated) {
+                        if (ahead.size==16) ahead.removeFirst()
+                        ahead.addLast(burstKey)
                     }
-                    val burstKey = digest?.let { "$it|${region?.slug}|${item.location?.latitude}|${item.location?.longitude}" }
+                    if(base!=null) return Frame(bitmap,cached,burstKey,prepared=base,
+                        rgb=if(region!=null && !repeated) pack(bitmap) else null).also { owned=false }
                     val small=Bitmap.createScaledBitmap(bitmap,64,64,true)
                     val pixels=IntArray(64*64)
                     try { small.getPixels(pixels,0,64,0,0,64,64) } finally { if(small!==bitmap) small.recycle() }
-                    // Overlap the NEXT scene scan with the current landmark model. Don't start
-                    // speculative ML on a burst: the prior frame may cover it already.
-                    val firstPass = if (candidates[original] || region == null || !staged ||
-                        PhotoTriage.emptyFrame(pixels,item.isRepresentative)) null else try {
-                        labeler.value.process(InputImage.fromBitmap(bitmap,0)).also { job ->
-                            while (!job.isComplete) {
-                                try { Tasks.await(job) } catch (_: Exception) { /* wait for safe hand-off */ }
-                            }
-                        }
+                    val prepare = !repeated && !PhotoTriage.emptyFrame(pixels,item.isRepresentative)
+                    // For small albums and bursts, let labels, faces and the landmark model run
+                    // together. Waiting here would serialize two independent stages.
+                    val firstPass = if (!prepare || region==null || !staged || candidates[original]) null else try {
+                        labeler.value.process(InputImage.fromBitmap(bitmap,0))
                     } catch (_: Exception) { null }
-                    val prepared = if (candidates[original]) null else PhotoVisualMath.extract(pixels,64,64)
-                    return Frame(bitmap,cached,burstKey,firstPass=firstPass,sample=pixels,prepared=prepared)
-                        .also { owned=false }
+                    try {
+                        val prepared = if (prepare) PhotoVisualMath.extract(pixels,64,64) else null
+                        val rgb = if (prepare && region!=null) pack(bitmap) else null
+                        return Frame(bitmap,cached,burstKey,firstPass=firstPass,sample=pixels,prepared=prepared,rgb=rgb)
+                            .also { owned=false }
+                    } finally {
+                        // A cancelled channel may immediately recycle this frame.
+                        if (firstPass!=null) while (!firstPass.isComplete) {
+                            try { Tasks.await(firstPass) } catch (_: Exception) { /* drain before release */ }
+                        }
+                    }
                 } finally { if (owned) bitmap.recycle() }
             }
             var completed = 0
             val order = items.indices.sortedWith(compareBy<Int> { regions[it]?.ordinal ?: -1 }.thenBy { items[it].timestampEpochMs })
             analyzeWindow(order, { index ->
                 try { read(index) } catch (e: CancellationException) { throw e } catch (_: Exception) { Frame() }
-            }, { it.bitmap?.recycle() }) { original, frame ->
+            }, { frame ->
+                frame.bitmap?.recycle()
+                frame.rgb?.let { buffers.offer(it) }
+            }, FramePolicy.device(context,order.size)) { original, frame ->
                 progress(completed++,items.size)
                 val item = items[original]
                 if (item.isVideo) return@analyzeWindow
@@ -217,14 +284,14 @@ class PhotoVisualAnalyzer(private val context: Context, private val useCache: Bo
                         }
                         if (matching != null) identical++
                         val features = matching ?: run {
-                            val pixels=checkNotNull(frame.sample)
-                            var features=frame.prepared ?: PhotoVisualMath.extract(pixels,64,64)
-                            if (useCache && !precision && PhotoTriage.emptyFrame(pixels,item.isRepresentative)) {
+                            val pixels=frame.sample
+                            var features=frame.prepared ?: PhotoVisualMath.extract(checkNotNull(pixels),64,64)
+                            if (useCache && !precision && pixels!=null && PhotoTriage.emptyFrame(pixels,item.isRepresentative)) {
                                 features = features.copy(emptyFrame=true, subjectModel=region?.slug)
                             } else {
                                 val protect = item.isRepresentative ||
                                     (candidates[original] && bursts.sensitiveNeighbor(features))
-                                features = infer(bitmap, features, region, item, frame.firstPass, protect)
+                                features = infer(bitmap, frame.rgb, features, region, item, frame.firstPass, protect)
                             }
                             bursts.remember(burstKey, features)
                             features
@@ -258,7 +325,7 @@ class PhotoVisualAnalyzer(private val context: Context, private val useCache: Bo
 
     // A scoped MediaStore generation is invalidated even by edits within the same second.
     // Unversioned providers are validated against the actual model input.
-    private fun generation(uri: Uri, versions: MutableMap<String,String>): String? {
+    internal fun generation(uri: Uri, versions: MutableMap<String,String>): String? {
         if (android.os.Build.VERSION.SDK_INT >= 27 && uri.authority == context.packageName+".fileprovider") {
             // Only trust this app's private files. A failed open must fall through to a real read.
             return runCatching {

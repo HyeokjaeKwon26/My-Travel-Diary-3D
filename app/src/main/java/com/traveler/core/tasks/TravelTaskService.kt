@@ -101,8 +101,21 @@ class TravelTaskService : Service() {
     }
     private suspend fun reanalyze(task: TravelTask): String {
         val repo = TripRepositoryImpl(TravelerDatabase.getDatabase(this))
-        return libraryReanalysis(this, installedOnly = task.kind == INITIAL_CURATE,
-            precision = task.options["precision"] == "true") { repo.getTripById(it) }.run(
+        if (task.options["ranking"]=="true") {
+            val id=task.trips.single()
+            check(id !in TripTrash.ids(this))
+            val trip=checkNotNull(repo.getTripById(id))
+            val store=tripMemoryStore(this,id)
+            val before=store.snapshot(id)
+            val after=store.preparePass(trip,true,null,rankingOnly=true).memorySnapshot
+            val changed=after?.selections.orEmpty().count { (name,picks) ->
+                before?.selections?.get(name)?.map { it.mediaId } != picks.map { it.mediaId }
+            }
+            TravelTasks.update(this,task.id) { it.copy(completed=listOf(id)) }
+            return if(changed==0) "추천 사진과 순서가 같습니다." else "영상 길이 ${changed}종의 추천을 바꿨습니다. 직전 구성으로 되돌릴 수 있습니다."
+        }
+        return libraryReanalysis(this, installedOnly = task.kind == INITIAL_CURATE || task.options["local"]=="true",
+            precision = task.options["precision"] == "true", weights=task.workSizes, sightsOnly=task.options["sights"]=="true") { repo.getTripById(it) }.run(
             task.trips, task.completed, task.analysis ?: AnalysisTotals(),
             progress = { ratio, text -> progress(task.id, ratio, text) },
             checkpoint = { id, totals ->
