@@ -96,7 +96,7 @@ import java.util.Date
                                 if (BackupCatalog.needsCopy(context,requireNotNull(repo.getTripById(row.id)))) row.id else null
                             }.toSet()
                         }
-                        message="새로 백업할 여행 ${selected.size}개 · 기록과 영상 편집 내역 기준"
+                        message="새로 백업할 여행 ${selected.size}개 · 기록·편집·사진 원본 대조, 확인 불가 포함"
                     } catch(e:CancellationException){throw e}
                     catch(_:Exception){message="변경 내역을 확인하지 못했습니다."}
                     finally {busy=false}

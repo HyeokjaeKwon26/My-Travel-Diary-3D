@@ -33,7 +33,8 @@ object SharedRouteGeometry {
         }
     }
 
-    fun path(segment: MovementSegment): List<GeoPoint> {
+    internal fun fixes(segment: MovementSegment): List<com.traveler.core.model.LocationPoint> {
+        if (segment.rawPoints.size < 2) return segment.rawPoints
         val raw=segment.rawPoints.sortedBy { it.timestampEpochMs }.distinctBy { it.timestampEpochMs }
         val rejected=raw.indices.filter { i ->
             if(i==0 || i==raw.lastIndex) false else {
@@ -46,8 +47,18 @@ object SharedRouteGeometry {
                     GeodesicUtils.distanceMeters(p.coordinate,b.coordinate)>maxOf(1000.0,after*speedLimit) &&
                     GeodesicUtils.distanceMeters(a.coordinate,b.coordinate)<500.0
             }
-        }.map { raw[it].coordinate }.toSet()
-        val observed = cleanHorizontal(segment.simplifiedPoints.ifEmpty { raw.map { it.coordinate } }.filter { it !in rejected })
+        }.toSet()
+        return if (rejected.isEmpty()) raw else raw.filterIndexed { i, _ -> i !in rejected }
+    }
+
+    fun path(segment: MovementSegment): List<GeoPoint> = path(segment, fixes(segment))
+
+    internal fun path(segment: MovementSegment, fixes: List<com.traveler.core.model.LocationPoint>): List<GeoPoint> {
+        val observed = cleanHorizontal(
+            if (segment.simplifiedPoints.isEmpty() || fixes.size != segment.rawPoints.size ||
+                (segment.simplifiedPoints.size <= 2 && fixes.size > 2))
+                fixes.map { it.coordinate } else segment.simplifiedPoints
+        )
         return if (segment.effectiveMode == TransportMode.AIRPLANE && observed.size <= 2) {
             WebMercator.generateGreatCirclePath(segment.startPoint, segment.endPoint, 64)
         } else observed.ifEmpty { listOf(segment.startPoint, segment.endPoint) }

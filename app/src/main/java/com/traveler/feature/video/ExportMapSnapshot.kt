@@ -4,11 +4,15 @@ import android.content.Context
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.File
+import com.traveler.feature.map.renderer.TravelMapRenderModel
 
 /** Freeze the allowed local cache before encoding, so live eviction/downloads cannot
  * change the map halfway through a video. No route-wide requests to public tile servers. */
 object ExportMapSnapshot {
-    suspend fun create(context: Context, onProgress: (Float)->Unit): File {
+    suspend fun create(context: Context, onProgress: (Float)->Unit) = create(context,null,onProgress)
+
+    internal suspend fun create(context: Context, model: TravelMapRenderModel?, onProgress: (Float)->Unit): File {
+        val area = model?.let { FilmTileArea(it) }
         val dir=File(TravelVideoExporter.getExportTempDir(context),"maps_${java.util.UUID.randomUUID()}").apply { mkdirs() }
         try {
             val source=File(context.cacheDir,"street_maps_v1")
@@ -17,7 +21,7 @@ object ExportMapSnapshot {
             val pinned=com.traveler.feature.map.environment.RoutePack.folder(context)
             for (tile in pinned.listFiles().orEmpty()) {
                 currentCoroutineContext().ensureActive()
-                if (tile.extension!="mvt" || tile.length() !in 1L..3_145_728L) continue
+                if (area?.contains(tile.name)==false || tile.extension!="mvt" || tile.length() !in 1L..3_145_728L) continue
                 val target=File(dir,tile.name)
                 try { java.nio.file.Files.createLink(target.toPath(),tile.toPath()) }
                 catch (_:Exception) {
@@ -25,7 +29,7 @@ object ExportMapSnapshot {
                 }
             }
             val files=source.listFiles().orEmpty().filter { (it.extension=="png" && it.length()<=1_048_576) || (it.extension=="mvt" && it.length()<=3_145_728) }
-                .sortedByDescending { it.lastModified() }
+                .filter { area?.contains(it.name) != false }.sortedByDescending { it.lastModified() }
             val bytes=LongArray(2)
             for((index,file) in files.withIndex()) {
                 currentCoroutineContext().ensureActive()

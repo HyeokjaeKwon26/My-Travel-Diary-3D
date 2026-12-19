@@ -41,7 +41,7 @@ internal object PhotoHistory {
         val db=TravelerDatabase.getDatabase(c)
         // A journey without a snapshot is rebuilt lazily the next time it opens.
         val restored=rev.before ?: TripMemorySnapshot(1,"",emptyMap(),emptyMap())
-        store.publish(id,restored) { publish ->
+        store.publish(id,restored,db) { publish ->
             val current=store.snapshot(id)
             check(current!=null && snapshotKey(current)==rev.afterKey) { "사진 추천이 달라져 이전 기록으로 덮어쓰지 않았습니다." }
             db.withTransaction {
@@ -56,6 +56,7 @@ internal object PhotoHistory {
                     dao.insertMediaItems(rev.rows)
                     db.tripDao().refreshCount(id)
                 }
+                db.tripDao().recordChange(id,"사진 추천·배치 되돌리기")
                 publish()
             }
             file.delete()

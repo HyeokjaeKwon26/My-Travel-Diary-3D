@@ -148,19 +148,19 @@ class TravelDiaryViewModel(application: Application) : AndroidViewModel(applicat
         _editingVisit.value = null
     }
 
-    fun overrideTransportMode(segmentId: String, newMode: TransportMode) {
+    fun overrideTransportMode(segmentId: String, newMode: TransportMode, remember: Boolean = false) {
         val tripId = currentTripId ?: return
         viewModelScope.launch {
-            repository.updateTransportMode(tripId, segmentId, newMode)
+            repository.editTransport(tripId, segmentId, newMode, remember)
             loadTrip(tripId)
             _editingSegment.value = null
         }
     }
 
-    fun overrideVisitName(visitId: String, newName: String) {
+    fun overrideVisitName(visitId: String, newName: String, remember: Boolean = false) {
         val tripId = currentTripId ?: return
         viewModelScope.launch {
-            repository.updateVisitName(tripId, visitId, newName)
+            repository.editVisit(tripId, visitId, newName, remember)
             loadTrip(tripId)
             _editingVisit.value = null
         }

@@ -21,13 +21,18 @@ import kotlinx.coroutines.withContext
     var omitted by rememberSaveable(trip.id) { mutableStateOf(arrayListOf<String>()) }
     var next by rememberSaveable(trip.id) { mutableStateOf(false) }
     val result by key(trip, omitted, radius) {
-        produceState<Pair<PublicAreas,List<Plate>>?>(null) {
+        produceState<Triple<PublicAreas,List<Plate>,Map<PublicAreas.Exclusion,Int>>?>(null) {
             value = withContext(Dispatchers.IO) {
                 val policy = PublicAreas(trip, omitted.toSet(), radius)
-                val allowed = trip.allMedia().filterNot(policy::blocked).sortedBy { it.timestampEpochMs }
-                policy to allowed.map { p ->
+                val counted = mutableMapOf<PublicAreas.Exclusion,Int>()
+                val allowed = trip.allMedia().filter { p ->
+                    val reason = policy.exclusion(p)
+                    if (reason != null) counted[reason] = counted.getOrDefault(reason, 0) + 1
+                    reason == null
+                }.sortedBy { it.timestampEpochMs }
+                Triple(policy, allowed.map { p ->
                     Plate(trip.id, "", TripMediaFiles.resolveMedia(c,trip.id,p),0)
-                }
+                }, counted)
             }
         }
     }
@@ -48,9 +53,13 @@ import kotlinx.coroutines.withContext
                         }
                     }
                     item {
-                        val total = remember(trip) { trip.allMedia().size }
+                        val counts = result?.third.orEmpty()
+                        val total = counts.values.sum() + frames.size
                         Text(if (result == null) "사진 확인 중" else "전체 "+total+"개 중 "+(total-frames.size)+"개 제외 · 사진 "+frames.size+"장 검토 가능",
                             style=MaterialTheme.typography.titleMedium)
+                        counts.forEach { (reason, count) ->
+                            Text("${reason.label} · ${count}개", style=MaterialTheme.typography.bodySmall)
+                        }
                         Text("다음 화면에서 공개할 사진만 선택하세요. 지도, 지명, 촬영 정보는 저장하지 않습니다. 사진 속 얼굴과 글자는 직접 확인해 주세요.")
                     }
                     if (result?.first?.choices?.isNotEmpty()==true) item { Text("추가로 가릴 장소") }

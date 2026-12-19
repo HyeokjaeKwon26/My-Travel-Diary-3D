@@ -191,6 +191,8 @@ internal class ImageReel(private val context: Context, images: List<MediaItem>, 
         } finally { close() }
     }
     suspend fun movie(file:File,progress:(Float)->Unit) {
-        check(TravelVideoEncoder(context,this).encodeToMp4(file,720,1280,30,includeMusic=true,onProgress=progress))
+        check(TravelVideoEncoder(context,this).encodeToMp4(file,720,1280,30,includeMusic=true) { progress(it * .98f) })
+        com.traveler.feature.video.FinishedFilmAudit.verify(file,720,1280,30,seconds,true)
+        progress(1f)
     }
 }

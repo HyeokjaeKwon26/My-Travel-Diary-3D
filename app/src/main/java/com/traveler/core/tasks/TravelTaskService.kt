@@ -216,6 +216,11 @@ class TravelTaskService : Service() {
                 val source = movieModel(resolved)
                 val edit = task.options["filmEdit"]?.let { FilmEdit.decode(it) }
                 val model = if (edit == null) source else source.applyEdit(profile, edit)
+                task.options["planSeal"]?.let { expected ->
+                    val plan = planFilm(resolved, source, profile, task.options["privacy"] != "false", edit,
+                        followMusic = task.options["music"] != "false" && task.options["followMusic"] == "true")
+                    check(plan.signature() == expected) { "예약 후 여행이나 사진이 변경됐습니다. 미리보기를 확인하고 다시 제작하세요." }
+                }
                 val file = TravelVideoExporter.exportVideo(this, resolved, model,
                     profile, task.options["music"] != "false",
                     VideoResolution.valueOf(task.options.getValue("resolution")), task.options["privacy"] != "false",

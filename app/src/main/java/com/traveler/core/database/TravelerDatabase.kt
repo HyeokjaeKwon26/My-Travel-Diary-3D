@@ -16,9 +16,9 @@ import com.traveler.core.database.entity.*
         MovementSegmentEntity::class,
         TripMediaEntity::class,
         UserOverrideEntity::class,
-        BookEditEntity::class
+        BookEditEntity::class, MemoryCommit::class, JourneyChange::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = true
 )
 abstract class TravelerDatabase : RoomDatabase() {
@@ -241,6 +241,14 @@ abstract class TravelerDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_7_8 = object : Migration(7,8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS journey_changes (sequence INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, tripId TEXT NOT NULL, event TEXT NOT NULL, atMillis INTEGER NOT NULL)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_journey_changes_tripId ON journey_changes(tripId)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS memory_commits (journey TEXT NOT NULL PRIMARY KEY, token TEXT NOT NULL)")
+            }
+        }
+
         fun getDatabase(context: Context): TravelerDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -248,7 +256,16 @@ abstract class TravelerDatabase : RoomDatabase() {
                     TravelerDatabase::class.java,
                     "traveler_database.db"
                 )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+                .addCallback(object : RoomDatabase.Callback() {
+                    override fun onOpen(db: SupportSQLiteDatabase) {
+                        val dir = java.io.File(context.applicationContext.filesDir,"trip_memories")
+                        com.traveler.core.media.MemoryRecovery.recover(dir) { key ->
+                            db.query("SELECT token FROM memory_commits WHERE journey=?", arrayOf(key))
+                                .use { if (it.moveToFirst()) it.getString(0) else null }
+                        }
+                    }
+                })
                 .build()
                 INSTANCE = instance
                 instance

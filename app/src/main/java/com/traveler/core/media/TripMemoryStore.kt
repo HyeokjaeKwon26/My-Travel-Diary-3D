@@ -12,6 +12,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import androidx.room.withTransaction
+import com.traveler.core.database.TravelerDatabase
+import com.traveler.core.database.entity.MemoryCommit
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -41,12 +44,17 @@ class TripMemoryStore(
         // Bounded stripes keep unrelated diaries readable during a large analysis.
         private val writers = Array(64) { Mutex() }
         private fun writer(id:String) = writers[Math.floorMod(id.hashCode(),writers.size)]
+        internal fun sourceKey(p: MediaItem) = TripMediaFiles.hash(
+            "v3|${p.contentUriString}|${p.timestampEpochMs}|${p.mimeType}|${p.location?.latitude}|${p.location?.longitude}|${p.locationConfidence}"
+        )
+        internal fun canRank(saved: SavedPhotoFeatures?, p: MediaItem) =
+            saved?.features != null && saved.sourceKey == sourceKey(p)
     }
     private val json = Json { ignoreUnknownKeys = true }
     private fun hash(value: String) = MessageDigest.getInstance("SHA-256").digest(value.toByteArray())
         .fastDigestHex()
     private fun file(id: String) = File(directory, hash(id) + ".json")
-    private fun sourceKey(p: MediaItem) = hash("${p.contentUriString}|${p.timestampEpochMs}|${p.mimeType}")
+    internal var normalSession: PhotoVisualAnalyzer? = null
 
     private fun readSnapshot(target: File) = runCatching {
         json.decodeFromString<TripMemorySnapshot>(target.readText())
@@ -54,38 +62,38 @@ class TripMemoryStore(
 
     internal fun snapshot(id: String) = readSnapshot(file(id))
 
-    // A preview never touches the active snapshot. Swap under the normal writer lock, and
-    // restore it if Room cannot commit. The input digest invalidates stale cache after a crash.
-    internal suspend fun publish(id: String, value: TripMemorySnapshot,
+    internal suspend fun publish(id: String, value: TripMemorySnapshot, db: TravelerDatabase,
                                  transaction: suspend (() -> Unit) -> Unit) = writer(id).withLock {
         directory.mkdirs()
-        val target = file(id)
         val temp = File.createTempFile("rebuild-", ".tmp", directory)
-        val backup = File.createTempFile("previous-", ".tmp", directory)
-        val existed = target.isFile
-        var swapped = false
         try {
             temp.writeText(json.encodeToString(value))
-            if (existed) target.copyTo(backup,overwrite=true)
+            // Open Room first so a previous process's journal has been recovered.
+            db.openHelper.writableDatabase
+            val journal = MemoryRecovery(directory, hash(id))
             currentCoroutineContext().ensureActive()
             withContext(kotlinx.coroutines.NonCancellable) {
+                journal.stage()
                 try {
-                    transaction {
-                        Files.move(temp.toPath(),target.toPath(),StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE)
-                        swapped=true
-                        com.traveler.feature.home.LibraryIndex.changed(id)
+                    db.withTransaction {
+                        var swapped = false
+                        transaction {
+                            Files.move(temp.toPath(),file(id).toPath(),StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE)
+                            swapped = true
+                        }
+                        check(swapped)
+                        db.tripDao().commitMemory(MemoryCommit(journal.key,journal.token))
                     }
-                } catch (failure: Throwable) {
-                    if (swapped && existed) Files.move(backup.toPath(),target.toPath(),
-                        StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE)
-                    else if (swapped) target.delete()
-                    throw failure
+                } catch (e: Throwable) {
+                    journal.finish(false)
+                    throw e
                 }
+                journal.finish(true)
+                com.traveler.feature.home.LibraryIndex.changed(id)
             }
-        } finally { temp.delete(); backup.delete() }
+        } finally { temp.delete() }
     }
 
-    // Browsing the whole library should never start photo analysis or modify the saved selection.
     internal fun withCachedFeatures(trip: Trip): Trip {
         val saved = readSnapshot(file(trip.id)) ?: return trip
         return trip.withMemoryPhotos(trip.allMedia().associate { photo ->
@@ -96,7 +104,7 @@ class TripMemoryStore(
     }
 
     suspend fun prepare(trip: Trip, refresh: Boolean = false, progress: (Int, Int) -> Unit = { _, _ -> }): Trip =
-        preparePass(trip,refresh,null,false,progress)
+        preparePass(trip,refresh,normalSession,false,progress)
 
     internal suspend fun preparePass(trip: Trip, refresh: Boolean, session: PhotoVisualAnalyzer?,
         rankingOnly:Boolean=false, progress:(Int,Int)->Unit={_,_->}):Trip =
@@ -108,7 +116,7 @@ class TripMemoryStore(
             val inputModel = trip.memoryRenderModel()
             val taste = preferences().toSortedMap()
             val input = buildList {
-                add("world-story-45")
+                add("world-story-105")
                 if (taste.isNotEmpty()) add(taste.toString())
                 add(trip.startDateIso); add(trip.endDateIso)
                 inputModel.visits.sortedBy { it.id }.forEach { v ->
@@ -125,7 +133,19 @@ class TripMemoryStore(
             }
             val key = hash(json.encodeToString(input))
             val target = file(trip.id)
-            val saved = readSnapshot(target)
+            val priorSnapshot = readSnapshot(target)
+            // Same full input on upgrade means the location/route did not change. Migrate
+            // the old URI-only key without reopening a single file.
+            val saved = if (priorSnapshot != null && priorSnapshot.inputKey != key &&
+                originals.firstOrNull()?.let { p ->
+                    priorSnapshot.photos[p.id]?.sourceKey == hash("${p.contentUriString}|${p.timestampEpochMs}|${p.mimeType}")
+                } == true &&
+                priorSnapshot.inputKey == hash(json.encodeToString(input.toMutableList().apply { set(0, "world-story-45") }))) {
+                val byId = originals.associateBy { it.id }
+                priorSnapshot.copy(photos = priorSnapshot.photos.mapValues { (id, old) ->
+                    byId[id]?.let { old.copy(sourceKey=sourceKey(it)) } ?: old
+                })
+            } else priorSnapshot
             if (!refresh && saved?.version == 2 && saved.inputKey == key) {
                 return@withLock trip.withMemoryPhotos(originals.associate { p ->
                     p.id to p.copy(visualFeatures = saved.photos[p.id]?.features)
@@ -134,11 +154,11 @@ class TripMemoryStore(
             session?.previous = saved?.photos.orEmpty()
             if (rankingOnly) {
                 require(originals.filterNot { it.isVideo }.all { p ->
-                    saved?.photos?.get(p.id)?.let { it.sourceKey==sourceKey(p) && it.features!=null } == true
+                    canRank(saved?.photos?.get(p.id),p)
                 }) { "분석 기록이 없는 사진이 있습니다. 일반 재분석을 먼저 실행하세요." }
             }
             val needed = if (rankingOnly) emptyList() else originals.filter { p -> refresh || saved?.version == 1 ||
-                (saved?.photos?.get(p.id)?.sourceKey != sourceKey(p) && p.visualFeatures == null) }
+                (saved?.photos?.get(p.id)?.sourceKey != sourceKey(p) && (p.visualFeatures == null || saved?.photos?.containsKey(p.id) == true)) }
             val updated = if (needed.isEmpty()) emptyMap() else analyze(needed, refresh, progress).associateBy { it.id }
             val features = originals.associate { p ->
                 val src=sourceKey(p)

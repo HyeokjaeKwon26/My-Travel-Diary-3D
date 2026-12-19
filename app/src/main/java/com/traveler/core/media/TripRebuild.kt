@@ -156,9 +156,10 @@ internal object TripRebuild {
                 for (region in plan.values.distinct()) region.install(c) {
                     progress("${region.title} 모델 준비 · ${(it*100).toInt()}%")
                 }
+                val analyzer=PhotoVisualAnalyzer(c,useCache=false)
                 val engine=TripMemoryStore(staging,{ PhotoTaste.read(c) }) { items,_,_ ->
                     val input=items.filterNot { it.isVideo }.map { TripMediaFiles.resolveMedia(c,id,it).copy(visualFeatures=null) }
-                    PhotoVisualAnalyzer(c,useCache=false).analyzePlanned(input,plan) { n,total ->
+                    analyzer.analyzePlanned(input,plan) { n,total ->
                         progress("사진 분석 중 · $n/$total")
                     }.also { results ->
                         check(results.size==input.size && results.all { it.visualFeatures!=null }) {
@@ -166,7 +167,7 @@ internal object TripRebuild {
                         }
                     }
                 }
-                engine.prepare(next,refresh=true)
+                engine.preparePass(next,true,analyzer)
             } finally {
                 staging.listFiles()?.forEach { it.delete() }
                 staging.delete()
@@ -196,10 +197,39 @@ internal object TripRebuild {
                         check(revised.allMedia().map { it.id }.toSet()==remaining.map { it.id }.toSet())
                         val files=java.nio.file.Files.createTempDirectory(c.cacheDir.toPath(),"subset-").toFile()
                         try {
-                            val features=checkNotNull(ready.memorySnapshot).photos
-                            TripMemoryStore(files,{PhotoTaste.read(c)}) { items,_,_ ->
-                                items.map { it.copy(visualFeatures=features[it.id]?.features) }
-                            }.prepare(revised,true)
+                            val features = checkNotNull(ready.memorySnapshot).photos
+                            val plan = revised.landmarkPlan()
+                            val subset = PhotoVisualAnalyzer(c)
+                            val engine = TripMemoryStore(files,{PhotoTaste.read(c)}) { items,_,_ ->
+                                val photos = items.filterNot { it.isVideo }
+                                val missing = photos.filter { item ->
+                                    val prepared = features[item.id]
+                                    !TripMemoryStore.canRank(prepared,item) ||
+                                        prepared?.inferenceKey != sightKey(plan[item.id],item)
+                                }
+                                val rechecked = if (missing.isEmpty()) emptyMap() else {
+                                    missing.mapNotNull { plan[it.id] }.distinct().forEach { region ->
+                                        region.install(c) { fraction -> progress("${region.title} · ${(fraction*100).toInt()}%") }
+                                    }
+                                    subset.previous = features
+                                    subset.analyzePlanned(missing.map { TripMediaFiles.resolveMedia(c,id,it) },plan) { done,total ->
+                                        progress("선택한 위치 확인 · $done/$total")
+                                    }.associateBy { it.id }
+                                }
+                                photos.map { item ->
+                                    if (item.id in rechecked) {
+                                        val new = rechecked.getValue(item.id)
+                                        checkNotNull(new.visualFeatures) { "사진을 확인하지 못했습니다. 다시 시도하세요." }
+                                        new
+                                    } else {
+                                        val kept = features.getValue(item.id)
+                                        kept.imageKey?.let { subset.imageKeys[item.id] = it }
+                                        kept.inferenceKey?.let { subset.inferenceKeys[item.id] = it }
+                                        item.copy(visualFeatures=kept.features)
+                                    }
+                                }
+                            }
+                            engine.preparePass(revised,true,subset)
                         } finally { files.listFiles()?.forEach { it.delete() };files.delete() }
                     }
                     for (photo in added.filter { it.id in accepted }) {
@@ -209,7 +239,7 @@ internal object TripRebuild {
                         }
                     }
                     currentCoroutineContext().ensureActive()
-                    store.publish(id,checkNotNull(approved.memorySnapshot)) { publish ->
+                    store.publish(id,checkNotNull(approved.memorySnapshot),db) { publish ->
                         check(store.snapshot(id)==previousSnapshot) {
                             "추천 사진이 바뀌었습니다. 변경안을 다시 만들어 주세요."
                         }
@@ -220,6 +250,7 @@ internal object TripRebuild {
                             val priorRows=db.tripMediaDao().getMediaForTrip(id)
                             db.tripMediaDao().insertMediaItems(selected.map { repo.mapMediaItemToEntity(id,it) })
                             db.tripDao().refreshCount(id)
+                        db.tripDao().recordChange(id, "여행 재구성 · ${selected.size}개 변경")
                             PhotoHistory.save(java.io.File(c.filesDir,"trip_memories"),id,previousSnapshot,
                                 checkNotNull(approved.memorySnapshot),priorRows,db.tripMediaDao().getMediaForTrip(id))
                             publish()

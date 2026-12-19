@@ -120,7 +120,7 @@ internal class FolderArchive(private val c:Context,private val root:Uri) {
             val key=sha().apply { update(bytes) }.hex()
             val name="mtd-$key$suffix"
             store(name,key,metaLimit){bytes.inputStream()}
-            BackupCatalog.recordZip(c,resolved,drafts,true,"분할 백업")
+            BackupCatalog.recordZip(c,resolved,drafts,true,"분할 백업",packed)
             name
         }
     }

@@ -179,7 +179,7 @@ fun ExportVideoDialog(
                             if (edit != null) candidates else null, includeMusic && followMusic)
                         Cut(plan.seconds, plan.timeline.marks, plan.photos.size,
                             plan.photos.count { it.routeFraction != null }, plan.photos.take(5).map { it.photo },
-                            sources = plan.photos.map { it.photo }.distinctBy { it.id }).also { memo[profile] = edit to it }
+                            seal = plan.signature(), sources = plan.photos.map { it.photo }.distinctBy { it.id }).also { memo[profile] = edit to it }
                     } catch (e: kotlinx.coroutines.CancellationException) { throw e }
                     catch (e: Exception) { Cut(error = e.message ?: "편집 내용을 확인해 주세요.") }
                 }
@@ -206,6 +206,7 @@ fun ExportVideoDialog(
         runCatching {
             activeTaskId = TravelTasks.enqueue(context, TravelTask(
                 kind = "VIDEO", label = "${trip.title} 영상 제작", trips = listOf(trip.id), options = mapOf(
+                    "planSeal" to requireNotNull(cut).seal,
                     "mapTheme" to movieTheme.id, "profile" to selectedProfile.name, "resolution" to resolution.name, "fps" to fps.toString(), "cinematic" to cinematic.toString(),
                     "aerial" to aerial.toString(), "followMusic" to followMusic.toString(), "music" to includeMusic.toString(), "privacy" to generalizeHomeAddress.toString()) +
                     (edits[selectedProfile]?.let { mapOf("filmEdit" to it.encode()) } ?: emptyMap())))
@@ -436,7 +437,7 @@ fun ExportVideoDialog(
                         Button(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)
                             .fillMaxWidth().heightIn(min = 50.dp)
                             .testTag("studio.action"), shape = RoundedCornerShape(16.dp),
-                            enabled = state != VideoExportState.Idle || (cut != null && cut.error == null && budget?.short == false && resolution in options),
+                            enabled = state != VideoExportState.Idle || (cut != null && cut.error == null && missing == 0 && budget?.short == false && resolution in options),
                             onClick = {
                                 when (state) {
                                     VideoExportState.Idle -> create()
@@ -465,7 +466,7 @@ fun ExportVideoDialog(
 
 internal data class Cut(val seconds: Float = 0f, val marks: JourneyMarks = JourneyMarks(),
                         val count: Int = 0, val moving: Int = 0, val frames: List<MediaItem> = emptyList(),
-                        val error: String? = null, val sources: List<MediaItem> = emptyList())
+                        val seal: String = "", val error: String? = null, val sources: List<MediaItem> = emptyList())
 internal fun clockText(seconds: Float?): String = seconds?.toInt()?.let {
     "%d:%02d".format(java.util.Locale.ROOT, it / 60, it % 60)
 } ?: "–:––"

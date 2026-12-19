@@ -32,10 +32,11 @@ object BackupCatalog {
         val stable = trip.mapMedia { it.copy(visualFeatures = null, contentUriString = "") }
         return TripMediaFiles.hash(json.encodeToString(stable) + json.encodeToString<Map<String, FilmEdit>>(drafts.toSortedMap()))
     }
-    internal fun recordZip(c: Context, trip: Trip, drafts: Map<String,FilmEdit>, verified: Boolean, kind:String="ZIP") {
+    internal fun recordZip(c: Context, trip: Trip, drafts: Map<String,FilmEdit>, verified: Boolean, kind:String="ZIP", media: List<PackedMedia> = emptyList()) {
         val id = trip.id
         check(prefs(c).edit().putLong("last:$id", System.currentTimeMillis())
             .putString("fingerprint:$id", fingerprint(trip, drafts))
+            .putString("contents:$id", contentKey(media))
             .putBoolean("verified:$id", verified).putString("kind:$id",kind)
             .putStringSet("photos:$id", trip.allMedia().mapTo(mutableSetOf()) { it.id }).commit())
     }
@@ -62,10 +63,41 @@ object BackupCatalog {
         }
         return "$label · " + date(last) + note
     }
-    internal fun needsCopy(c:Context,trip:Trip):Boolean {
+    // Archive paths and provider URIs may change without changing file contents.
+    private fun contentKey(media: List<PackedMedia>) = TripMediaFiles.hash(
+        json.encodeToString(media.sortedBy { it.id }.map { it.copy(path = "") })
+    )
+
+    /** Only the explicit changed-trips scan reads originals. Old or unverifiable receipts fail closed. */
+    internal suspend fun needsCopy(c:Context,trip:Trip):Boolean {
         val p = prefs(c)
-        return !p.getBoolean("verified:${trip.id}",false) ||
-            p.getString("fingerprint:${trip.id}",null) != fingerprint(trip,FilmDrafts(c,trip.id).snapshot())
+        if (!p.getBoolean("verified:${trip.id}",false) ||
+            p.getString("fingerprint:${trip.id}",null) != fingerprint(trip,FilmDrafts(c,trip.id).snapshot())) return true
+        val expected = p.getString("contents:${trip.id}",null) ?: return true
+        return withContext(Dispatchers.IO) {
+            try {
+                val buffer = ByteArray(128 * 1024)
+                val items = trip.allMedia().map { photo ->
+                    ensureActive()
+                    val source = TripMediaFiles.resolveMedia(c, trip.id, photo)
+                    MediaMigration.requireIdentity(c,source)
+                    val hash = MessageDigest.getInstance("SHA-256")
+                    var bytes = 0L
+                    TripMediaFiles.openSource(c,source)?.use { input ->
+                        while (true) {
+                            ensureActive()
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            hash.update(buffer,0,count)
+                            bytes += count
+                        }
+                    } ?: return@withContext true
+                    PackedMedia(photo.id, "", bytes, hash.digest().fastDigestHex())
+                }
+                expected != contentKey(items)
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { true }
+        }
     }
     fun retain(c: Context, uri: Uri, write: Boolean = false) {
         runCatching { c.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or

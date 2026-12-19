@@ -128,6 +128,19 @@ class TravelVideoExportAndroidTest {
                 end.recycle()
             }
             file.copyTo(File(context.getExternalFilesDir(null), "modern-landscape.mp4"), overwrite = true)
+            // The same bytes with the wrong delivery specification must never be accepted.
+            val seconds = length / 1000f
+            check(runCatching { FinishedFilmAudit.verify(file,720,1280,30,seconds,true) }.isFailure)
+            check(runCatching { FinishedFilmAudit.verify(file,1280,720,30,seconds + 5f,true) }.isFailure)
+            val broken = File.createTempFile("cut-short-", ".mp4", context.cacheDir)
+            try {
+                file.inputStream().use { input ->
+                    val header = ByteArray(256)
+                    check(input.read(header) == header.size)
+                    broken.writeBytes(header)
+                }
+                check(runCatching { FinishedFilmAudit.verify(broken,1280,720,30,seconds,true) }.isFailure)
+            } finally { broken.delete() }
         } finally {
             decoder.release()
             file.delete()

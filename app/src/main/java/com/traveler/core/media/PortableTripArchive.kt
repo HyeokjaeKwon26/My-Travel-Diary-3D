@@ -100,7 +100,7 @@ object PortableTripArchive {
                     check(actual.digest().contentEquals(expected.digest())) { "저장된 백업 파일이 원본과 다릅니다. 다시 저장하세요." }
                 }
                 currentCoroutineContext().ensureActive()
-                BackupCatalog.recordZip(context, source, drafts, input != null)
+                BackupCatalog.recordZip(context, source, drafts, input != null, media = packed)
             } finally { temp.delete() }
         } }
 

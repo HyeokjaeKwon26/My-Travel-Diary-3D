@@ -63,20 +63,26 @@ class TripRepositoryImpl(
         }.flowOn(Dispatchers.Default)
     }
 
-    override suspend fun getTripById(tripId: String): Trip? = withContext(Dispatchers.IO) {
-        val tripEntity = database.tripDao().getTripById(tripId) ?: return@withContext null
-        val visitEntities = database.visitDao().getVisitsForTrip(tripId)
-        val segmentEntities = database.movementSegmentDao().getSegmentsForTrip(tripId)
-        val mediaEntities = database.tripMediaDao().getMediaForTrip(tripId)
+    private data class TripRows(val trip:TripEntity, val visits:List<VisitEntity>,
+        val segments:List<MovementSegmentEntity>, val media:List<TripMediaEntity>,
+        val overrides:List<UserOverrideEntity>, val book:String?)
 
-        // Load durable user overrides with composite key (targetType, targetSourceId) - P1-08
-        val durableOverrides = database.userOverrideDao().getAllOverrides()
-            .associateBy { Pair(it.targetType, it.targetSourceId) }
+    override suspend fun getTripById(tripId: String): Trip? = withContext(Dispatchers.IO) {
+        // A coherent version of all six reads; decoding and grouping stay outside the transaction.
+        val rows = database.withTransaction {
+            val head = database.tripDao().getTripById(tripId) ?: return@withTransaction null
+            TripRows(head, database.visitDao().getVisitsForTrip(tripId),
+                database.movementSegmentDao().getSegmentsForTrip(tripId),
+                database.tripMediaDao().getMediaForTrip(tripId),
+                database.userOverrideDao().getAllOverrides(), database.tripDao().bookContent(tripId))
+        } ?: return@withContext null
+        val (tripEntity,visitEntities,segmentEntities,mediaEntities) = rows
+        val durableOverrides = rows.overrides.associateBy { Pair(it.targetType, it.targetSourceId) }
 
         // Map domain objects (using persisted timezone identifiers & durable overrides)
         val visits = visitEntities.map { v ->
             val durableNameOverride = durableOverrides[Pair("VISIT_NAME", v.sourceId)]?.overrideValue
-            val effectivePlaceName = durableNameOverride ?: v.placeName
+            val effectivePlaceName = if (v.isUserOverride) v.placeName else durableNameOverride ?: v.placeName
             val isOverridden = durableNameOverride != null || v.isUserOverride
             Visit(
                 id = v.sourceId,
@@ -103,7 +109,7 @@ class TripRepositoryImpl(
             val geomProvenance = try { GeometryProvenance.valueOf(s.geometryProvenance) } catch (_: Exception) { GeometryProvenance.UNKNOWN }
 
             val durableOverride = durableOverrides[Pair("SEGMENT_TRANSPORT", s.sourceId)]?.overrideValue
-            val overrideStr = durableOverride ?: s.userOverrideTransportMode
+            val overrideStr = s.userOverrideTransportMode ?: durableOverride
             val overrideMode = overrideStr?.let {
                 try { TransportMode.valueOf(it) } catch (_: Exception) { null }
             }
@@ -179,7 +185,7 @@ class TripRepositoryImpl(
             countries = parseJsonStringList(tripEntity.countriesJson),
             days = days,
             uncertainDateMedia = uncertainDateMediaList,
-            bookEdits = database.tripDao().bookContent(tripId)?.let { json.decodeFromString<BookEdits>(it) } ?: BookEdits(),
+            bookEdits = rows.book?.let { json.decodeFromString<BookEdits>(it) } ?: BookEdits(),
             totalMediaCount = tripEntity.totalMediaCount,
             createdAtEpochMs = tripEntity.createdAtEpochMs,
             visitSummary = TripVisitSummary.from(visits.sortedWith(
@@ -331,6 +337,7 @@ class TripRepositoryImpl(
             val clean = title.trim()
             require(clean.isNotEmpty() && (clean.length <= 100 || clean == old.title.trim()))
             check(dao.rename(id, clean) == 1)
+            if (old.title != clean) dao.recordChange(id,"여행 제목 변경")
             editBook(id) { current ->
                 current.copy(tripSubtitle = subtitle?.trim(), subtitleEnglish = english)
             }
@@ -341,6 +348,7 @@ class TripRepositoryImpl(
         check(dao.getTripById(tripId) != null) { "여행을 찾을 수 없습니다." }
         val before = dao.bookContent(tripId)?.let { json.decodeFromString<BookEdits>(it) } ?: BookEdits()
         val next = transform(before)
+        if (before != next) dao.recordChange(tripId, if (next.tripSubtitle != before.tripSubtitle) "부제 변경" else "일기·사진책 편집")
         if (next == BookEdits()) dao.deleteBookContent(tripId)
         else dao.putBookContent(BookEditEntity(tripId, json.encodeToString(next)))
         com.traveler.feature.home.LibraryIndex.changed(tripId)
@@ -353,6 +361,8 @@ class TripRepositoryImpl(
             database.tripMediaDao().deleteMediaForTrip(tripId)
             database.movementSegmentDao().deleteSegmentsForTrip(tripId)
             database.visitDao().deleteVisitsForTrip(tripId)
+            database.tripDao().clearChanges(tripId)
+            database.tripDao().clearCommit(com.traveler.core.media.TripMediaFiles.hash(tripId))
             database.tripDao().deleteTrip(tripId)
         }
         com.traveler.feature.home.LibraryIndex.changed(tripId)
@@ -371,10 +381,14 @@ class TripRepositoryImpl(
         }
     }
 
-    override suspend fun updateVisitName(tripId: String, visitSourceId: String, name: String) = withContext(Dispatchers.IO) {
+    override suspend fun updateVisitName(tripId: String, visitSourceId: String, name: String) =
+        editVisit(tripId, visitSourceId, name, true)
+
+    suspend fun editVisit(tripId: String, visitSourceId: String, name: String, remember: Boolean) = withContext(Dispatchers.IO) {
         database.withTransaction {
             database.visitDao().updateVisitName(tripId, visitSourceId, name)
-            database.userOverrideDao().insertOverride(
+            database.tripDao().recordChange(tripId, if (remember) "장소 이름 변경 · 같은 원본에 적용" else "장소 이름 변경 · 이 여행만")
+            if (remember) database.userOverrideDao().insertOverride(
                 UserOverrideEntity(
                     id = "VISIT_NAME:$visitSourceId",
                     targetType = "VISIT_NAME",
@@ -386,10 +400,14 @@ class TripRepositoryImpl(
         com.traveler.feature.home.LibraryIndex.changed(tripId)
     }
 
-    override suspend fun updateTransportMode(tripId: String, segmentSourceId: String, mode: TransportMode) = withContext(Dispatchers.IO) {
+    override suspend fun updateTransportMode(tripId: String, segmentSourceId: String, mode: TransportMode) =
+        editTransport(tripId, segmentSourceId, mode, true)
+
+    suspend fun editTransport(tripId: String, segmentSourceId: String, mode: TransportMode, remember: Boolean) = withContext(Dispatchers.IO) {
         database.withTransaction {
             database.movementSegmentDao().updateTransportMode(tripId, segmentSourceId, mode.name)
-            database.userOverrideDao().insertOverride(
+            database.tripDao().recordChange(tripId, "이동 수단 · ${mode.displayName}" + if (remember) " · 같은 원본에 적용" else " · 이 여행만")
+            if (remember) database.userOverrideDao().insertOverride(
                 UserOverrideEntity(
                     id = "SEGMENT_TRANSPORT:$segmentSourceId",
                     targetType = "SEGMENT_TRANSPORT",
@@ -402,13 +420,17 @@ class TripRepositoryImpl(
     }
 
     override suspend fun updateMediaVisit(tripId: String, mediaKey: String, visitSourceId: String?) = withContext(Dispatchers.IO) {
-        database.tripMediaDao().updateMediaVisit(tripId, mediaKey, visitSourceId)
+        database.withTransaction {
+            database.tripMediaDao().updateMediaVisit(tripId, mediaKey, visitSourceId)
+            database.tripDao().recordChange(tripId, "사진 위치 변경")
+        }
         com.traveler.feature.home.LibraryIndex.changed(tripId)
     }
 
     override suspend fun setRepresentativeMedia(tripId: String, mediaKey: String, isRepresentative: Boolean) = withContext(Dispatchers.IO) {
         database.withTransaction {
             database.tripMediaDao().updateRepresentative(tripId, mediaKey, isRepresentative)
+            database.tripDao().recordChange(tripId, if (isRepresentative) "대표 사진 지정" else "대표 사진 해제")
             database.userOverrideDao().insertOverride(
                 UserOverrideEntity(
                     id = "MEDIA_REPRESENTATIVE:$mediaKey",
@@ -558,19 +580,21 @@ class TripRepositoryImpl(
                 val daySegments = segmentsGroupedByDate[dateStr] ?: emptyList()
                 val dayPhotos = mediaByDay[dateStr] ?: emptyList()
 
+                val byVisit = dayPhotos.groupBy { it.matchedVisitId }
+                val bySegment = dayPhotos.groupBy { it.matchedSegmentId }
                 val emittedMediaIds = mutableSetOf<String>()
                 val sameDayVisitIds = dayVisits.map { it.id }.toSet()
                 val sameDaySegmentIds = daySegments.map { it.id }.toSet()
 
                 // 1. Visit items on this day
                 val visitItems = dayVisits.map { v ->
-                    val vPhotos = dayPhotos.filter { it.matchedVisitId == v.id && emittedMediaIds.add(it.id) }
+                    val vPhotos = byVisit[v.id].orEmpty().filter { emittedMediaIds.add(it.id) }
                     TripDayItem.VisitItem(v, vPhotos)
                 }
 
                 // 2. Movement items on this day
                 val movementItems = daySegments.map { s ->
-                    val sPhotos = dayPhotos.filter { it.matchedSegmentId == s.id && emittedMediaIds.add(it.id) }
+                    val sPhotos = bySegment[s.id].orEmpty().filter { emittedMediaIds.add(it.id) }
                     TripDayItem.MovementItem(s, sPhotos)
                 }
 

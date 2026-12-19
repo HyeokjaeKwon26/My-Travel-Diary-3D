@@ -15,7 +15,7 @@ internal class RoutePhotoPosition(private val segment: MovementSegment) {
     }
     private val meters = lengths(path)
     private val total = meters.lastOrNull() ?: 0.0
-    private val fixes = segment.rawPoints.asSequence()
+    private val fixes = SharedRouteGeometry.fixes(segment).asSequence()
         .filter { it.timestampEpochMs in segment.startTimestampEpochMs..segment.endTimestampEpochMs }
         .sortedBy { it.timestampEpochMs }.distinctBy { it.timestampEpochMs }.toMutableList().apply {
             if (isNotEmpty()) {

@@ -117,11 +117,14 @@ object TravelVideoExporter {
             }
         }
         val terrain = com.traveler.core.terrain.JourneyTerrain.load(context,renderModel)
+        val sources = timeline.photoMoments.map { it.photo }.distinctBy { it.id }
+        val missing = FilmBudget.unavailable(context,sources)
+        check(missing == 0) { "원본 ${missing}개를 열 수 없습니다. 사진 접근과 장면 편집을 확인해 주세요." }
         val spec = resolution.select(fps)
         val environment = if (mapTheme.styled)
             com.traveler.feature.map.environment.exportEnvironment(context,safeModel) { onProgress?.invoke(it*.02f) }
             else null
-        val frozenMaps=ExportMapSnapshot.create(context) { onProgress?.invoke(.02f+it*.01f) }
+        val frozenMaps=ExportMapSnapshot.create(context, safeModel) { onProgress?.invoke(.02f+it*.01f) }
         try {
         val basemapStream = context.assets.open("basemap_world.json")
         val renderer = TravelVideoRenderer(
@@ -134,6 +137,8 @@ object TravelVideoExporter {
             streetCacheDirectory = frozenMaps,
             tripStartDateIso = trip.startDateIso, mapTheme = mapTheme
         ).also { it.environment=environment; it.cinematic = cinematic; it.aerial = aerial }
+        val verification = FilmVerification.from(timeline)
+        renderer.verification = verification
         val tempDir = getExportTempDir(context)
         val sanitizedTitle = trip.title.replace(Regex("[^a-zA-Z0-9_-]"), "_")
         val tempFile = File(tempDir, "temp_export_${sanitizedTitle}_${System.currentTimeMillis()}.mp4")
@@ -157,27 +162,17 @@ object TravelVideoExporter {
         )
 
         if (success && tempFile.exists() && tempFile.length() > 1024) {
-            // P0-07 Hard Sanity Gate: Validate MP4 metadata duration
-            val retriever = android.media.MediaMetadataRetriever()
             val actualDurationSeconds = try {
-                retriever.setDataSource(tempFile.absolutePath)
-                val durStr = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)
-                val durMs = durStr?.toLongOrNull() ?: 0L
-                durMs / 1000.0f
+                verification.verify()
+                val needsSound = includeMusic || timeline.photoMoments.any {
+                    it.photo.videoClip?.let { clip -> clip.enabled && clip.originalVolume > 0f } == true
+                }
+                FinishedFilmAudit.verify(tempFile, actualResolution.width, actualResolution.height,
+                    spec.fps, timeline.totalStoryDurationSeconds, needsSound)
             } catch (e: Exception) {
-                if (tempFile.exists()) tempFile.delete()
-                throw IllegalStateException("Video export validation failed: unreadable MP4 metadata", e)
-            } finally {
-                retriever.release()
+                tempFile.delete()
+                throw e
             }
-
-            val intendedDurationSeconds = timeline.totalStoryDurationSeconds
-            val maxTolerance = maxOf(1.5f, intendedDurationSeconds * 0.08f)
-            if (kotlin.math.abs(actualDurationSeconds - intendedDurationSeconds) > maxTolerance || actualDurationSeconds > 3600.0f) {
-                if (tempFile.exists()) tempFile.delete()
-                throw IllegalStateException("Video export timing validation failed: intended $intendedDurationSeconds s, but container reported $actualDurationSeconds s")
-            }
-
             FilmBudget.record(context,actualResolution,spec.fps,actualDurationSeconds,encodeStart)
             onProgress?.invoke(1f)
             tempFile

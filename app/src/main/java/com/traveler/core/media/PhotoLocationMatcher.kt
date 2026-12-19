@@ -19,11 +19,12 @@ object PhotoLocationMatcher {
         rawPoints: List<LocationPoint> = emptyList()
     ): List<MediaItem> {
         val sortedVisits = visits.sortedBy { it.startTimestampEpochMs }
-        val sortedSegments = segments.sortedBy { it.startTimestampEpochMs }
+        val sortedSegments = segments.filterNot { it.isRecordingGap }.sortedBy { it.startTimestampEpochMs }
         val sortedRawPoints = rawPoints.sortedBy { it.timestampEpochMs }
 
+        val paths = java.util.IdentityHashMap<MovementSegment, RouteMatchIndex>()
         return photos.map { photo ->
-            matchSinglePhoto(photo, sortedVisits, sortedSegments, sortedRawPoints)
+            matchSinglePhoto(photo, sortedVisits, sortedSegments, sortedRawPoints, paths)
         }
     }
 
@@ -31,7 +32,8 @@ object PhotoLocationMatcher {
         photo: MediaItem,
         sortedVisits: List<Visit>,
         sortedSegments: List<MovementSegment>,
-        sortedRawPoints: List<LocationPoint>
+        sortedRawPoints: List<LocationPoint>,
+        paths: java.util.IdentityHashMap<MovementSegment, RouteMatchIndex>
     ): MediaItem {
         // If user manually overrode location, preserve user's choice
         if (photo.isUserLocationOverride) {
@@ -73,9 +75,9 @@ object PhotoLocationMatcher {
             // 2. Active MovementSegment at photo timestamp AND route spatial compatibility
             val activeSegment = findIntervalSegment(photoTime, sortedSegments)
             if (activeSegment != null) {
-                val dist = minDistanceToSegment(photo.location, activeSegment)
-                val threshold = if (activeSegment.transport.mode == TransportMode.AIRPLANE) 50000.0 else 3000.0
-                if (dist <= threshold) {
+                val index = paths.getOrPut(activeSegment) { RouteMatchIndex(activeSegment) }
+                val threshold = if (activeSegment.effectiveMode == TransportMode.AIRPLANE) 50000.0 else 3000.0
+                if (index.near(photo.location, threshold)) {
                     return photo.copy(
                         confidenceScore = 0.98f,
                         matchedVisitId = null,
@@ -113,6 +115,7 @@ object PhotoLocationMatcher {
                 location = activeVisit.location,
                 locationConfidence = LocationConfidenceLevel.VISIT_INFERRED,
                 confidenceScore = 0.92f,
+                matchedSegmentId = null,
                 matchedVisitId = activeVisit.id
             )
         }
@@ -120,8 +123,8 @@ object PhotoLocationMatcher {
         // Case 3: Match with MovementSegment via O(log S) interval search
         val activeSegment = findIntervalSegment(photoTime, sortedSegments)
         if (activeSegment != null) {
-            val interpolatedLocation = interpolateAlongSegment(photoTime, activeSegment)
-            val isFlight = activeSegment.transport.mode == TransportMode.AIRPLANE
+            val interpolatedLocation = paths.getOrPut(activeSegment) { RouteMatchIndex(activeSegment) }.at(photoTime)
+            val isFlight = activeSegment.effectiveMode == TransportMode.AIRPLANE
             val confidence = when {
                 isFlight -> 0.70f
                 activeSegment.durationMillis < 30 * 60_000L -> 0.85f
@@ -132,6 +135,7 @@ object PhotoLocationMatcher {
                 location = interpolatedLocation,
                 locationConfidence = LocationConfidenceLevel.TIMELINE_INTERPOLATED,
                 confidenceScore = confidence,
+                matchedVisitId = null,
                 matchedSegmentId = activeSegment.id
             )
         }
@@ -154,6 +158,8 @@ object PhotoLocationMatcher {
                     return photo.copy(
                         location = nearest.coordinate,
                         locationConfidence = LocationConfidenceLevel.TIMELINE_INTERPOLATED,
+                        matchedVisitId = null,
+                        matchedSegmentId = null,
                         confidenceScore = conf
                     )
                 }
@@ -164,6 +170,8 @@ object PhotoLocationMatcher {
         return photo.copy(
             location = null,
             locationConfidence = LocationConfidenceLevel.TIME_ONLY,
+            matchedVisitId = null,
+            matchedSegmentId = null,
             confidenceScore = 0.1f
         )
     }
@@ -207,86 +215,5 @@ object PhotoLocationMatcher {
             }
         }
         return null
-    }
-
-    private fun interpolateAlongSegment(photoTime: Long, segment: MovementSegment): GeoPoint {
-        // P0-04 1: Use timestamped rawPoints when valid
-        if (segment.rawPoints.size >= 2) {
-            for (i in 0 until segment.rawPoints.size - 1) {
-                val p1 = segment.rawPoints[i]
-                val p2 = segment.rawPoints[i + 1]
-                if (photoTime in p1.timestampEpochMs..p2.timestampEpochMs) {
-                    val span = p2.timestampEpochMs - p1.timestampEpochMs
-                    val fraction = if (span > 0) (photoTime - p1.timestampEpochMs).toDouble() / span else 0.0
-                    return GeodesicUtils.interpolate(p1.coordinate, p2.coordinate, fraction.coerceIn(0.0, 1.0))
-                }
-            }
-        }
-
-        // P0-04 2: If rawPoints do not exist but simplifiedPoints contain route geometry:
-        // interpolate by normalized temporal fraction along cumulative path distance
-        val totalSpan = segment.endTimestampEpochMs - segment.startTimestampEpochMs
-        val fraction = if (totalSpan > 0) (photoTime - segment.startTimestampEpochMs).toDouble() / totalSpan else 0.0
-        val clampedFraction = fraction.coerceIn(0.0, 1.0)
-
-        if (segment.simplifiedPoints.size >= 2) {
-            return interpolateAlongPathByFraction(segment.simplifiedPoints, clampedFraction)
-        }
-
-        // P0-04 3: Endpoint fallback
-        return GeodesicUtils.interpolate(segment.startPoint, segment.endPoint, clampedFraction)
-    }
-
-    private fun interpolateAlongPathByFraction(points: List<GeoPoint>, fraction: Double): GeoPoint {
-        if (points.isEmpty()) return GeoPoint(0.0, 0.0)
-        if (points.size == 1 || fraction <= 0.0) return points.first()
-        if (fraction >= 1.0) return points.last()
-
-        val segmentDistances = DoubleArray(points.size - 1)
-        var totalDist = 0.0
-        for (i in 0 until points.size - 1) {
-            val d = GeodesicUtils.distanceMeters(points[i], points[i + 1])
-            segmentDistances[i] = d
-            totalDist += d
-        }
-
-        if (totalDist <= 0.0) return points.first()
-
-        val targetDist = fraction * totalDist
-        var accumulated = 0.0
-        for (i in 0 until points.size - 1) {
-            val nextAccum = accumulated + segmentDistances[i]
-            if (targetDist <= nextAccum) {
-                val segSpan = segmentDistances[i]
-                val segFraction = if (segSpan > 0) (targetDist - accumulated) / segSpan else 0.0
-                return GeodesicUtils.interpolate(points[i], points[i + 1], segFraction.coerceIn(0.0, 1.0))
-            }
-            accumulated = nextAccum
-        }
-        return points.last()
-    }
-
-    private fun minDistanceToSegment(pt: GeoPoint, segment: MovementSegment): Double {
-        // P0-02A: Prefer highest-fidelity observed route coordinates
-        val points = if (segment.rawPoints.isNotEmpty()) segment.rawPoints.map { it.coordinate }
-        else if (segment.simplifiedPoints.isNotEmpty()) segment.simplifiedPoints
-        else listOf(segment.startPoint, segment.endPoint)
-
-        if (points.isEmpty()) return Double.MAX_VALUE
-        if (points.size == 1) return GeodesicUtils.distanceMeters(pt, points[0])
-
-        var minDist = Double.MAX_VALUE
-        for (i in 0 until points.size - 1) {
-            val p1 = points[i]
-            val p2 = points[i + 1]
-            val d = distanceToLineSegmentMeters(pt, p1, p2)
-            if (d < minDist) minDist = d
-        }
-        return minDist
-    }
-
-    private fun distanceToLineSegmentMeters(p: GeoPoint, a: GeoPoint, b: GeoPoint): Double {
-        // P0-02: Geodesic/local segment distance calculation
-        return GeodesicUtils.distancePointToSegmentMeters(p, a, b)
     }
 }

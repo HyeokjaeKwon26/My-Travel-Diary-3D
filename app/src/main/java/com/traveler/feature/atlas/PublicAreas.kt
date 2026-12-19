@@ -30,11 +30,22 @@ internal class PublicAreas(trip: Trip, excluded: Set<String> = emptySet(), priva
         val d = GeodesicUtils.distanceMeters(it, point)
         !d.isFinite() || d <= radius
     }
-    fun blocked(p: MediaItem): Boolean {
-        if (p.isVideo || shield.hidden(p)) return true
-        val point = p.location ?: return true
-        if (p.locationConfidence != LocationConfidenceLevel.GPS_EXACT || near(point)) return true
-        val parent = p.matchedVisitId ?: return false
-        return byId[parent]?.let { near(it.location) } ?: true
+    enum class Exclusion(val label: String) {
+        VIDEO("동영상"), PRIVATE("집·직장 주변"), UNCERTAIN("촬영 위치 불확실"),
+        AREA("출발·도착지 또는 제외한 장소 주변"), UNKNOWN_STOP("확인할 수 없는 방문지")
+    }
+
+    fun blocked(p: MediaItem) = exclusion(p) != null
+
+    fun exclusion(p: MediaItem): Exclusion? {
+        if (p.isVideo) return Exclusion.VIDEO
+        if (shield.hidden(p)) return Exclusion.PRIVATE
+        val point = p.location ?: return Exclusion.UNCERTAIN
+        if (p.locationConfidence != LocationConfidenceLevel.GPS_EXACT || p.isUserLocationOverride ||
+            point.latitude !in -90.0..90.0 || point.longitude !in -180.0..180.0) return Exclusion.UNCERTAIN
+        if (near(point)) return Exclusion.AREA
+        val parent = p.matchedVisitId ?: return null
+        val stop = byId[parent] ?: return Exclusion.UNKNOWN_STOP
+        return if (near(stop.location)) Exclusion.AREA else null
     }
 }

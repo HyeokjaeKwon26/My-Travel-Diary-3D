@@ -6,6 +6,30 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface TripDao {
+    @Insert
+    suspend fun addChange(event:JourneyChange)
+
+    @Query("SELECT * FROM journey_changes WHERE tripId=:id ORDER BY sequence DESC LIMIT 80")
+    fun changes(id:String): Flow<List<JourneyChange>>
+
+    @Query("DELETE FROM journey_changes WHERE tripId=:id AND sequence NOT IN (SELECT sequence FROM journey_changes WHERE tripId=:id ORDER BY sequence DESC LIMIT 80)")
+    suspend fun trimChanges(id:String)
+
+    @Transaction
+    suspend fun recordChange(id:String, event:String) {
+        addChange(JourneyChange(tripId=id,event=event))
+        trimChanges(id)
+    }
+
+    @Query("DELETE FROM journey_changes WHERE tripId=:id")
+    suspend fun clearChanges(id:String)
+
+    @Query("DELETE FROM memory_commits WHERE journey=:key")
+    suspend fun clearCommit(key:String)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun commitMemory(commit: MemoryCommit)
+
     @Query("UPDATE trips SET totalMediaCount = (SELECT COUNT(*) FROM trip_media WHERE tripId = :tripId) WHERE id = :tripId")
     suspend fun refreshCount(tripId: String)
 
@@ -23,7 +47,7 @@ interface TripDao {
 
     @Query("""
         SELECT t.*, v.sourceId AS summaryVisitId,
-               COALESCE(o.overrideValue, v.placeName) AS summaryPlaceName,
+               CASE WHEN v.isUserOverride = 1 THEN v.placeName ELSE COALESCE(o.overrideValue, v.placeName) END AS summaryPlaceName,
                v.latitude AS summaryLatitude, v.longitude AS summaryLongitude,
                v.startTimestampEpochMs AS summaryStart, v.endTimestampEpochMs AS summaryEnd,
                v.timezoneId AS summaryTimezone,

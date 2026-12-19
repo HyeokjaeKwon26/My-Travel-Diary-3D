@@ -295,6 +295,7 @@ fun TravelDiaryScreen(
                                     DiaryIndex(trip) { targetRow = it }
                                     TripSummaryHeader(trip)
                                     PlaceJournal(trip,viewModel::refreshMemories,viewModel::openPhotoDetail) { day, lang -> editingDay=day; draftLanguage=lang }
+                                    DiaryPhotoReview(trip, viewModel::openPhotoDetail)
                                     PhotoCurationPanel(trip) { viewModel.openPhotoDetail(it) }
                                     if (currentBook != null && currentBook.chapters.isNotEmpty()) {
                                         PhotoBookButton(currentBook) { bookOpen = true }
@@ -475,8 +476,8 @@ fun TravelDiaryScreen(
             editingSegment?.let { segment ->
                 EditTransportDialog(
                     currentMode = segment.effectiveMode,
-                    onSelectMode = { newMode ->
-                        viewModel.overrideTransportMode(segment.id, newMode)
+                    onSelectMode = { newMode, shared ->
+                        viewModel.overrideTransportMode(segment.id, newMode, shared)
                     },
                     onDismiss = { viewModel.closeEditTransport() }
                 )
@@ -498,8 +499,8 @@ fun TravelDiaryScreen(
             editingVisit?.let { visit ->
                 EditVisitDialog(
                     currentName = visit.placeName ?: "",
-                    onSave = { newName ->
-                        viewModel.overrideVisitName(visit.id, newName)
+                    onSave = { newName, shared ->
+                        viewModel.overrideVisitName(visit.id, newName, shared)
                     },
                     onDismiss = { viewModel.closeEditVisit() }
                 )
@@ -1022,8 +1023,7 @@ fun FullscreenPhotoDialog(
                     fontSize = 15.sp
                 )
 
-                if(photo.locationConfidence == LocationConfidenceLevel.VISIT_INFERRED && photo.location==null)
-                    Text("같은 방문지의 앞뒤 사진으로 추정 · 원본 GPS 없음",color=Color(0xFFFDE047),fontSize=13.sp)
+                Text(photo.locationEvidence(), color=Color(0xFFFDE047), fontSize=13.sp)
                 photo.visualFeatures?.subjectCandidate?.takeIf { photo.visualFeatures.category != "food" }?.let {
                     Text(if(photo.visualFeatures.geographicHint) "위치와 사진으로 추정 · $it" else "사진 속 명소 후보 · $it",color=Color(0xFF93C5FD),fontSize=13.sp)
                 }
@@ -1053,7 +1053,7 @@ fun FullscreenPhotoDialog(
                             )
                         }
                         Text(
-                            text = "Location Match: ${photo.locationConfidence.name} (${(photo.confidenceScore * 100).toInt()}% confidence)",
+                            text = photo.reviewReason() ?: "위치 근거 · ${photo.locationEvidence()}",
                             color = Color(0xFF86EFAC),
                             fontSize = 12.sp
                         )
@@ -1087,20 +1087,22 @@ fun FullscreenPhotoDialog(
 @Composable
 private fun EditTransportDialog(
     currentMode: TransportMode,
-    onSelectMode: (TransportMode) -> Unit,
+    onSelectMode: (TransportMode, Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
+    var shared by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("이동 수단 변경") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                EditScope(shared) { shared = it }
                 for (mode in TransportMode.entries) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp))
-                            .clickable { onSelectMode(mode) }
+                            .clickable { onSelectMode(mode, shared) }
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -1126,28 +1128,32 @@ private fun EditTransportDialog(
 @Composable
 private fun EditVisitDialog(
     currentName: String,
-    onSave: (String) -> Unit,
+    onSave: (String, Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
     var text by remember { mutableStateOf(currentName) }
+    var shared by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("장소 이름 수정") },
         text = {
-            OutlinedTextField(
+            Column {
+                EditScope(shared) { shared = it }
+                OutlinedTextField(
                 value = text,
                 onValueChange = { text = it },
-                label = { Text("장소 이름") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
+                    label = { Text("장소 이름") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         },
         confirmButton = {
             Button(
                 onClick = {
                     if (text.isNotBlank()) {
-                        onSave(text.trim())
+                        onSave(text.trim(), shared)
                     }
                 }
             ) {

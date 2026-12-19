@@ -37,7 +37,7 @@ internal suspend fun previewAnalysis(c:Context,id:String,precision:Boolean):Anal
     }
     AnalysisPreview(photos.size,valid,partial,photos.size-valid-partial,
         plan.values.distinct().filterNot { it.installed(c) },
-        photos.isNotEmpty() && photos.all { prior?.photos?.get(it.id)?.features!=null })
+        photos.isNotEmpty() && photos.all { TripMemoryStore.canRank(prior?.photos?.get(it.id),it) })
 }
 
 internal fun sightKey(region: RegionModel?, item:com.traveler.core.model.MediaItem):String {

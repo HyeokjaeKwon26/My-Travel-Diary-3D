@@ -94,8 +94,25 @@ internal fun CollectionEditor(frames:List<Plate>, picks:List<Plate>,year:String?
         if (i+delta in keys.indices) keys=ArrayList(keys).apply { add(i+delta, removeAt(i)) }
     }
     var showPoster by rememberSaveable { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf<String?>(null) }
+    var approved by rememberSaveable { mutableStateOf<String?>(null) }
+    fun edition(kind:String) = TripMediaFiles.hash(buildString {
+        appendLine(kind)
+        appendLine(stock.name)
+        order.forEach {
+            appendLine(TripMediaFiles.hash(it.key))
+            appendLine(TripMediaFiles.hash(it.photo.contentUriString))
+        }
+    })
     fun save(uri:android.net.Uri?,video:Boolean,poster:Boolean=false) {
+        val token=approved
+        approved=null
         if (uri==null || job!=null || order.isEmpty()) return
+        val kind=if(poster) "PNG" else if(video) "MP4" else "PDF"
+        if (strict && token != edition(kind)) {
+            message="사진이나 순서가 달라졌습니다. 다시 확인해 주세요."
+            return
+        }
         val frozen=order.toList()
         val paper=stock
         val reel=ImageReel(context,frozen.map { it.photo },paper,year,
@@ -127,6 +144,17 @@ internal fun CollectionEditor(frames:List<Plate>, picks:List<Plate>,year:String?
     val png=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { save(it,false,true) }
     val pdf=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { save(it,false) }
     val movie=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("video/mp4")) { save(it,true) }
+    fun launch(kind:String) {
+        if (strict) approved=edition(kind)
+        when(kind) {
+            "PNG" -> png.launch("travel-print.png")
+            "PDF" -> pdf.launch("photographs.pdf")
+            "MP4" -> movie.launch("photographs.mp4")
+        }
+    }
+    fun request(kind:String) {
+        if (strict) confirm=kind else launch(kind)
+    }
     val title=when {
         strict -> "위치 없이 공유"
         year!=null -> "${year} 연간 하이라이트"
@@ -233,8 +261,8 @@ internal fun CollectionEditor(frames:List<Plate>, picks:List<Plate>,year:String?
                     }
                 } else Row(Modifier.padding(12.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                     OutlinedButton({showPoster=true},Modifier.weight(1f),enabled=order.isNotEmpty()) { Text("포스터") }
-                    OutlinedButton({pdf.launch("photographs.pdf")},Modifier.weight(1f),enabled=order.isNotEmpty()) { Text("화보 PDF") }
-                    Button({movie.launch("photographs.mp4")},Modifier.weight(1f),enabled=order.isNotEmpty()) { Text("음악 영상") }
+                    OutlinedButton({request("PDF")},Modifier.weight(1f),enabled=order.isNotEmpty()) { Text("화보 PDF") }
+                    Button({request("MP4")},Modifier.weight(1f),enabled=order.isNotEmpty()) { Text("음악 영상") }
                 }
             }
         }
@@ -255,10 +283,34 @@ internal fun CollectionEditor(frames:List<Plate>, picks:List<Plate>,year:String?
                     }
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
                         TextButton({showPoster=false}) { Text("닫기",color=Color(stock.ink)) }
-                        Button({showPoster=false;png.launch("travel-print.png")},enabled=picture!=null) { Text("PNG 저장") }
+                        Button({showPoster=false;request("PNG")},enabled=picture!=null) { Text("PNG 저장") }
                     }
                 }
             }
+        }
+        confirm?.let { kind ->
+            val shown=if (kind=="PNG") order.take(4) else order
+            AlertDialog(onDismissRequest={confirm=null}, title={Text("공유 전 마지막 확인")},
+                text={
+                    Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                        Text("$kind · 사진 ${shown.size}장")
+                        Text("여행 제목과 위치 정보는 담지 않습니다. 사진 속 얼굴, 주소와 차량 번호는 그대로 보입니다. 뺄 사진을 눌러 주세요.")
+                        LazyVerticalGrid(GridCells.Adaptive(86.dp),Modifier.heightIn(max=340.dp),
+                            horizontalArrangement=Arrangement.spacedBy(5.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
+                            items(shown.size) { i ->
+                                val p=shown[i]
+                                Box(Modifier.aspectRatio(1f).background(Atlas.well).clickable {
+                                    confirm=null
+                                    inspect=p.key
+                                }) {
+                                    AsyncImage(p.photo.contentUriString,"${i+1}번째 사진 검토",Modifier.matchParentSize(),contentScale=ContentScale.Fit)
+                                    Text((i+1).toString(),Modifier.background(Atlas.pine).padding(3.dp),color=Color.White)
+                                }
+                            }
+                        }
+                    }
+                }, dismissButton={TextButton({confirm=null}) {Text("편집으로")}},
+                confirmButton={Button({confirm=null;launch(kind)},enabled=shown.isNotEmpty()) {Text("확인 후 저장")}})
         }
         inspect?.let { key -> index[key]?.let { p ->
             Dialog({inspect=null},properties=DialogProperties(usePlatformDefaultWidth=false)) {
