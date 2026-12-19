@@ -165,7 +165,7 @@ object PhotoStoryEngine {
         }.groupBy({ it.first }, { it.second })
 
         val anchors = mutableListOf<StoryAnchor>()
-        val sortedSegments = segments.sortedBy { it.endTimestampEpochMs }
+        val sortedSegments = segments.sortedBy { it.endTimestampEpochMs }.distinctBy { it.endTimestampEpochMs }
 
         for (v in visits) {
             val vPhotos = photosByVisit[v.id] ?: emptyList()
@@ -189,7 +189,8 @@ object PhotoStoryEngine {
             var score = 0
 
             // Preceding movement distance (P1-05: arrival after long-distance movement)
-            val precedingSeg = sortedSegments.filter { it.endTimestampEpochMs <= v.startTimestampEpochMs + 60_000L }.maxByOrNull { it.endTimestampEpochMs }
+            val end = sortedSegments.binarySearchBy(v.startTimestampEpochMs + 60_000L) { it.endTimestampEpochMs }
+            val precedingSeg = sortedSegments.getOrNull(if (end >= 0) end else -end - 2)
             val precedingDist = precedingSeg?.distanceMeters ?: 0.0
 
             // Dwell duration signal (up to 2000 points)
@@ -321,10 +322,17 @@ object PhotoStoryEngine {
         profile: StoryDurationProfile = StoryDurationProfile.STANDARD,
         taste: Map<String, Int> = emptyMap()
     ): List<PhotoStoryMoment> {
+        return selectProfiles(visits, segments, allPhotos, listOf(profile), taste).getValue(profile.name)
+    }
+
+    internal fun selectProfiles(
+        visits: List<Visit>, segments: List<MovementSegment>, allPhotos: List<MediaItem>,
+        profiles: List<StoryDurationProfile>, taste: Map<String, Int>
+    ): Map<String, List<PhotoStoryMoment>> {
         val anchors = buildStoryAnchors(visits, segments, allPhotos)
         val allClusters = anchors.flatMap { it.clusters }
 
-        if (allClusters.isEmpty()) return emptyList()
+
 
         // Step 1: Pre-create valid candidate moments per cluster
         val candidateMomentsByCluster = mutableMapOf<String, PhotoStoryMoment>()
@@ -353,9 +361,11 @@ object PhotoStoryEngine {
             }
         }
 
-        if (candidateMomentsByCluster.isEmpty()) return emptyList()
-
-        return JourneyPhotoCurator.select(anchors, candidateMomentsByCluster, visits, segments, profile, taste)
+        val positions = mutableMapOf<String,List<PhotoStoryMoment>>()
+        return profiles.associate { profile ->
+            profile.name to if (candidateMomentsByCluster.isEmpty()) emptyList()
+                else JourneyPhotoCurator.select(anchors, candidateMomentsByCluster, visits, segments, profile, taste, positions)
+        }
     }
 
     /**

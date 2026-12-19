@@ -15,7 +15,7 @@ CERTIFICATES = {
 }
 
 
-def prepare(apk, tag, notes, sdk, output):
+def prepare(apk, tag, notes, sdk, output, arm64=None, single=False):
     build_tools = sorted((sdk / "build-tools").glob("*"), key=lambda p: tuple(int(n) for n in re.findall(r"\d+", p.name)))[-1]
     suffix = ".exe" if os.name == "nt" else ""
     badging = subprocess.check_output([str(build_tools / ("aapt2" + suffix)), "dump", "badging", str(apk)], text=True, encoding="utf-8")
@@ -35,7 +35,9 @@ def prepare(apk, tag, notes, sdk, output):
         raise ValueError("Signing certificate does not match this New app lineage; use its permanent production key")
     with zipfile.ZipFile(apk) as z:
         abis = {n.split('/')[1] for n in z.namelist() if n.startswith('lib/') and n.endswith('.so')}
-    if not {"arm64-v8a", "armeabi-v7a", "x86_64"}.issubset(abis):
+    if single and abis != {"arm64-v8a"}:
+        raise ValueError("Expected an ARM64-only APK")
+    if not single and not {"arm64-v8a", "armeabi-v7a", "x86_64"}.issubset(abis):
         raise ValueError("Use the universal APK for in-app updates")
     if not 0 < apk.stat().st_size <= 512 * 1024 * 1024:
         raise ValueError("APK exceeds updater size limit")
@@ -47,6 +49,13 @@ def prepare(apk, tag, notes, sdk, output):
                     minSdk=int(re.search(r"(?:sdkVersion|minSdkVersion):\s*'?(\d+)", badging)[1]),
                     apkUrl=f"https://github.com/HyeokjaeKwon26/{repo}/releases/download/{quote(tag)}/{quote(apk.name)}",
                     apkBytes=apk.stat().st_size, sha256=digest, notes=notes)
+    if single:
+        return manifest
+    if arm64:
+        device = prepare(arm64, tag, notes, sdk, None, single=True)
+        if any(device[k] != manifest[k] for k in ("applicationId","versionName","versionCode","minSdk")) or apk.name == arm64.name:
+            raise ValueError("APK pair does not match")
+        manifest["variants"] = {"arm64-v8a": {k:device[k] for k in ("apkUrl","apkBytes","sha256")}}
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"Prepared {output}. Upload it as update-next.json alongside {apk.name} in release {tag}.")
@@ -60,5 +69,6 @@ if __name__ == "__main__":
     parser.add_argument("--notes", type=Path, required=True, help="UTF-8 release notes")
     parser.add_argument("--sdk", type=Path, default=Path(os.environ.get("ANDROID_HOME", os.environ.get("ANDROID_SDK_ROOT", "."))))
     parser.add_argument("--output", type=Path, default=Path("artifacts/update/update-next.json"))
+    parser.add_argument("--arm64", type=Path)
     args = parser.parse_args()
-    prepare(args.apk, args.tag, args.notes.read_text(encoding="utf-8"), args.sdk, args.output)
+    prepare(args.apk, args.tag, args.notes.read_text(encoding="utf-8"), args.sdk, args.output, args.arm64)

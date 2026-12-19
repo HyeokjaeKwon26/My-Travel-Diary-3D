@@ -59,7 +59,7 @@ internal fun LibraryAnalysisCard(trips: List<Trip>, manual: Boolean = false) {
             if (running) {
                 LinearProgressIndicator(progress = { task!!.progress }, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), color = Atlas.pine)
             } else {
-                Text("대륙당 약 23~51MB · 모바일 데이터 사용 가능", color = Atlas.secondary, fontSize = 12.sp)
+                Text("기존 분석 결과 재사용 · 새 모델은 대륙당 약 23~51MB", color = Atlas.secondary, fontSize = 12.sp)
                 if (task != null && !task.finishedAnalysis) Text(task.message, color = Atlas.pine, fontSize = 13.sp, lineHeight = 18.sp)
                 if (retry) TextButton(onClick = { start() }) { Text("전체 여행 처음부터 다시 분석", color = Atlas.pine) }
             }

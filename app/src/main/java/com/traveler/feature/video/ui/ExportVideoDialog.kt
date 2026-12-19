@@ -1,5 +1,6 @@
 package com.traveler.feature.video.ui
 
+import com.traveler.feature.video.withFilmPages
 import com.traveler.feature.map.JourneyTheme
 import com.traveler.feature.map.ThemeTarget
 import com.traveler.feature.map.ThemePicker
@@ -62,11 +63,13 @@ sealed interface VideoExportState {
 fun ExportVideoDialog(
     trip: Trip,
     renderModel: TravelMapRenderModel,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onBook: suspend ((com.traveler.core.model.BookEdits)->com.traveler.core.model.BookEdits)->Unit
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
+    var publishing by remember { mutableStateOf(false) }
     var protectedCut by rememberSaveable(trip.id) { mutableStateOf(false) }
     var privateEdition by rememberSaveable(trip.id) { mutableStateOf(false) }
     val drafts = remember(trip.id) { FilmDrafts(context, trip.id) }
@@ -220,11 +223,23 @@ fun ExportVideoDialog(
                 Surface(Modifier.heightIn(max = usableHeight).fillMaxSize()
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)), color = Atlas.paper) {
                     FilmStudio(trip, renderModel, selectedProfile, movieTheme, resolution.landscape,
-                        generalizeHomeAddress, includeMusic, edits[selectedProfile], followMusic = followMusic, aerial = aerial, close = { editing = false }) { edit ->
-                        drafts.save(selectedProfile, edit)
-                        edits = edits + (selectedProfile to edit)
-                        editing = false
+                        generalizeHomeAddress, includeMusic, edits[selectedProfile], followMusic = followMusic, aerial = aerial, close = { if (!publishing) editing = false }) { edit, pages ->
+                        if (!publishing) {
+                            publishing=true
+                            coroutineScope.launch {
+                                try {
+                                    if (pages!=null) onBook { it.withFilmPages(trip,pages) }
+                                    drafts.save(selectedProfile,edit)
+                                    edits = edits + (selectedProfile to edit)
+                                    editing=false
+                                } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                                catch (_: Exception) {
+                                    Toast.makeText(context,"저장하지 못했습니다. 편집을 다시 확인하세요.",Toast.LENGTH_LONG).show()
+                                } finally { publishing=false }
+                            }
+                        }
                     }
+                    if (publishing) Dialog(onDismissRequest={}) { CircularProgressIndicator(color=Atlas.brass) }
                 }
                 return@Dialog
             }
@@ -318,9 +333,21 @@ fun ExportVideoDialog(
                                                     StudioSwitch("배경 음악", "여정에 맞춰 음악을 넣습니다.", includeMusic) { includeMusic = it }
                                             if (includeMusic) StudioSwitch("음악에 맞춰 사진 전환", "배경 음악에서 강한 소리가 나는 지점에 맞춰 사진 길이를 최대 0.18초 조정합니다. 직접 정한 길이는 유지합니다.", followMusic) { followMusic = it }
                                                 HorizontalDivider(color = Atlas.rule)
-                                                StudioSwitch("집 주소 간략히 표시", "장소 이름만 줄입니다. 경로와 사진은 그대로 보입니다.", generalizeHomeAddress) { generalizeHomeAddress = it }
+                                                StudioSwitch("집·직장과 주소 가리기", "영상에서 이름을 가립니다. 이동 경로와 사진은 표시됩니다.", generalizeHomeAddress) { generalizeHomeAddress = it }
+                                                if (generalizeHomeAddress) {
+                                                    val hidden = remember(renderModel) { renderModel.visits.filter {
+                                                        com.traveler.feature.video.ExportPrivacy.label(it) == "Private place"
+                                                    } }
+                                                    var inspect by remember { mutableStateOf(false) }
+                                                    if (hidden.isNotEmpty()) {
+                                                        TextButton({ inspect = !inspect }) { Text(if (inspect) "목록 접기" else "가려질 장소 "+hidden.size+"곳 확인") }
+                                                        if (inspect) hidden.forEach { stop ->
+                                                            Text((stop.placeName ?: "이름 없는 장소")+"  →  Private place", fontSize = 13.sp)
+                                                        }
+                                                    }
+                                                }
                                                 FilledTonalButton({ protectedCut=true }, Modifier.fillMaxWidth()) {
-                                                Text("공개 전 위치 보호 · 장소별 제외")
+                                                Text("보호 구역 설정 · 위치 없는 사진 상영본")
                                             }
                                             OutlinedButton({ privateEdition=true }, Modifier.fillMaxWidth()) {
                                                     Text("위치 없이 공유 · 사진만 선택")

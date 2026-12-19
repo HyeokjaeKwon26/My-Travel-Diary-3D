@@ -150,15 +150,28 @@ private class SceneBridge(val context: android.content.Context,val scene: SceneG
 }
 
 /** Coalesce updates to 30 fps, retaining the final seek even when playback stops. */
-private class FrameRequest(private val surface: GLSurfaceView, private val interval: () -> Long = { 34L }) : Runnable {
-    private var pending=false
-    private var last=0L
+private class FrameRequest(private val surface: GLSurfaceView, private val interval: () -> Long) :
+    android.view.Choreographer.FrameCallback {
+    private val clock = android.view.Choreographer.getInstance()
+    private val cadence = com.traveler.feature.video.FrameCadence()
+    private var pending = false
     fun request() {
-        if(pending) return
-        pending=true
-        val delay=(interval()-(android.os.SystemClock.uptimeMillis()-last)).coerceAtLeast(0)
-        surface.postDelayed(this,delay)
+        if (!pending) {
+            pending = true
+            clock.postFrameCallback(this)
+        }
     }
-    override fun run() { pending=false;last=android.os.SystemClock.uptimeMillis();surface.requestRender() }
-    fun cancel() { surface.removeCallbacks(this);pending=false }
+    override fun doFrame(frameTimeNanos: Long) {
+        if (!pending) return
+        if (!cadence.due(frameTimeNanos, if (interval() >= 50L) 20 else 30)) {
+            clock.postFrameCallback(this)
+            return
+        }
+        pending = false
+        surface.requestRender()
+    }
+    fun cancel() {
+        clock.removeFrameCallback(this)
+        pending = false
+    }
 }

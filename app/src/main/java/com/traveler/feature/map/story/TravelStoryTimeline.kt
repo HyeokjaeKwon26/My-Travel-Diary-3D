@@ -155,7 +155,8 @@ class TravelStoryTimeline private constructor(
         (date.toEpochDay() - (firstDate ?: date).toEpochDay() + 1).coerceAtLeast(1).toInt()
 
     private val PhotoStoryMoment.holdSeconds get() = durationStorySeconds + pauseAfterSeconds
-    private val movementPhotos = photoMoments.groupBy { it.parentEpisodeIndex }
+    private val byEpisode = photoMoments.groupBy { it.parentEpisodeIndex }
+    private val movementPhotos = byEpisode
         .filterKeys { episodes.getOrNull(it) is StoryEpisode.MovementEpisode }
     private val allMovementPhotos = movementPhotos.values.flatten()
 
@@ -273,7 +274,7 @@ class TravelStoryTimeline private constructor(
             is StoryEpisode.VisitEpisode -> activeEpisode.visit.id
             is StoryEpisode.MovementEpisode -> activeEpisode.segment.id
         }
-        val activePhoto = photoMoments.firstOrNull { moment ->
+        val activePhoto = byEpisode[episodeIndex]?.firstOrNull { moment ->
             moment.parentEpisodeIndex == episodeIndex &&
             (moment.parentEpisodeStableId.isEmpty() || moment.parentEpisodeStableId == activeEpisode.stableId) &&
             moment.parentId == activeEpisodeParentId &&
@@ -850,7 +851,8 @@ class TravelStoryTimeline private constructor(
                     is StoryEpisode.MovementEpisode -> "MOVEMENT"
                 }
 
-                val epMoments = photoMoments.filter { it.parentType == parentType && it.parentId == parentId }
+                val epMoments = if (parentType=="VISIT") photoMomentsByVisit[parentId].orEmpty()
+                    else photoMomentsBySegment[parentId].orEmpty()
                     .sortedBy { it.effectiveStoryTimestampEpochMs }
 
                 if (epMoments.isNotEmpty()) {
@@ -933,12 +935,13 @@ class TravelStoryTimeline private constructor(
             // A hold is anchored on the canonical route at the original scheduled time, never photo GPS.
             val expandedEpisodes = monotonicEpisodes.toMutableList()
             val expandedPhotos = mutableListOf<PhotoStoryMoment>()
+            val windows = scheduledPhotoMoments.groupBy { it.parentEpisodeIndex }
             val expandedStarts = starts.copyOf()
             var shift = 0f
             for (i in monotonicEpisodes.indices) {
                 val ep = monotonicEpisodes[i]
                 expandedStarts[i] += shift
-                val moments = scheduledPhotoMoments.filter { it.parentEpisodeIndex == i }.sortedBy { it.scheduledStoryTimeSeconds }
+                val moments = windows[i].orEmpty().sortedBy { it.scheduledStoryTimeSeconds }
                 // Keep camera travel time fixed. On the road only the still hold changes.
                 var preceding = 0f
                 val timed = if (!followMusic) moments else moments.mapIndexed { index, moment ->
@@ -1126,9 +1129,25 @@ class TravelStoryTimeline private constructor(
             val sortedVisits = visits.sortedBy { it.startTimestampEpochMs }
             val resolved = mutableListOf<MovementSegment>()
 
+            // Prefix maxima also handle nested, overlapping visits in imported routes.
+            var maxEnd = Long.MIN_VALUE
+            val ends = LongArray(sortedVisits.size) { i ->
+                maxEnd = maxOf(maxEnd,sortedVisits[i].endTimestampEpochMs)
+                maxEnd
+            }
             for (s in segments) {
-                val overlappingVisits = sortedVisits.filter { v ->
-                    maxOf(s.startTimestampEpochMs, v.startTimestampEpochMs) < minOf(s.endTimestampEpochMs, v.endTimestampEpochMs)
+                var low = 0
+                var high = ends.size
+                while (low<high) {
+                    val mid = (low+high) ushr 1
+                    if (ends[mid] <= s.startTimestampEpochMs) low=mid+1 else high=mid
+                }
+                val overlappingVisits = mutableListOf<Visit>()
+                while (low < sortedVisits.size) {
+                    val v = sortedVisits[low++]
+                    if (v.startTimestampEpochMs >= s.endTimestampEpochMs) break
+                    if (maxOf(s.startTimestampEpochMs,v.startTimestampEpochMs)<minOf(s.endTimestampEpochMs,v.endTimestampEpochMs))
+                        overlappingVisits.add(v)
                 }
 
                 if (overlappingVisits.isEmpty()) {

@@ -17,6 +17,28 @@ object MediaBitmapDecoder {
         if (media.isVideo) video(context, uri, width, height) else photo(context, uri, width, height)
     } catch (_: Exception) { null }
 
+    // Read local JPEGs through one handle. Keep streams for pipes and partial assets.
+    internal fun analysisPhoto(context: Context, media: MediaItem): Bitmap? {
+        val uri = Uri.parse(media.contentUriString)
+        if (media.mimeType == "image/jpeg" && (uri.authority == context.packageName+".fileprovider" ||
+                uri.authority == android.provider.MediaStore.AUTHORITY)) {
+            try {
+                context.contentResolver.openAssetFileDescriptor(uri,"r")?.use { asset ->
+                    if (asset.startOffset != 0L || asset.declaredLength >= 0) return@use
+                    val fd = asset.fileDescriptor
+                    fun rewind() = android.system.Os.lseek(fd,0,android.system.OsConstants.SEEK_SET)
+                    rewind()
+                    val exif = ExifInterface(fd)
+                    sampled(512,512,exif) { options ->
+                        rewind()
+                        BitmapFactory.decodeFileDescriptor(fd,null,options)
+                    }?.let { return it }
+                }
+            } catch (_: Exception) { /* fall through to provider stream */ }
+        }
+        return decode(context,media,512,512)
+    }
+
     private fun video(context: Context, uri: Uri, width: Int, height: Int): Bitmap? {
         val retriever = MediaMetadataRetriever()
         try {
@@ -52,8 +74,15 @@ object MediaBitmapDecoder {
         }
         val resolver = context.contentResolver
         val exif = runCatching { resolver.openInputStream(uri)?.use { ExifInterface(it) } }.getOrNull()
+        return sampled(width,height,exif) { options ->
+            resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+        }
+    }
+
+    private inline fun sampled(width: Int, height: Int, exif: ExifInterface?,
+                               decodePixels: (BitmapFactory.Options) -> Bitmap?): Bitmap? {
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+        decodePixels(options)
         if (options.outWidth <= 0 || options.outHeight <= 0) return null
         val rotated = exif?.rotationDegrees in listOf(90, 270)
         val w = if (rotated) options.outHeight else options.outWidth
@@ -62,7 +91,7 @@ object MediaBitmapDecoder {
         while (w / (options.inSampleSize * 2) >= width.coerceAtLeast(1) ||
             h / (options.inSampleSize * 2) >= height.coerceAtLeast(1)) options.inSampleSize *= 2
         options.inJustDecodeBounds = false
-        var bitmap = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) } ?: return null
+        var bitmap = decodePixels(options) ?: return null
         if (exif != null && (exif.rotationDegrees != 0 || exif.isFlipped)) {
             val matrix = Matrix().apply {
                 if (exif.isFlipped) postScale(-1f, 1f)

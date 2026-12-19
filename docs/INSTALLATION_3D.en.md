@@ -1,17 +1,21 @@
 # My Travel Diary 3D user guide
 
-[Download 7.0.0 for Android 8.0 or later](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v7.0.0/My-Travel-Diary-3D-7.0.0.apk) · [Screenshots](../README.en.md) · [한국어](INSTALLATION_3D.md)
+[Download 9.0.0 for Android 8.0 or later](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v9.0.0/My-Travel-Diary-3D-9.0.0-universal.apk) · [Screenshots](../README.en.md) · [한국어](INSTALLATION_3D.md)
 
 ## Update without losing a trip
 
 Install the 3D APK over your existing 3D app. The two editions have independent libraries. If you are moving from an earlier legacy package, read the [migration guide](SIDE_BY_SIDE_MIGRATION.md) first.
 
 1. Save a backup that includes your photographs outside the app. Original files linked from the gallery must remain accessible.
-2. Open the app online. If the startup check is off or the prompt does not appear, use **ⓘ → 업데이트 확인** at the top of the library.
+2. Open the app online. If the startup check is off or the prompt does not appear, use **업데이트 확인** at the top of the library.
 3. Tap **업데이트 다운로드**. Once the file and signature have been verified, tap **설치** and confirm in Android.
 4. Open an existing trip. Reanalysis is optional. If installation fails, check the edition, available space and Android installer permissions before trying again. Keep the installed app and its data.
 
-## Save a map before a trip in 7.0.0
+## Pick photos in the background
+
+The initial pass uses the models installed on your phone. Open the map and diary as soon as the trip is saved. To resume a stopped analysis, choose **작업 → 완료된 항목 유지하고 다시 시작**. For an interrupted library scan, choose **이어하기**.
+
+## Save a map before a trip
 
 1. Open a saved trip. Go to map settings and select **오프라인 지도**. The movie setup screen offers the same option.
 2. Check the region count and download size, then tap **지도 받기**. The phone calculates which regions cover the route. Several trips can share one region.
@@ -53,12 +57,13 @@ These steps follow [Google's Android Timeline export guide](https://support.goog
 
 ## Review the photos in a trip
 
-Tap the title to change it or select a suggested title and subtitle. Use the photo book to edit notes. Open **사진 다시 고르기** in the diary for all three options. The **작업** menu in the library offers standard reanalysis and full reconstruction.
+Tap the title to change it or select a suggested title and subtitle. Use the photo book to edit notes. Open **사진 다시 고르기** in the diary to choose a mode. The **작업** menu in the library offers standard reanalysis and full reconstruction.
 
 | Choose | Use it to |
 | --- | --- |
 | 빠른 재추천 | Refresh recommendations with models already on this device. |
-| 일반 재분석 | Reanalyze registered photos and refresh the recommended cuts for playback and export. Regional models may be downloaded. |
+| 일반 재분석 | Reuse valid results and analyze new or edited photos. The app can download regional models. |
+| 정밀 분석 | Enable the switch before starting to check faces and landmarks even in photos that received a quick scan. |
 | 전체 재구성 | Search authorized gallery photos from the same trip dates, review proposed placements and apply only selected changes. |
 
 Manual cover choices and journal edits are retained. The latest analysis can be undone while its resulting state is intact. A later analysis may replace the previous undo record.
@@ -69,7 +74,9 @@ The map play button opens journey playback. The video action beside the trip tit
 
 The map check samples up to five points on each segment. Explore important places online first. The encoder uses the stored maps. **장면 편집** lets you adjust pictures and duration. Musical timing shifts still-photo cuts by up to 0.18 seconds while respecting video clips and manual durations. Find completed videos under **작업 → 완성 영상과 저장 공간**. Confirm that a gallery copy exists before deleting an app copy.
 
-**공개 전 위치 보호** removes photo candidates around your start, end, home, work and selected stops. Choose 500 m, 1 km or 2 km. Videos and images without confirmed GPS stay out. Review the remaining frames and select those to share. The protected output omits location labels, maps and source metadata. Review faces and text visible in each image. Shortening a home address in a regular route film still leaves the route visible.
+Open **장면 편집 → 여행 검토** to preview suggested timing. Enable **사진책에도 반영** if you also want to update automatically arranged photo book pages.
+
+Open **보호 구역 설정 · 위치 없는 사진 상영본**. **공개 전 위치 보호** removes photo candidates around your start, end, home, work and selected stops. Choose 500 m, 1 km or 2 km. Videos and images without confirmed GPS stay out. Review the remaining frames and select those to share. The protected output omits location labels, maps and source metadata. Review faces and text visible in each image. Shortening a home address in a regular route film still leaves the route visible.
 
 ## Look back on a year
 

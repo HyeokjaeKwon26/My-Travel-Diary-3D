@@ -69,7 +69,7 @@ class TravelTaskService : Service() {
                         }
                         TravelTasks.update(this@TravelTaskService, task.id) { it.copy(status = "DONE", progress = 1f, message = summary) }
                     } catch (e: CancellationException) {
-                        TravelTasks.update(this@TravelTaskService, task.id) { it.copy(status = "CANCELLED", message = if (task.photoAnalysis) "중단됨 · 여행 ${it.completed.size}/${it.trips.size}개 처리. 남은 여행부터 이어갈 수 있습니다."
+                        TravelTasks.update(this@TravelTaskService, task.id) { it.copy(status = "CANCELLED", message = if (task.photoAnalysis) "중단됨 · 여행 ${it.completed.size}/${it.trips.size}개 처리. 이어서 진행하면 저장된 사진 분석 결과를 재사용합니다."
                             else "중단했습니다. 완료된 항목은 유지됩니다. 영상은 재시작하면 처음부터 제작합니다.") }
                     } catch (e: Exception) {
                         TravelTasks.update(this@TravelTaskService, task.id) { it.copy(status = "FAILED", message = e.message ?: "작업에 실패했습니다.") }
@@ -101,7 +101,8 @@ class TravelTaskService : Service() {
     }
     private suspend fun reanalyze(task: TravelTask): String {
         val repo = TripRepositoryImpl(TravelerDatabase.getDatabase(this))
-        return libraryReanalysis(this) { repo.getTripById(it) }.run(
+        return libraryReanalysis(this, installedOnly = task.kind == INITIAL_CURATE,
+            precision = task.options["precision"] == "true") { repo.getTripById(it) }.run(
             task.trips, task.completed, task.analysis ?: AnalysisTotals(),
             progress = { ratio, text -> progress(task.id, ratio, text) },
             checkpoint = { id, totals ->

@@ -23,10 +23,11 @@ object GeoTimezoneEngine : TimezoneResolver {
 
     // Single-flight deferred initialization across the entire process lifetime
     @Volatile
-    private var engineDeferred: Deferred<EngineState> = createDeferredEngine()
+    private var engineState: Lazy<EngineState> = freshEngine()
 
-    private fun createDeferredEngine(): Deferred<EngineState> {
-        return applicationScope.async(start = CoroutineStart.LAZY) {
+    private fun freshEngine(): Lazy<EngineState> {
+        // The first caller constructs inline. A saturated Default pool can never block its own initializer.
+        return lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
             try {
                 val engine = engineFactory()
                 if (engine != null) {
@@ -58,7 +59,7 @@ object GeoTimezoneEngine : TimezoneResolver {
      * Checks whether the underlying TimeShape engine is already initialized and in memory.
      */
     fun isInitialized(): Boolean {
-        return engineDeferred.isCompleted && (engineDeferred.getCompleted() is EngineState.Success)
+        return engineState.let { it.isInitialized() && it.value is EngineState.Success }
     }
 
     /**
@@ -68,7 +69,7 @@ object GeoTimezoneEngine : TimezoneResolver {
         engineFactory = { RegionalTimezoneLookup() }
         sessionCount.set(0)
         cache.clear()
-        engineDeferred = createDeferredEngine()
+        engineState = freshEngine()
     }
 
     /**
@@ -95,7 +96,7 @@ object GeoTimezoneEngine : TimezoneResolver {
      */
     fun releaseEngine() {
         cache.clear()
-        engineDeferred = createDeferredEngine()
+        engineState = freshEngine()
     }
 
     override fun release() {
@@ -107,12 +108,10 @@ object GeoTimezoneEngine : TimezoneResolver {
      * Guaranteed to never block the main UI thread, and shares the exact same single-flight initialization.
      */
     fun initializeAsync(onComplete: (() -> Unit)? = null) {
-        engineDeferred.start()
-        if (onComplete != null) {
-            applicationScope.launch {
-                engineDeferred.await()
-                onComplete.invoke()
-            }
+        val pending = engineState
+        applicationScope.launch {
+            pending.value
+            onComplete?.invoke()
         }
     }
 
@@ -131,7 +130,7 @@ object GeoTimezoneEngine : TimezoneResolver {
         val key = cacheKey(point.latitude, point.longitude)
         cache[key]?.let { return@withContext it }
 
-        val state = engineDeferred.await()
+        val state = engineState.value
         val engine = when (state) {
             is EngineState.Success -> state.engine
             is EngineState.Failure -> {
@@ -166,9 +165,7 @@ object GeoTimezoneEngine : TimezoneResolver {
         val key = cacheKey(point.latitude, point.longitude)
         cache[key]?.let { return it }
 
-        val state = runBlocking(Dispatchers.Default) {
-            engineDeferred.await()
-        }
+        val state = engineState.value
         val engine = when (state) {
             is EngineState.Success -> state.engine
             is EngineState.Failure -> {

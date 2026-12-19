@@ -21,7 +21,7 @@ object TripMediaFiles {
     const val MAX_MEDIA = 20_000
     private const val RESERVE_BYTES = 32L * 1024 * 1024
     fun hash(value: String) = MessageDigest.getInstance("SHA-256").digest(value.toByteArray())
-        .joinToString("") { "%02x".format(it) }
+        .fastDigestHex()
     fun root(context: Context) = File(context.filesDir, "trip_media").apply { mkdirs() }
     fun directory(context: Context, tripId: String) = File(root(context), hash(tripId))
     fun name(media: MediaItem): String {

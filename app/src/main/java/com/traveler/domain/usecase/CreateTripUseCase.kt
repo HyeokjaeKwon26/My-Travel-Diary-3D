@@ -331,7 +331,7 @@ class CreateTripUseCase(
                                 } else {
                                     // Conflicting endpoint dates - evaluate location context if available
                                     val resolvedZone = if (photo.location != null) {
-                                        timezoneResolver.resolveSync(photo.location).zoneIdOrNull
+                                        timezoneResolver.resolve(photo.location).zoneIdOrNull
                                     } else null
 
                                     if (resolvedZone != null) {

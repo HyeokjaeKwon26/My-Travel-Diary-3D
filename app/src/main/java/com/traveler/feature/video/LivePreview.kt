@@ -11,10 +11,16 @@ internal suspend fun FilmFrames.play(
     context: Context, plan: FilmPlan, run: PreviewRun,
     onFocusLost: () -> Unit, onSilent: suspend () -> Unit,
     display: suspend (Float, Bitmap) -> Unit
+) = playToScreen(context,plan,run,onFocusLost,onSilent) { time, bitmap -> display(time,checkNotNull(bitmap)) }
+
+internal suspend fun FilmFrames.playToScreen(
+    context: Context, plan: FilmPlan, run: PreviewRun,
+    onFocusLost: () -> Unit, onSilent: suspend () -> Unit,
+    display: suspend (Float, Bitmap?) -> Unit
 ) = coroutineScope {
     val job = coroutineContext.job
     prepare(plan.seconds) { job.ensureActive() }
-    display(run.start, draw(run.start))
+    display(run.start, present(run.start))
     job.ensureActive()
     // On first play, warm the moving scene before acquiring the audio clock. A software
     // GL driver can otherwise stall the first second of music on shader compilation.
@@ -40,7 +46,7 @@ internal suspend fun FilmFrames.play(
             }
         }
         var epoch = System.nanoTime()
-        var previous = run.start
+        val cadence = FrameCadence().apply { due(epoch,30) }
         while (isActive) {
             val now = System.nanoTime()
             try {
@@ -54,14 +60,13 @@ internal suspend fun FilmFrames.play(
             }
             val time = run.at(elapsed)
             val last = run.loop == null && time >= run.span.end
-            if (!last && time >= previous && time - previous < run.rate / 30.5f) {
+            if (!last && !cadence.due(now,30)) {
                 delay(4)
                 continue
             }
-            val bitmap = draw(time)
-            if (!isActive) { bitmap.recycle(); break }
+            val bitmap = present(time)
+            if (!isActive) { bitmap?.recycle(); break }
             display(time, bitmap)
-            previous = time
             if (last) break
         }
     } finally {

@@ -37,7 +37,7 @@ class TripMemoryStore(
     companion object { private val lock = Mutex() }
     private val json = Json { ignoreUnknownKeys = true }
     private fun hash(value: String) = MessageDigest.getInstance("SHA-256").digest(value.toByteArray())
-        .joinToString("") { "%02x".format(it) }
+        .fastDigestHex()
     private fun file(id: String) = File(directory, hash(id) + ".json")
     private fun sourceKey(p: MediaItem) = hash("${p.contentUriString}|${p.timestampEpochMs}|${p.mimeType}")
 
@@ -130,9 +130,8 @@ class TripMemoryStore(
                 else p.visualFeatures) }
             val prepared = trip.withMemoryPhotos(originals.associate { p -> p.id to p.copy(visualFeatures = features[p.id]?.features) }).copy(memorySnapshot = null)
             val model = prepared.memoryRenderModel()
-            val selections = StoryDurationProfile.entries.associate { profile ->
-                profile.name to TravelStoryTimeline.selectPhotoMoments(model, profile, taste)
-            }
+            val (visits, segments) = TravelStoryTimeline.canonicalParents(model)
+            val selections = PhotoStoryEngine.selectProfiles(visits, segments, model.photos, StoryDurationProfile.entries, taste)
             val snapshot = TripMemorySnapshot(version = 2, inputKey = key, photos = features, selections = selections)
             currentCoroutineContext().ensureActive()
             directory.mkdirs()
@@ -147,7 +146,7 @@ class TripMemoryStore(
             prepared.copy(memorySnapshot = snapshot)
         } }
 
-    suspend fun delete(tripId: String) = withContext(Dispatchers.IO) { lock.withLock { PhotoHistory.clear(directory,tripId); file(tripId).delete() } }
+    suspend fun delete(tripId: String) = withContext(Dispatchers.IO) { lock.withLock { PhotoHistory.clear(directory,tripId); File(directory, hash(tripId)+".pending").delete(); file(tripId).delete() } }
 }
 
 fun Trip.memoryPhotos(): List<MediaItem> = days.flatMap { day -> day.items.flatMap { item -> when (item) {
@@ -172,11 +171,14 @@ private fun Trip.withMemoryPhotos(photos: Map<String, MediaItem>) = copy(
     })
 })
 
-fun Trip.memoryRenderModel(): TravelMapRenderModel {
+fun Trip.memoryRenderModel(): TravelMapRenderModel = renderInventory(memoryPhotos())
+
+/** Single assembly path. Diary and film supply separate, explicit photo eligibility sets. */
+internal fun Trip.renderInventory(media: List<MediaItem>): TravelMapRenderModel {
     val items = days.flatMap { it.items }
     return TravelMapRenderModel(
         items.mapNotNull { when(it) { is TripDayItem.VisitItem -> it.visit; is TripDayItem.ContextualPhotosItem -> it.parentVisit; else -> null } }.distinctBy { it.id },
         items.mapNotNull { when(it) { is TripDayItem.MovementItem -> it.segment; is TripDayItem.ContextualPhotosItem -> it.parentSegment; else -> null } }.distinctBy { it.id },
-        memoryPhotos(), photoSelections = memorySnapshot?.selections
+        media, photoSelections = memorySnapshot?.selections
     )
 }

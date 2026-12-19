@@ -27,6 +27,7 @@ internal fun RebuildDialog(trips: List<Trip>, dismiss: ()->Unit, openTrip: (Stri
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var selected by remember { mutableStateOf(initial) }
+    var exact by remember(selected?.id) { mutableStateOf(false) }
     var excluded by remember { mutableStateOf(emptySet<String>()) }
     var confirmUndo by remember { mutableStateOf(false) }
     var preview by remember { mutableStateOf<RebuildPreview?>(null) }
@@ -102,14 +103,24 @@ internal fun RebuildDialog(trips: List<Trip>, dismiss: ()->Unit, openTrip: (Stri
                             OutlinedButton({dismiss();quick()},Modifier.fillMaxWidth()){Text("빠른 재추천")}
                             HorizontalDivider(Modifier.padding(vertical=12.dp))
                         }
-                        Text("등록된 사진의 품질과 명소를 다시 분석하고 영상 길이별 추천을 바꿉니다. 갤러리를 검색하지 않습니다.")
+                        Text("등록된 사진을 확인한 뒤 새 사진과 변경된 사진을 분석합니다. 같은 사진은 분석 결과를 재사용하고 영상 길이별 추천은 다시 고릅니다. 갤러리는 검색하지 않습니다.")
+                        Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically,
+                            modifier=Modifier.fillMaxWidth()) {
+                            Column(Modifier.weight(1f)) {
+                                Text("정밀 분석",style=MaterialTheme.typography.titleSmall)
+                                Text("간단히 검사한 사진까지 얼굴과 명소를 자세히 확인합니다. 시간이 더 걸릴 수 있어요.",
+                                    style=MaterialTheme.typography.bodySmall)
+                            }
+                            Switch(checked=exact,onCheckedChange={exact=it},modifier=Modifier.testTag("precision-pass"))
+                        }
                         Button({
                             runCatching {
-                                TravelTasks.enqueue(context,TravelTask(kind=SINGLE_ANALYSIS, label="일반 재분석 · ${selected!!.title}",
+                                TravelTasks.enqueue(context,TravelTask(kind=SINGLE_ANALYSIS, label=(if (exact) "정밀 분석" else "일반 재분석")+" · "+selected!!.title,
+                                    options=mapOf("precision" to exact.toString()),
                                     trips=listOf(selected!!.id)))
                                 dismiss()
                             }.onFailure { error=it.message ?: "다시 시도하세요." }
-                        },Modifier.fillMaxWidth()) { Text("일반 재분석") }
+                        },Modifier.fillMaxWidth()) { Text(if (exact) "정밀 분석 시작" else "일반 재분석") }
                         HorizontalDivider(Modifier.padding(vertical=14.dp))
                         Text("갤러리에서 여행 기간에 찍은 사진을 다시 찾고 시간과 위치로 배치를 제안합니다. 변경안을 확인한 뒤 적용할 수 있습니다.")
                         OutlinedButton(::inspect,Modifier.fillMaxWidth().testTag("rebuild-preview")) { Text("전체 재구성 · 변경안 만들기") }

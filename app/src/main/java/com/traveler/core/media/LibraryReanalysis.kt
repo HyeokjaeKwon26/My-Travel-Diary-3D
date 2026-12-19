@@ -56,15 +56,18 @@ internal fun Trip.landmarkPlan(): Map<String, RegionModel> {
 }
 
 @Serializable
-data class AnalysisTotals(val photos: Int = 0, val skipped: Int = 0, val landmarks: Int = 0) {
+data class AnalysisTotals(val photos: Int = 0, val skipped: Int = 0, val landmarks: Int = 0, val reused: Int = 0,
+                          val identical: Int = 0, val screened: Int = 0) {
     operator fun plus(other: AnalysisTotals) = AnalysisTotals(
-        photos + other.photos, skipped + other.skipped, landmarks + other.landmarks)
+        photos + other.photos, skipped + other.skipped, landmarks + other.landmarks, reused + other.reused,
+        identical + other.identical, screened + other.screened)
 }
 
 internal class LibraryReanalysis(
     private val load: suspend (String) -> Trip?,
     private val ensureModel: suspend (RegionModel, (Float) -> Unit) -> Unit,
     private val refresh: suspend (Trip, Map<String, RegionModel>, (Int, Int) -> Unit) -> AnalysisTotals,
+    private val planFor: (Trip) -> Map<String, RegionModel> = { it.landmarkPlan() },
 ) {
     // Only one full trip and one classifier are needed at a time. A failed region does not
     // prevent unrelated trips from completing or trigger another request per photograph.
@@ -88,7 +91,7 @@ internal class LibraryReanalysis(
                 if (trip == null || trip.allMedia().none { !it.isVideo }) {
                     AnalysisTotals(skipped = 1)
                 } else {
-                    val plan = trip.landmarkPlan()
+                    val plan = planFor(trip)
                     val needed = plan.values.distinct().filterNot { it in ready }
                     for ((i, model) in needed.withIndex()) {
                         if (model in failed) continue
@@ -119,8 +122,10 @@ internal class LibraryReanalysis(
             totals += outcome
             checkpoint(id, totals)
         }
-        val summary = "여행 ${total-errors-totals.skipped}개 · 사진 ${totals.photos}장 · 명소 후보 ${totals.landmarks}장" +
-            if (totals.skipped > 0) " · 제외 ${totals.skipped}개" else ""
+        val summary = "여행 ${total-errors-totals.skipped}개 · 사진 ${totals.photos}장 · 명소 후보 ${totals.landmarks}장 · 재사용 ${totals.reused}장" +
+            (if (totals.identical > 0) " · 동일 사진 ${totals.identical}장" else "") +
+            (if (totals.screened > 0) " · 간편 검사 ${totals.screened}장" else "") +
+            (if (totals.skipped > 0) " · 제외 ${totals.skipped}개" else "")
         if (errors > 0) error(buildString {
             append("여행 ${errors}개 재시도 필요")
             if (failed.isNotEmpty()) append(" · ${failed.joinToString { it.title }} 모델 받기 실패. 연결과 저장 공간을 확인하세요.")
@@ -133,21 +138,44 @@ internal class LibraryReanalysis(
 
 internal class PhotoReadFailure(val count: Int) : Exception()
 
-internal fun libraryReanalysis(context: Context, read: suspend (String) -> Trip?) = LibraryReanalysis(
+internal fun libraryReanalysis(context: Context, installedOnly: Boolean = false, precision: Boolean = false, read: suspend (String) -> Trip?) = LibraryReanalysis(
     load = { id -> if (id in TripTrash.ids(context)) null else read(id) },
-    ensureModel = { model, progress -> model.install(context, progress) },
+    planFor = { trip ->
+        val all = trip.landmarkPlan()
+        if (!installedOnly) all else {
+            val available = RegionModel.entries.filter { it.installed(context) }.toSet()
+            all.filterValues { it in available }
+        }
+    },
+    ensureModel = { model, progress ->
+        if (installedOnly) check(model.verifiedLocal(context)) else model.install(context, progress)
+    },
     refresh = { trip, plan, report ->
-        var misses = 0
+        var reused = 0
         var candidates = 0
-        val store = TripMemoryStore(File(context.filesDir, "trip_memories"), { PhotoTaste.read(context) }) { items, _, _ ->
+        var identical = 0
+        var screened = 0
+        val directory = File(context.filesDir, "trip_memories")
+        val pending = File(directory, TripMediaFiles.hash(trip.id)+".pending")
+        val store = TripMemoryStore(directory, { PhotoTaste.read(context) }) { items, _, _ ->
             val photos = items.filterNot { it.isVideo }.map { TripMediaFiles.resolveMedia(context, trip.id, it).copy(visualFeatures = null) }
-            val results = PhotoVisualAnalyzer(context, useCache = false).analyzePlanned(photos, plan, report)
-            misses = results.count { it.visualFeatures == null }
+            val analyzer = PhotoVisualAnalyzer(context, precision=precision)
+            val results = AnalysisJournal(pending).use { journal ->
+                analyzer.journal = journal
+                analyzer.analyzePlanned(photos, plan, report)
+            }
+            reused = analyzer.reused
+            identical = analyzer.identical
+            screened = results.count { it.visualFeatures?.run { emptyFrame || faceScreened || landmarkScreened } == true }
+            val misses = results.count { it.visualFeatures == null }
             candidates = results.count { it.visualFeatures?.subjectCandidate != null }
             if (misses != 0) throw PhotoReadFailure(misses)
             results
         }
         store.prepare(trip, refresh = true)
-        AnalysisTotals(photos = trip.allMedia().count { !it.isVideo }, landmarks = candidates)
+        // Commit first. Keep the journal on cancellation, a failed model, or an unreadable original.
+        pending.delete()
+        AnalysisTotals(photos = trip.allMedia().count { !it.isVideo }, landmarks = candidates, reused = reused,
+            identical = identical, screened = screened)
     }
 )

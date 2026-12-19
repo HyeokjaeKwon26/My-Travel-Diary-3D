@@ -16,12 +16,40 @@ import org.junit.Test
 class VideoStudioAndroidTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
+    @Test fun reviewAndDirectPreview() {
+        val trip = CanyonDemo.trip().copy(id="qa-integrated-studio")
+        val source = movieModel(trip)
+        val road = source.segments.first { !it.isRecordingGap }
+        val still = com.traveler.core.model.MediaItem("snap",
+            "android.resource://"+compose.activity.packageName+"/drawable/demo_boston","test.jpg","image/jpeg",
+            road.startTimestampEpochMs + road.durationMillis/2,
+            com.traveler.core.model.TimestampConfidence.EXIF_EXACT, matchedSegmentId=road.id)
+        val model=source.copy(photos=listOf(still))
+        val saved = java.util.concurrent.atomic.AtomicBoolean(false)
+        compose.runOnUiThread { compose.activity.setContent { MaterialTheme {
+            com.traveler.feature.video.ui.FilmStudio(trip,model,com.traveler.core.media.StoryDurationProfile.STANDARD,
+                com.traveler.feature.map.JourneyTheme.ORIGINAL,true,true,false,null,close={}) { edit, ids ->
+                saved.set(ids==listOf("snap") && edit?.holds?.get("snap")==4)
+            }
+        } } }
+        fun waitFor(tag:String) = compose.waitUntil(45000) {
+            compose.onAllNodes(hasTestTag(tag) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+        waitFor("film.frame")
+        compose.onNodeWithTag("review.toggle").performScrollTo().performClick()
+        compose.onNodeWithTag("review.pace").performScrollTo().performClick()
+        waitFor("film.apply")
+        compose.onNodeWithTag("review.book").performScrollTo().performClick().assertIsOn()
+        compose.onNodeWithTag("film.apply").performClick()
+        compose.waitUntil(6000) { saved.get() }
+    }
+
     @Test fun openingFollowsOrientationAndSettingsRemainReachable() {
         val trip = CanyonDemo.trip().copy(id = "studio-layout")
         val items = trip.days.flatMap { it.items }
         val model = TravelMapRenderModel(items.filterIsInstance<TripDayItem.VisitItem>().map { it.visit },
             items.filterIsInstance<TripDayItem.MovementItem>().map { it.segment })
-        compose.runOnUiThread { compose.activity.setContent { MaterialTheme { ExportVideoDialog(trip, model) {} } } }
+        compose.runOnUiThread { compose.activity.setContent { MaterialTheme { ExportVideoDialog(trip, model, {}, { error("unexpected book edit") }) } } }
         compose.waitUntil(15000) { compose.onAllNodesWithTag("studio.action").fetchSemanticsNodes().isNotEmpty() &&
             compose.onAllNodes(hasTestTag("studio.action") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         val supported = VideoResolution.values().filter { runCatching { it.supportedOrFallback() == it }.getOrDefault(false) }
@@ -38,7 +66,7 @@ class VideoStudioAndroidTest {
         }
         compose.onNodeWithText("하이라이트").performScrollTo().performClick().assertIsSelected()
         compose.onNodeWithText("배경 음악").performScrollTo().assertIsOn().performClick().assertIsOff()
-        compose.onNodeWithText("집 주소 간략히 표시").performScrollTo().assertIsOn()
+        compose.onNodeWithText("집·직장과 주소 가리기").performScrollTo().assertIsOn()
         val action = compose.onNodeWithTag("studio.action").assertIsDisplayed().assertIsEnabled()
         val metrics = compose.activity.resources.displayMetrics
         val bottom = action.fetchSemanticsNode().boundsInWindow.bottom

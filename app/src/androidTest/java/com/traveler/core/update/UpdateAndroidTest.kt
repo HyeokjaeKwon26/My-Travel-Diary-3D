@@ -77,6 +77,35 @@ class UpdateAndroidTest {
         assertFalse(File(dir, "pending.apk").exists())
         assertFalse(File(dir, "download.part").exists())
     }
+    @Test fun interruptedNetworkResumesOnlyWithExactRange() = runBlocking {
+        val file = fixture("valid")
+        val release = release(file)
+        val data = file.readBytes()
+        val split = data.size/2
+        var calls = 0
+        val downloader = AppUpdater(context) { uri ->
+            val after = calls++ > 0
+            object: HttpURLConnection(uri.toURL()) {
+                override fun disconnect() {}
+                override fun usingProxy() = false
+                override fun connect() {}
+                override fun getResponseCode() = if (after) 206 else 200
+                override fun getHeaderField(name:String?) = if (name=="Content-Range")
+                    "bytes "+split+"-"+data.lastIndex+"/"+data.size else null
+                override fun getInputStream(): java.io.InputStream {
+                    if (after) assertEquals("bytes="+split+"-",getRequestProperty("Range"))
+                    return if (after) data.inputStream(split,data.size-split) else data.inputStream(0,split)
+                }
+            }
+        }
+        try {
+            try { downloader.download(release) { _,_-> }; fail("truncated stream") }
+            catch (_: java.io.EOFException) {}
+            assertEquals(split.toLong(), File(dir,release.sha256+".part").length())
+            assertArrayEquals(data,downloader.download(release) { _,_-> }.readBytes())
+        } finally { dir.deleteRecursively() }
+    }
+
     @Test fun cancellationRemovesPartialAndAllowsRetry() = runBlocking {
         val file = fixture("valid"); val updater = updater(file)
         try {

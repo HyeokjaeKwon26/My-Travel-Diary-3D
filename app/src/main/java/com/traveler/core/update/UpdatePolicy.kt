@@ -5,6 +5,9 @@ import kotlinx.serialization.json.Json
 import java.net.URI
 
 @Serializable
+data class UpdateApk(val apkUrl: String, val apkBytes: Long, val sha256: String)
+
+@Serializable
 data class UpdateRelease(
     val schemaVersion: Int = 1,
     val applicationId: String,
@@ -14,7 +17,8 @@ data class UpdateRelease(
     val apkUrl: String,
     val apkBytes: Long,
     val sha256: String,
-    val notes: String = ""
+    val notes: String = "",
+    val variants: Map<String,UpdateApk> = emptyMap()
 )
 
 object UpdatePolicy {
@@ -43,6 +47,19 @@ object UpdatePolicy {
         require(assetUrl(release.apkUrl, repository(applicationId))) { "공식 배포 주소가 아닙니다." }
         require(release.notes.length <= 20_000)
     }
+
+    // Old clients read the universal top-level asset. Only prefer the device's primary ABI.
+    fun select(release: UpdateRelease, device: String?): UpdateRelease {
+        validate(release,release.applicationId)
+        val universal = release.copy(variants=emptyMap())
+        val apk = release.variants[device] ?: return universal
+        if (apk.apkBytes >= release.apkBytes) return universal
+        val choice = universal.copy(apkUrl=apk.apkUrl,apkBytes=apk.apkBytes,sha256=apk.sha256)
+        return try { validate(choice, release.applicationId); choice }
+        catch (_: IllegalArgumentException) { universal }
+    }
+    fun validRange(offset: Long,total: Long,header: String?) =
+        offset in 1 until total && header == "bytes $offset-"+(total-1)+"/$total"
 
     fun shouldCheckOnStart(enabled: Boolean, busy: Boolean, visible: Boolean) = enabled && !busy && !visible
 

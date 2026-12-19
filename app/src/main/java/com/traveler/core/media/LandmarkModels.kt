@@ -31,8 +31,18 @@ internal enum class RegionModel(val slug:String, val title:String, val size:Long
     fun file(context: Context) = File(context.noBackupFilesDir,"landmarks-$slug-${sha.take(10)}.tflite")
     fun installed(c: Context) = file(c).length() == size
 
+    private var verified: List<Long>? = null // guarded by the installation lock
+    private fun signature(file: File): List<Long>? {
+        if (android.os.Build.VERSION.SDK_INT < 27) return null
+        val st = android.system.Os.stat(file.path)
+        if (st.st_ctim.tv_nsec == 0L && st.st_mtim.tv_nsec == 0L) return null
+        return listOf(st.st_dev, st.st_ino, st.st_size, st.st_ctim.tv_sec, st.st_ctim.tv_nsec,
+            st.st_mtim.tv_sec, st.st_mtim.tv_nsec)
+    }
     private suspend fun valid(file: File): Boolean {
         if (file.length() != size) return false
+        val stamp = signature(file)
+        if (stamp != null && verified == stamp) return true
         val digest = MessageDigest.getInstance("SHA-256")
         file.inputStream().buffered().use { input ->
             val buffer = ByteArray(65536)
@@ -43,7 +53,13 @@ internal enum class RegionModel(val slug:String, val title:String, val size:Long
                 digest.update(buffer, 0, n)
             }
         }
-        return digest.digest().joinToString("") { "%02x".format(it) } == sha
+        if (digest.digest().fastDigestHex() != sha || stamp != signature(file)) return false
+        verified = stamp
+        return true
+    }
+
+    suspend fun verifiedLocal(c: Context) = withContext(Dispatchers.IO) {
+        lock.withLock { valid(file(c)) }
     }
 
     suspend fun remove(c: Context) = withContext(Dispatchers.IO) {
@@ -126,7 +142,7 @@ internal data class Recognition(val name:String,val score:Float) {
 }
 
 /** Holds at most one interpreter per batch, including journeys that cross continents. */
-internal class LandmarkVision(private val context: Context) : Closeable {
+internal class LandmarkVision(private val context: Context, private val large: Set<RegionModel> = emptySet()) : Closeable {
     private var model:RegionModel?=null
     private var engine:Classifier?=null
     private val broken=mutableSetOf<RegionModel>()
@@ -136,7 +152,10 @@ internal class LandmarkVision(private val context: Context) : Closeable {
         try {
             if (model != region) {
                 close()
-                engine=Classifier(region.file(context))
+                val hardware = region in large && android.os.Build.VERSION.SDK_INT >= 29 &&
+                    android.os.Build.SUPPORTED_ABIS.any { it == "arm64-v8a" } &&
+                    !context.getSystemService(android.app.ActivityManager::class.java).isLowRamDevice
+                engine=Classifier(region.file(context),hardware)
                 model=region
             }
             return engine?.recognize(bitmap)
@@ -146,19 +165,38 @@ internal class LandmarkVision(private val context: Context) : Closeable {
     }
     override fun close() { engine?.close(); engine=null; model=null }
 
-    internal class Classifier(path:File) : Closeable {
+    internal class Classifier(path:File, accelerate:Boolean=false) : Closeable {
         // Android 16 rejects ZipFile on a FlatBuffer with an appended ZIP. Each verified
         // model has its own local header offset. Stream only its English labels.
-        private val labels=FileInputStream(path).use { input ->
-            input.channel.position(RegionModel.entries.single { it.size==path.length() }.labelOffset)
-            ZipInputStream(input.buffered()).use { zip ->
-                check(zip.nextEntry?.name=="probability-labels-en.txt")
-                zip.bufferedReader().readLines()
+        private val labels=names(path)
+        private companion object {
+            // The two largest recently used label tables fit a bounded working set.
+            // Only share tables for installed, versioned files. Never share interpreters.
+            private val tables = LinkedHashMap<String,List<String>>(4,.75f,true)
+            @Synchronized fun names(path: File): List<String> {
+                val known = RegionModel.entries.single { it.size==path.length() }
+                val installed = path.name=="landmarks-${known.slug}-${known.sha.take(10)}.tflite"
+                if (installed) tables[known.sha]?.let { return it }
+                val result = FileInputStream(path).use { input ->
+                    input.channel.position(known.labelOffset)
+                    ZipInputStream(input.buffered()).use { zip ->
+                        check(zip.nextEntry?.name=="probability-labels-en.txt")
+                        zip.bufferedReader().readLines()
+                    }
+                }
+                if (installed) {
+                    if (tables.size >= 2) tables.remove(tables.keys.first())
+                    tables[known.sha] = result
+                }
+                return result
             }
         }
-        private val interpreter=FileInputStream(path).channel.use { channel ->
-            Interpreter(channel.map(FileChannel.MapMode.READ_ONLY,0,channel.size()),Interpreter.Options().setNumThreads(2))
+        private val mapped=FileInputStream(path).channel.use { channel ->
+            channel.map(FileChannel.MapMode.READ_ONLY,0,channel.size())
         }
+        private val interpreter=Interpreter(mapped, Interpreter.Options().setNumThreads(2))
+        private val delegate = if (accelerate) LandmarkAcceleration(mapped,labels.size) else null
+        private val bytes = ByteArray(321*321*3)
         private val output=arrayOf(FloatArray(labels.size))
         private val pixels=IntArray(321*321)
         private val input=ByteBuffer.allocateDirect(pixels.size*3).order(ByteOrder.nativeOrder())
@@ -167,15 +205,24 @@ internal class LandmarkVision(private val context: Context) : Closeable {
             val image=Bitmap.createScaledBitmap(source,321,321,true)
             try { image.getPixels(pixels,0,321,0,0,321,321) } finally { if(image !== source) image.recycle() }
             input.clear()
-            for(p in pixels) input.put((p shr 16).toByte()).put((p shr 8).toByte()).put(p.toByte())
-            input.rewind()
-            interpreter.run(input,output)
+            var n=0
+            for (p in pixels) {
+                bytes[n++]=(p shr 16).toByte()
+                bytes[n++]=(p shr 8).toByte()
+                bytes[n++]=p.toByte()
+            }
+            input.put(bytes)
+            fun cpu() {
+                input.rewind()
+                interpreter.run(input,output)
+            }
+            delegate?.run(input,output,::cpu) ?: cpu()
             val scores=output[0]
             val index=scores.indices.maxByOrNull { scores[it] } ?: return null
             val best=scores[index]
             if (best !in .55f..1f || labels[index].isBlank()) return null
             return Recognition(labels[index],best)
         }
-        override fun close()=interpreter.close()
+        override fun close() { try { delegate?.close() } finally { interpreter.close() } }
     }
 }

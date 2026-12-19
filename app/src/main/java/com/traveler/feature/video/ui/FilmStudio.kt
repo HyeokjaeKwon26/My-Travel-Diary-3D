@@ -64,11 +64,12 @@ internal fun SceneEntry(cut: Cut?, edited: Boolean, open: () -> Unit) {
 @Composable
 internal fun FilmStudio(trip: Trip, source: TravelMapRenderModel, profile: StoryDurationProfile,
                         theme: JourneyTheme, landscape: Boolean, privacy: Boolean, music: Boolean, initial: FilmEdit?, followMusic: Boolean = false, aerial: Boolean = false,
-                        close: () -> Unit, save: (FilmEdit?) -> Unit) {
+                        close: () -> Unit, save: (FilmEdit?,List<String>?) -> Unit) {
     val history = remember { mutableStateListOf(initial) }
     var cursor by remember { mutableIntStateOf(0) }
     val edit = history[cursor]
     var full by rememberSaveable { mutableStateOf(false) }
+    var toBook by remember { mutableStateOf(false) }
     var discard by remember { mutableStateOf(false) }
     var choose by remember { mutableStateOf(false) }
     var replace by remember { mutableStateOf<String?>(null) }
@@ -79,6 +80,7 @@ internal fun FilmStudio(trip: Trip, source: TravelMapRenderModel, profile: Story
     var focus by rememberSaveable { mutableStateOf<String?>(null) }
     var time by rememberSaveable { mutableFloatStateOf(-1f) }
     var failure by remember { mutableStateOf<String?>(null) }
+    var findings by remember { mutableStateOf(emptyList<ReviewFinding>()) }
     var ready by remember { mutableStateOf<FilmPlan?>(null) }
     var inventory by remember { mutableStateOf<List<PhotoStoryMoment>?>(null) }
     var loading by remember { mutableStateOf(true) }
@@ -95,7 +97,7 @@ internal fun FilmStudio(trip: Trip, source: TravelMapRenderModel, profile: Story
         when {
             full -> full = false
             choose -> choose = false
-            edit != initial -> discard = true
+            edit != initial || toBook -> discard = true
             else -> close()
         }
     }
@@ -111,7 +113,8 @@ internal fun FilmStudio(trip: Trip, source: TravelMapRenderModel, profile: Story
         try {
             val candidates = inventory ?: withContext(Dispatchers.Default) { movieCandidates(source) }.also { inventory = it }
             val next = withContext(Dispatchers.Default) { planFilm(trip, source, profile, privacy, edit, candidates, music && followMusic).copy(aerial=aerial) }
-            val scenes = next.scenes()
+            val scenes = withContext(Dispatchers.Default) { next.scenes() }
+            findings = withContext(Dispatchers.Default) { next.review(candidates) }
             val target = scenes.find { it.key == focus }
                 ?: if (time < 0) scenes.firstOrNull { it.moment != null } ?: scenes.firstOrNull() else null
             time = (target?.seconds ?: time).coerceIn(0f, next.seconds)
@@ -142,7 +145,7 @@ internal fun FilmStudio(trip: Trip, source: TravelMapRenderModel, profile: Story
             IconButton({ controls.reset(); cursor++ }, enabled = cursor < history.lastIndex && !loading) {
                 Icon(Icons.AutoMirrored.Filled.Redo, "다시 실행")
             }
-            Button({ save(edit) }, enabled = !loading && plan != null && error == null,
+            Button({ save(edit,plan?.photos?.map { it.mediaId }?.takeIf { toBook }) }, enabled = !loading && plan != null && error == null,
                 contentPadding = PaddingValues(horizontal = 17.dp), modifier = Modifier.testTag("film.apply")) { Text("완료") }
         }
         if (error != null) {
@@ -237,6 +240,17 @@ internal fun FilmStudio(trip: Trip, source: TravelMapRenderModel, profile: Story
                             }
                         }
                         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        ReviewPanel(findings,plan,time,!loading,toBook,{ toBook=it },{ second,repeat ->
+                            controls.reset()
+                            seek(second)
+                            if (repeat && plan.seconds>0) {
+                                controls.loop = ReviewSpan(maxOf(0f,second-2.5f),minOf(plan.seconds,second+2.5f))
+                                playFrom(checkNotNull(controls.loop).start)
+                            }
+                        }, { next,id ->
+                            focus = id.takeIf { it.isNotEmpty() }?.let { "photo-"+it }
+                            update(next)
+                        })
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 val label = when {

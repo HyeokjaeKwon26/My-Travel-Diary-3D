@@ -15,7 +15,7 @@ internal class PhotoShield(trip: Trip) {
     } }.associate { it.id to it }
     private val privateStops = places.values.filter { stop ->
         val text = stop.placeName.orEmpty().trim()
-        sensitive.containsMatchIn(text) || stop.placeId?.lowercase() in setOf("home","work","inferred_home","inferred_work")
+        com.traveler.feature.video.ExportPrivacy.sensitive(text) || stop.placeId?.lowercase() in setOf("home","work","inferred_home","inferred_work")
     }.map { it.location }.distinct()
 
     fun hidden(visit:Visit):Boolean = privateStops.any { GeodesicUtils.distanceMeters(it,visit.location)<=500 }
@@ -27,9 +27,5 @@ internal class PhotoShield(trip: Trip) {
             (stop != null && GeodesicUtils.distanceMeters(center, stop) <= 500) ||
                 (photo.location?.let { GeodesicUtils.distanceMeters(center,it) <= 500 } == true)
         }
-    }
-
-    private companion object {
-        val sensitive = Regex("""(?i)\b(home|work|inferred_home|inferred_work|office)\b|(^|\s)(우리\s*집|집|자택|직장|회사|사무실)(\s|[·(]|$)""")
     }
 }

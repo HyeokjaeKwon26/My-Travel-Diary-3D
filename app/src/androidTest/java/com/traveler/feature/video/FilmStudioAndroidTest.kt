@@ -93,6 +93,27 @@ class FilmStudioAndroidTest {
         assertEquals("one", shot.mediaId)
         assertEquals(3f, shot.durationStorySeconds, .01f)
         val at = (shot.displayStartStorySeconds + shot.displayEndStorySeconds) / 2
+        // Exercise the actual preview window, with a consumer that checks for non-blank output.
+        android.media.ImageReader.newInstance(768,432,android.graphics.PixelFormat.RGBA_8888,3).use { reader ->
+            FilmFrames.open(context,plan,JourneyTheme.ATLAS,true,reader.surface).use { direct ->
+                direct.prepare(plan.seconds) {}
+                for (position in listOf(0.6f, at)) {
+                    check(direct.present(position)==null)
+                    val pixels = kotlinx.coroutines.withTimeout(12000L) {
+                        var image = reader.acquireLatestImage()
+                        while (image==null) { kotlinx.coroutines.delay(20); image=reader.acquireLatestImage() }
+                        checkNotNull(image)
+                    }
+                    pixels.use { image ->
+                        val plane = image.planes.first()
+                        val colors = (0..20).flatMap { x -> (0..20).map { y ->
+                            plane.buffer.getInt(plane.rowStride*(y*20)+plane.pixelStride*(x*36))
+                        } }
+                        check(colors.distinct().size>2) { "blank monitor" }
+                    }
+                }
+            }
+        }
         val preview = FilmFrames.open(context, plan, JourneyTheme.ATLAS, true).use {
             it.prepare(plan.seconds) {}
             it.draw(at).also { image ->

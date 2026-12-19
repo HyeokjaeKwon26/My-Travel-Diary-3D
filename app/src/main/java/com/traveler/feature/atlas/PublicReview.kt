@@ -48,7 +48,8 @@ import kotlinx.coroutines.withContext
                         }
                     }
                     item {
-                        Text(if (result == null) "사진 확인 중" else "사진 ${frames.size}장 검토 가능",
+                        val total = remember(trip) { trip.allMedia().size }
+                        Text(if (result == null) "사진 확인 중" else "전체 "+total+"개 중 "+(total-frames.size)+"개 제외 · 사진 "+frames.size+"장 검토 가능",
                             style=MaterialTheme.typography.titleMedium)
                         Text("다음 화면에서 공개할 사진만 선택하세요. 지도, 지명, 촬영 정보는 저장하지 않습니다. 사진 속 얼굴과 글자는 직접 확인해 주세요.")
                     }

@@ -8,6 +8,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LibraryReanalysisTest {
+    @Test fun savedCountsIncludeBothPartsAfterRetry() {
+        val before=AnalysisTotals(photos=23,identical=3,screened=7)
+        val next=AnalysisTotals(photos=10,reused=5,identical=2,screened=4)
+        assertEquals(AnalysisTotals(photos=33,reused=5,identical=5,screened=11),before+next)
+    }
+
+    @Test fun localFirstPassDoesNotFetchANewRegion() = runBlocking {
+        var finished=false
+        val batch=LibraryReanalysis({ at(it, seoul) },{ _,_ -> fail("no model downloads") },
+            { _,plan,_ -> assertTrue(plan.isEmpty()); AnalysisTotals(photos=1) },{ emptyMap() })
+        batch.run(listOf("local"), emptyList(),AnalysisTotals(),{_,_->},{_,_->finished=true})
+        assertTrue(finished)
+    }
+
     private val seoul = GeoPoint(37.57, 126.98)
     private val paris = GeoPoint(48.85, 2.3)
     private val boston = GeoPoint(42.35, -71.06)

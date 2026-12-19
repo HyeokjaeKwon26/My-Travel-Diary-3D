@@ -80,22 +80,7 @@ internal fun remapDrafts(drafts: Map<String, FilmEdit>, newTripId: String): Map<
 }
 
 /** Worker and editor must use the same media inventory, including user-assigned pictures. */
-internal fun movieModel(trip: Trip): TravelMapRenderModel {
-    val items = trip.days.flatMap { it.items }
-    return TravelMapRenderModel(
-        items.mapNotNull { when (it) {
-            is TripDayItem.VisitItem -> it.visit
-            is TripDayItem.ContextualPhotosItem -> it.parentVisit
-            else -> null
-        } }.distinctBy { it.id },
-        items.mapNotNull { when (it) {
-            is TripDayItem.MovementItem -> it.segment
-            is TripDayItem.ContextualPhotosItem -> it.parentSegment
-            else -> null
-        } }.distinctBy { it.id },
-        trip.allMedia(), photoSelections = trip.memorySnapshot?.selections
-    )
-}
+internal fun movieModel(trip: Trip): TravelMapRenderModel = trip.renderInventory(trip.allMedia())
 
 /** Use the same eligible clusters and split route parents as the curator. Alternatives
  * stay available without bypassing the screenshot or timestamp checks. */

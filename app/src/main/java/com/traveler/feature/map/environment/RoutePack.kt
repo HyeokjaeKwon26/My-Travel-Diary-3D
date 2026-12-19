@@ -31,29 +31,60 @@ internal object RoutePack {
     }
     fun plan(model:TravelMapRenderModel):List<Key> {
         val stops=sample(model.visits.filter { it.placeName!="Private place" }.map { it.location }.distinct(),18)
-        val legs=sample(model.segments.filterNot { it.isRecordingGap },24)
-        val ends=legs.flatMap { listOf(it.startPoint,it.endPoint) }
-        val focus=sample((stops+listOfNotNull(model.focusedLocation)+ends).distinct(),24)
-        val path=legs.flatMap { s ->
-            if(s.simplifiedPoints.isNotEmpty()) sample(s.simplifiedPoints,24)
-            else if(s.rawPoints.isNotEmpty()) sample(s.rawPoints,24).map { it.coordinate }
-            else listOf(s.startPoint,s.endPoint)
-        }
-        val result=linkedSetOf<Key>()
-        // Allocate the route overview before spending the remainder on close-ups.
-        for (z in listOf(9,12)) for (point in focus) result.add(key(point,z))
-        result.addAll(sample(path.map { key(it,10) }.distinct(),22))
-        for(point in focus) result.add(key(point,14))
-        for(z in listOf(12,10,9)) for (radius in listOf(1,2)) {
-            val n=1 shl z
-            for((dx,dy) in listOf(1 to 0,-1 to 0,0 to -1,0 to 1,1 to 1,1 to -1,-1 to 1,-1 to -1)) {
-                for(point in focus) {
-                    val k=key(point,z)
-                    val y=k.y+dy*radius
-                    if(y in 0 until n) result.add(Key(z,Math.floorMod(k.x+dx*radius,n),y))
-                    if(result.size>=MAX) return result.take(MAX)
-                }
+        val legs = model.segments.filterNot { it.isRecordingGap }
+        val ends = listOfNotNull(legs.firstOrNull()?.startPoint,legs.lastOrNull()?.endPoint)
+        val focus = (ends+listOfNotNull(model.focusedLocation)+stops).distinct()
+        val result = linkedSetOf<Key>()
+        val path = linkedSetOf<Key>()
+        // Bound work for sparse, intercontinental tracks. Never interpolate across gaps.
+        for (s in sample(legs,512)) {
+            val points = when {
+                s.simplifiedPoints.isNotEmpty() -> sample(s.simplifiedPoints,4096)
+                s.rawPoints.isNotEmpty() -> sample(s.rawPoints,4096).map { it.coordinate }
+                else -> emptyList()
             }
+            var previous = s.startPoint
+            path += key(previous,12)
+            for (p in points + s.endPoint) {
+                val a = key(previous,12)
+                val b = key(p,12)
+                val delta = Math.IEEEremainder(p.longitude - previous.longitude,360.0)
+                val steps = max(min(abs(a.x-b.x),4096-abs(a.x-b.x)),abs(a.y-b.y)).coerceIn(1,384)
+                if (steps>1 && path.size < 32768) for (i in 1 until steps*2) {
+                    val t = i/(steps*2.0)
+                    path += key(GeoPoint(previous.latitude + (p.latitude-previous.latitude)*t,
+                        Math.IEEEremainder(previous.longitude+delta*t,360.0)),12)
+                }
+                if (path.size < 32768) path += b
+                previous = p
+            }
+        }
+        fun distribute(keys: Collection<Key>, slots: Int = MAX-result.size) {
+            val left = keys.distinct().filterNot(result::contains)
+            val count = minOf(left.size,slots,MAX-result.size)
+            repeat(count) { i -> result += left[((i+.5)*left.size/count).toInt()] }
+        }
+        fun ring(points: List<GeoPoint>, z: Int, distance: Int) = buildList {
+            val n = 1 shl z
+            for (dx in -1..1) for (dy in -1..1) for (point in points) {
+                val k=key(point,z)
+                val y=k.y+dy*distance
+                if (y in 0 until n) add(Key(z,Math.floorMod(k.x+dx*distance,n),y))
+            }
+        }
+        // First protect arrival and departure. Then connect the route, spending spare slots on detail.
+        distribute(focus.map { key(it,12) })
+        distribute(ring(ends.distinct(),12,1))
+        val hubs = (ends + listOfNotNull(model.focusedLocation)).distinct()
+        for (z in listOf(9,10,14)) distribute(hubs.map { key(it,z) })
+        val middle = path.map { it.parent().parent() }.distinct()
+        if (middle.count { it !in result } > MAX-result.size) distribute(middle.map { it.parent() })
+        distribute(middle)
+        distribute(focus.map { key(it,14) }, 8)
+        distribute(path)
+        for (z in listOf(12,10,9)) for (d in 1..2) {
+            if (result.size >= MAX) break
+            distribute(ring(focus,z,d))
         }
         return result.toList()
     }

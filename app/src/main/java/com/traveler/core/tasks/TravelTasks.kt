@@ -14,7 +14,10 @@ import java.util.UUID
 
 internal const val REANALYZE = "REANALYZE"
 internal const val SINGLE_ANALYSIS = "SINGLE_ANALYSIS"
-internal val TravelTask.photoAnalysis get() = kind == REANALYZE || kind == SINGLE_ANALYSIS
+internal const val INITIAL_CURATE = "INITIAL_CURATE"
+internal val TravelTask.photoAnalysis get() = kind == REANALYZE || kind == SINGLE_ANALYSIS || kind == INITIAL_CURATE
+internal fun TravelTask.blocksAnalysis(next: TravelTask) = active && photoAnalysis &&
+    (kind != INITIAL_CURATE && next.kind != INITIAL_CURATE || trips.any { it in next.trips })
 
 @Serializable
 data class TravelTask(val id: String = UUID.randomUUID().toString(), val kind: String, val label: String,
@@ -52,7 +55,9 @@ object TravelTasks {
             if (f.baseFile.isFile) f.baseFile.copyTo(File(c.filesDir, "travel-tasks-damaged-${System.currentTimeMillis()}.json"))
             listOf(TravelTask(kind = "NOTICE", label = "작업 기록 복구", status = "FAILED", message = "작업 기록을 읽지 못했습니다. 여행 데이터는 유지됩니다. 백업·복원 결과를 확인한 후 새 작업을 시작하세요."))
         }
-        mutable.value = loaded.map { if (it.active) it.copy(status = "INTERRUPTED", message = "앱 종료로 중단됐습니다. 다시 시작할 수 있습니다.") else it }
+        mutable.value = loaded.map { if (it.active) it.copy(status = "INTERRUPTED",
+            message = if (it.photoAnalysis) "분석이 중단됐습니다. 이어서 진행하면 저장된 사진 분석 결과를 재사용합니다."
+                else "앱 종료로 중단됐습니다. 다시 시작할 수 있습니다.") else it }
         if (loaded.any { it.finishedAnalysis }) markComplete(c) // Migrate 4.5.1.
         initialized = true
         save(c, mutable.value)
@@ -72,7 +77,7 @@ object TravelTasks {
         initialize(c)
         if (task.photoAnalysis) {
             require(task.trips.isNotEmpty()) { "분석할 여행이 없습니다." }
-            require(mutable.value.none { it.active && it.photoAnalysis }) { "이미 여행 사진을 분석 중입니다." }
+            require(mutable.value.none { it.blocksAnalysis(task) }) { "이미 여행 사진을 분석 중입니다." }
         }
         require(mutable.value.none { it.active && it.operationId == task.operationId }) { "이미 재시작 중인 작업입니다." }
         require(mutable.value.count { it.active } < 10) { "진행 중인 작업을 마친 뒤 다시 시도하세요." }

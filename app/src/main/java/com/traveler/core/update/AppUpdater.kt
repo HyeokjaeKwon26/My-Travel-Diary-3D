@@ -61,7 +61,7 @@ class AppUpdater(private val context: Context,
                     incompatible = incompatible || candidate.versionCode > installed
                     continue
                 }
-                if (candidate.versionCode > installed) return@withContext Check(candidate, true, incompatible)
+                if (candidate.versionCode > installed) return@withContext Check(UpdatePolicy.select(candidate,Build.SUPPORTED_ABIS.firstOrNull()), true, incompatible)
                 if (failure != null) break
                 return@withContext Check(null, true, incompatible)
             } catch (e: CancellationException) { throw e }
@@ -74,7 +74,7 @@ class AppUpdater(private val context: Context,
         Check(null, items.isNotEmpty(), incompatible)
     }
 
-    private suspend fun connection(url: String): HttpURLConnection {
+    private suspend fun connection(url: String, offset: Long = 0L): HttpURLConnection {
         var next = url
         repeat(6) {
             currentCoroutineContext().ensureActive()
@@ -84,6 +84,8 @@ class AppUpdater(private val context: Context,
                 "허용되지 않은 다운로드 주소입니다."
             }
             val connection = openConnection(uri)
+            if (offset > 0) connection.setRequestProperty("Range","bytes=$offset-")
+            connection.setRequestProperty("Accept-Encoding","identity")
             connection.instanceFollowRedirects = false
             connection.connectTimeout = 15_000
             connection.readTimeout = 15_000
@@ -95,7 +97,7 @@ class AppUpdater(private val context: Context,
                     next = uri.resolve(connection.getHeaderField("Location") ?: error("다운로드 주소가 없습니다.")).toString()
                     connection.disconnect()
                 } else {
-                    check(status == 200) { if (status == 403 || status == 429) "업데이트 서버의 요청 한도에 도달했습니다. 나중에 다시 확인하세요." else "업데이트 서버에 연결하지 못했습니다. (HTTP $status)" }
+                    check(status == 200 || offset>0 && (status==206 || status==416)) { if (status == 403 || status == 429) "업데이트 서버의 요청 한도에 도달했습니다. 나중에 다시 확인하세요." else "업데이트 서버에 연결하지 못했습니다. (HTTP $status)" }
                     return connection
                 }
             } catch (e: Exception) { connection.disconnect(); throw e }
@@ -123,33 +125,60 @@ class AppUpdater(private val context: Context,
 
     suspend fun download(release: UpdateRelease, progress: (Long, Long) -> Unit): File = withContext(Dispatchers.IO) {
         UpdatePolicy.validate(release, appId)
-        val part = File(dir, "download.part")
-        metadata.delete(); apk.delete(); part.delete()
-        val connection = connection(release.apkUrl)
+        val part = File(dir,release.sha256.lowercase()+".part")
+        dir.listFiles()?.filter { it.name.endsWith(".part") && it != part }?.forEach { it.delete() }
+        if (part.length() >= release.apkBytes) part.delete()
+        var offset = part.length()
+        check(dir.usableSpace > release.apkBytes-offset + 32L*1024*1024) { "업데이트를 받을 저장 공간이 부족합니다." }
+        var server = connection(release.apkUrl,offset)
         try {
-            check(dir.usableSpace > release.apkBytes + 32 * 1024 * 1024) { "업데이트를 받을 저장 공간이 부족합니다." }
+            if (server.responseCode == 416 || server.responseCode==206 &&
+                !UpdatePolicy.validRange(offset,release.apkBytes,server.getHeaderField("Content-Range"))) {
+                server.disconnect()
+                server = connection(release.apkUrl)
+            }
+            if (server.responseCode != 206) offset=0
             val hash = MessageDigest.getInstance("SHA-256")
-            var bytes = 0L
-            connection.inputStream.use { input -> part.outputStream().use { output ->
-                val buffer = ByteArray(64 * 1024)
+            val buffer = ByteArray(64 * 1024)
+            if (offset>0) part.inputStream().use { previous ->
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    val n=previous.read(buffer)
+                    if (n<0) break
+                    hash.update(buffer,0,n)
+                }
+                progress(offset,release.apkBytes)
+            }
+            var bytes = offset
+            server.inputStream.use { input -> java.io.FileOutputStream(part,offset>0).use { output ->
                 while (true) {
                     currentCoroutineContext().ensureActive()
                     val n = input.read(buffer)
                     if (n < 0) break
                     bytes += n
                     require(bytes <= release.apkBytes) { "업데이트 파일 크기가 일치하지 않습니다." }
-                    check(dir.usableSpace > 32 * 1024 * 1024) { "저장 공간이 부족합니다." }
-                    output.write(buffer, 0, n); hash.update(buffer, 0, n)
-                    progress(bytes, release.apkBytes)
+                    output.write(buffer,0,n)
+                    hash.update(buffer,0,n)
+                    progress(bytes,release.apkBytes)
                 }
             } }
-            require(bytes == release.apkBytes && hex(hash.digest()).equals(release.sha256, true)) { "업데이트 파일이 손상되었습니다. 다시 다운로드하세요." }
-            verifyApk(part, release)
             currentCoroutineContext().ensureActive()
-            check(part.renameTo(apk)) { "업데이트 파일을 저장하지 못했습니다." }
+            if (bytes<release.apkBytes) throw java.io.EOFException("다운로드가 중단되었습니다. 다시 누르면 이어받습니다.")
+            require(hex(hash.digest()).equals(release.sha256,true)) { "업데이트 파일이 손상되었습니다. 다시 다운로드하세요." }
+            verifyApk(part,release)
+            currentCoroutineContext().ensureActive()
+            metadata.delete()
+            java.nio.file.Files.move(part.toPath(),apk.toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING)
             metadata.writeText(UpdatePolicy.json.encodeToString(release))
             apk
-        } finally { connection.disconnect(); part.delete() }
+        } catch (e: java.io.IOException) {
+            if (!currentCoroutineContext().isActive || part.length() >= release.apkBytes) part.delete()
+            throw e
+        } catch (e: Exception) {
+            part.delete()
+            throw e
+        } finally { server.disconnect() }
     }
 
     suspend fun recover(): UpdateRelease? = withContext(Dispatchers.IO) {

@@ -23,10 +23,10 @@ import com.traveler.feature.video.FilmPlan
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.collectLatest
 import com.traveler.feature.video.PreviewRun
-import com.traveler.feature.video.play
+import com.traveler.feature.video.playToScreen
 import java.util.concurrent.Executors
 
-private data class Still(val time: Float, val bitmap: Bitmap)
+private data class Still(val time: Float, val bitmap: Bitmap?)
 
 /** One renderer per open plan. Discard intermediate slider positions, not the last seek. */
 @Composable
@@ -42,18 +42,24 @@ internal fun FilmMonitor(plan: FilmPlan, theme: JourneyTheme, landscape: Boolean
     var retry by remember { mutableIntStateOf(0) }
     var error by remember(plan, theme, landscape, retry) { mutableStateOf(false) }
     var still by remember(plan, theme, landscape, retry) { mutableStateOf<Still?>(null) }
-    LaunchedEffect(plan, theme, landscape, retry) {
+    var fallback by remember(landscape) { mutableStateOf(false) }
+    var texture by remember(landscape) { mutableStateOf<android.graphics.SurfaceTexture?>(null) }
+    val target = texture
+    LaunchedEffect(target,fallback,plan,theme,landscape,retry) {
+        if (!fallback && target == null) return@LaunchedEffect
+        val window = if (fallback) null else android.view.Surface(checkNotNull(target))
+        still = null
         try {
             // A GL context has thread affinity. Finish renderer cleanup even on a fast back gesture.
             Executors.newSingleThreadExecutor { r -> Thread(r, "Film preview") }.asCoroutineDispatcher().use { worker ->
                 withContext(worker) {
                     delay(105)
-                    FilmFrames.open(context, plan, theme, landscape).use { renderer ->
+                    FilmFrames.open(context, plan, theme, landscape, window).use { renderer ->
                         val owner = currentCoroutineContext().job
                         renderer.prepare(plan.seconds) { owner.ensureActive() }
                         snapshotFlow { request.value ?: position.value }.collectLatest { command ->
                             if (command is PreviewRun) {
-                                renderer.play(context, plan, command,
+                                renderer.playToScreen(context, plan, command,
                                     onFocusLost = { ended.value(command) },
                                     onSilent = { silent = command }
                                 ) { seconds, frame ->
@@ -61,23 +67,23 @@ internal fun FilmMonitor(plan: FilmPlan, theme: JourneyTheme, landscape: Boolean
                                         if (request.value === command) {
                                             still = Still(seconds, frame)
                                             rendered.value(seconds)
-                                        } else frame.recycle()
+                                        } else frame?.recycle()
                                     }
                                 }
                                 withContext(Dispatchers.Main.immediate) { ended.value(command) }
                             } else {
                                 val seconds = command as Float
                                 ensureActive()
-                                val frame = renderer.draw(seconds)
+                                val frame = renderer.present(seconds)
                                 ensureActive()
                                 if (position.value == seconds && request.value == null) {
                                     withContext(Dispatchers.Main.immediate) {
                                         if (position.value == seconds && request.value == null) {
                                             still = Still(seconds, frame)
                                             rendered.value(seconds)
-                                        } else frame.recycle()
+                                        } else frame?.recycle()
                                     }
-                                } else frame.recycle()
+                                } else frame?.recycle()
                             }
                         }
                     }
@@ -86,15 +92,41 @@ internal fun FilmMonitor(plan: FilmPlan, theme: JourneyTheme, landscape: Boolean
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) {
             android.util.Log.w("FilmMonitor", "Preview unavailable", e)
+            if (!fallback) {
+                fallback = true
+                return@LaunchedEffect
+            }
             error = true
             request.value?.let { ended.value(it) }
-        }
+        } finally { window?.release() }
     }
     Box(modifier.background(Color(0xff091c18), RoundedCornerShape(17.dp))
         .testTag("film.monitor"), contentAlignment = Alignment.Center) {
         val frame = still
         if (error && run != null) LaunchedEffect(run) { ended.value(run) }
-        if (frame != null) Image(frame.bitmap.asImageBitmap(), "영상 장면 " + clockText(frame.time),
+        if (!fallback) key(landscape) {
+            androidx.compose.ui.viewinterop.AndroidView(factory = { ctx ->
+                android.view.TextureView(ctx).apply {
+                    surfaceTextureListener = object : android.view.TextureView.SurfaceTextureListener {
+                        override fun onSurfaceTextureAvailable(st: android.graphics.SurfaceTexture,w: Int,h: Int) {
+                            st.setDefaultBufferSize(if (landscape) 768 else 432,if (landscape) 432 else 768)
+                            texture = st
+                        }
+                        override fun onSurfaceTextureSizeChanged(st: android.graphics.SurfaceTexture,w: Int,h: Int) {
+                            st.setDefaultBufferSize(if (landscape) 768 else 432,if (landscape) 432 else 768)
+                        }
+                        override fun onSurfaceTextureUpdated(st: android.graphics.SurfaceTexture) = Unit
+                        override fun onSurfaceTextureDestroyed(st: android.graphics.SurfaceTexture): Boolean {
+                            if (texture === st) texture = null
+                            return true
+                        }
+                    }
+                    post { if (!isHardwareAccelerated && isAttachedToWindow) fallback = true }
+                }
+            },modifier = Modifier.aspectRatio(if (landscape) 16f/9 else 9f/16)
+                .clickable(onClick = toggle).then(if (frame == null) Modifier else Modifier.testTag("film.frame")))
+        }
+        if (frame?.bitmap != null) Image(frame.bitmap.asImageBitmap(), "영상 장면 " + clockText(frame.time),
             Modifier.fillMaxSize().clickable(onClick = toggle).testTag("film.frame"), contentScale = ContentScale.Fit)
         if (error) {
             TextButton({ retry++ }) { Text("이 장면 다시 불러오기", color = Atlas.card) }

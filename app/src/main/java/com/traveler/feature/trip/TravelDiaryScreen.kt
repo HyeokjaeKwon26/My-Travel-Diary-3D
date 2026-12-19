@@ -44,6 +44,9 @@ import com.traveler.core.media.RepresentativeMediaSelector
 import com.traveler.core.model.*
 import com.traveler.feature.map.TravelMapView
 import com.traveler.feature.map.Atlas
+import com.traveler.core.tasks.INITIAL_CURATE
+import com.traveler.core.tasks.TravelTasks
+import com.traveler.core.tasks.photoAnalysis
 import androidx.compose.material.icons.filled.*
 import com.traveler.feature.map.renderer.TravelMapRenderModel
 import java.time.Instant
@@ -278,6 +281,17 @@ fun TravelDiaryScreen(
                             // Trip Summary Header Card
                             item {
                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    val work by TravelTasks.state.collectAsState()
+                                    val analysis = work.firstOrNull { it.photoAnalysis && trip.id in it.trips }
+                                    if (analysis?.active == true) {
+                                        Text("사진 고르는 중 · 지도와 일기는 지금 볼 수 있어요", color = Atlas.pine,
+                                            fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                        LinearProgressIndicator(progress = { analysis.progress },modifier = Modifier.fillMaxWidth(),
+                                            color = Atlas.pine)
+                                        Text(analysis.message, color = Atlas.secondary, fontSize = 12.sp)
+                                    } else if (analysis?.kind == INITIAL_CURATE && analysis.status != "DONE") {
+                                        Text("사진 고르기가 중단됐습니다. 작업 메뉴에서 이어갈 수 있어요.", color = Atlas.secondary)
+                                    } else if (photoPreparation.isNotBlank()) Text(photoPreparation, color = Atlas.secondary)
                                     DiaryIndex(trip) { targetRow = it }
                                     TripSummaryHeader(trip)
                                     PlaceJournal(trip,viewModel::refreshMemories,viewModel::openPhotoDetail) { day, lang -> editingDay=day; draftLanguage=lang }
@@ -452,7 +466,8 @@ fun TravelDiaryScreen(
                 } else com.traveler.feature.video.ui.ExportVideoDialog(
                     trip = successTrip,
                     renderModel = renderModel,
-                    onDismiss = { isExportVideoOpen = false }
+                    onDismiss = { isExportVideoOpen = false },
+                    onBook = { change -> viewModel.editBook(successTrip.id,change) }
                 )
             }
 

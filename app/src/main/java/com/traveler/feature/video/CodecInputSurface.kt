@@ -60,8 +60,13 @@ class CodecInputSurface(
             .put(texCoords)
         texCoordBuffer.position(0)
 
-        setupEgl()
-        setupGl()
+        try {
+            setupEgl()
+            setupGl()
+        } catch (e: Exception) {
+            release()
+            throw e
+        }
     }
 
     private fun setupEgl() {
@@ -241,7 +246,7 @@ class CodecInputSurface(
 
         // P0-01: Explicit presentation timestamp bound directly to frame
         EGLExt.eglPresentationTimeANDROID(eglDisplay, eglSurface, presentationTimeNs)
-        EGL14.eglSwapBuffers(eglDisplay, eglSurface)
+        check(EGL14.eglSwapBuffers(eglDisplay, eglSurface)) { "영상 표시 장치가 닫혔습니다." }
     }
 
     fun release() {

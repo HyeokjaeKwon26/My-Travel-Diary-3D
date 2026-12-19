@@ -1,6 +1,8 @@
 package com.traveler.feature.importtrip
 
 import android.app.Application
+import com.traveler.core.tasks.*
+import com.traveler.core.media.allMedia
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -36,10 +38,19 @@ class ImportTripViewModel(application: Application) : AndroidViewModel(applicati
         locationHistorySource = GoogleTimelineJsonParser(),
         mediaRepository = AndroidMediaStoreScanner(application),
         transportClassifier = RuleBasedTransportClassifier(),
-        tripRepository = tripRepository,
-        analyzePhotos = com.traveler.core.media.PhotoVisualAnalyzer(application)::analyze,
-        prepareMemories = { com.traveler.core.media.tripMemoryStore(application).prepare(it) }
+        tripRepository = tripRepository
     )
+
+    // Room has already committed the diary. Never turn a rejected service start into a failed import.
+    private fun refine(trip: com.traveler.core.model.Trip) {
+        if (trip.allMedia().none { !it.isVideo }) return
+        try {
+            TravelTasks.enqueue(getApplication(), TravelTask(kind=INITIAL_CURATE,
+                label="사진 고르는 중",trips=listOf(trip.id)))
+        } catch (_: Exception) {
+            // A full queue or background restriction falls back to preparation on first open.
+        }
+    }
 
     private val _uiState = MutableStateFlow<ImportUiState>(ImportUiState.Idle)
     val uiState: StateFlow<ImportUiState> = _uiState.asStateFlow()
@@ -67,6 +78,7 @@ class ImportTripViewModel(application: Application) : AndroidViewModel(applicati
                 val trip = PhotoJourney.save(getApplication(), tripRepository, uris, fallback, title, localTime) {
                     _uiState.value = ImportUiState.Loading(it, startedMs = startedMs)
                 }
+                refine(trip)
                 _uiState.value = ImportUiState.Success(trip.id, trip)
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: Exception) { _uiState.value = ImportUiState.Error(e.message ?: "선택한 사진을 읽지 못했습니다.") }
@@ -99,6 +111,7 @@ class ImportTripViewModel(application: Application) : AndroidViewModel(applicati
                     )
                 }
 
+                refine(trip)
                 val draft = when {
                     !suggestTitle -> null
                     !customTitle.isNullOrBlank() -> trip

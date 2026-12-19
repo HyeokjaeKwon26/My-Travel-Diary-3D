@@ -1,0 +1,7 @@
+app,inputs,scenario,engine,measurements_ms,median_ms,correct,site_count,wrong,short,standard,long
+3D,36,different,8.0.0,1688 / 1796 / 1740,1740,15,28,Statue_of_Liberty / United_States_Capitol,15,27,27
+3D,36,different,9.0.0,1581 / 1656 / 1698,1656,15,28,Statue_of_Liberty / United_States_Capitol,15,27,27
+3D,72,400ms,8.0.0,3075 / 3231 / 3066,3075,15,28,Statue_of_Liberty / United_States_Capitol,15,27,27
+3D,72,400ms,9.0.0,2211 / 2047 / 1953,2047,15,28,Statue_of_Liberty / United_States_Capitol,15,27,27
+3D,72,40s,8.0.0,3005 / 3030 / 3030,3030,15,28,Statue_of_Liberty / United_States_Capitol,15,27,27
+3D,72,40s,9.0.0,3122 / 2986 / 3032,3032,15,28,Statue_of_Liberty / United_States_Capitol,15,27,27

@@ -1,6 +1,11 @@
 package com.traveler.feature.trip
 
 import android.app.Application
+import com.traveler.core.tasks.*
+import com.traveler.core.media.TripMediaFiles
+import com.traveler.core.media.tripMemoryStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.traveler.core.common.geo.GeoPoint
@@ -50,11 +55,25 @@ class TravelDiaryViewModel(application: Application) : AndroidViewModel(applicat
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             _photoPreparation.value = ""
-            _uiState.value = TripDetailUiState.Loading
+            val alreadyOpen = (_uiState.value as? TripDetailUiState.Success)?.trip?.id == tripId
+            if (!alreadyOpen) _uiState.value = TripDetailUiState.Loading
             try {
                 val trip = repository.getTripById(tripId)
                 if (trip != null) {
-                    val prepared = com.traveler.core.media.tripMemoryStore(getApplication(), tripId).prepare(trip, refreshPhotos) { done, total ->
+                    val store = tripMemoryStore(getApplication(), tripId)
+                    if (!refreshPhotos) {
+                        val preview = withContext(Dispatchers.IO) {
+                            TripMediaFiles.resolve(getApplication(), store.withCachedFeatures(trip))
+                        }
+                        if (!alreadyOpen) _uiState.value = TripDetailUiState.Success(preview)
+                        val work = TravelTasks.state.value.firstOrNull { it.photoAnalysis && tripId in it.trips }
+                        if (work?.active == true || (work?.kind == INITIAL_CURATE &&
+                                work.status in setOf("CANCELLED","INTERRUPTED","FAILED"))) {
+                            if (alreadyOpen) _uiState.value = TripDetailUiState.Success(preview)
+                            return@launch
+                        }
+                    }
+                    val prepared = store.prepare(trip, refreshPhotos) { done, total ->
                         _photoPreparation.value = "사진 구성 준비 중 · $done / $total"
                     }
                     _photoPreparation.value = ""
@@ -77,7 +96,7 @@ class TravelDiaryViewModel(application: Application) : AndroidViewModel(applicat
                 val completed = tasks.filter { it.status == "DONE" }
                 val changed = completed.any { it.id !in known && currentTripId in it.trips && it.kind in setOf("ADD_MEDIA", "KEEP") }
                 known = completed.map { it.id }.toSet()
-                val refreshed = tasks.filter { it.kind in listOf(com.traveler.core.tasks.REANALYZE,com.traveler.core.tasks.SINGLE_ANALYSIS) && currentTripId in it.completed }
+                val refreshed = tasks.filter { it.photoAnalysis && currentTripId in it.completed && !it.active }
                     .map { it.id }.toSet()
                 if (changed || (refreshed - knownBatch).isNotEmpty()) currentTripId?.let { loadTrip(it) }
                 knownBatch = refreshed

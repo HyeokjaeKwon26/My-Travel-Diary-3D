@@ -128,14 +128,18 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
         retained.addAll(names)
         names.clear()
         if (state?.isTitleCardActive == true || state?.isEndCardActive == true ||
-            state?.isRecordingGap==true || state?.currentVisit?.placeName=="Private place" ||
-            state?.activePhoto!=null || min(w,h)<100) return
+            state?.isRecordingGap==true || min(w,h)<100) return
         val u = min(w,h)/360f
         val wide = w>h*1.4f
         val top = if (film) 50f else if (state==null) 26f else if (wide) 65f else 77f
         val bottom = if (film) 85f else if (state==null) 42f else if (wide) 85f else min(150f,h/u*.32f)
         val maxNames = if (wide) 10 else 7
         occupied.clear()
+        val privateStop = state?.currentVisit?.placeName=="Private place"
+        if (state?.activePhoto != null) {
+            // Keep the outer margins available for regional context while the photograph is visible.
+            occupied += RectF(w*.13f,h*.15f,w*.87f,h*.84f)
+        }
         fun visible(p: GeoPoint): Boolean = project(p,point) &&
             point[0] in 0f..w.toFloat() && point[1] in 0f..h.toFloat()
         if (state!=null && visible(state.currentPosition)) {
@@ -194,14 +198,14 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
             occupied += RectF(x-15*u,y-(if (symbols) 36 else 5)*u,x+15*u,y+6*u)
         }
         for (v in model.visits) {
-            if (names.size>=min(4,maxNames-2)) break
+            if (privateStop || names.size>=min(4,maxNames-2)) break
             val text=v.placeName ?: continue
             if (text=="Private place" || text=="Stop" || !visible(v.location)) continue
             place(text,Kind.STOP,point[0],point[1])
         }
         // The regional index fills offline gaps. Reserve at most two slots for
         // nearby streets and waterways, and avoid repeating translated town names.
-        if (max(latRadius,lonRadius)<.35) {
+        if (!privateStop && max(latRadius,lonRadius)<.35) {
             var streetNames=0
             var towns=0
             for (item in detail?.names().orEmpty()) {

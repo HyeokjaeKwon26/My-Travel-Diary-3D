@@ -21,7 +21,8 @@ internal object JourneyPhotoCurator {
 
     fun select(anchors: List<StoryAnchor>, candidates: Map<String, PhotoStoryMoment>,
                visits: List<Visit>, segments: List<MovementSegment>, profile: StoryDurationProfile,
-               taste: Map<String, Int> = emptyMap()): List<PhotoStoryMoment> {
+               taste: Map<String, Int> = emptyMap(),
+               positions: MutableMap<String,List<PhotoStoryMoment>> = mutableMapOf()): List<PhotoStoryMoment> {
         val legs = segments.associateBy { it.id }
         val zones = visits.associate { it.id to it.timezoneId }
         val tier = profile.ordinal
@@ -33,7 +34,9 @@ internal object JourneyPhotoCurator {
             val zone = leg?.startTimezoneId ?: zones[anchor.parentId]
             val day = raw.first().photo.assignedDayIso ?: Instant.ofEpochMilli(anchor.startTimestampEpochMs)
                 .atZone(runCatching { ZoneId.of(zone) }.getOrDefault(ZoneOffset.UTC)).toLocalDate().toString()
-            val located = if (leg == null) raw else RoutePhotoPosition(leg).locate(raw)
+            val located = if (leg == null) raw else positions.getOrPut(anchor.anchorId) {
+                RoutePhotoPosition(leg).locate(raw)
+            }
             val extent = if (leg == null) 0.0 else max(leg.distanceMeters/15000.0, leg.durationMillis/900000.0)
             val limit = if (leg != null) min(listOf(4,8,14)[tier], 1 + ceil(extent*(.6+tier*.5)).toInt())
                 else if (anchor.isHighImportance) listOf(2,3,3)[tier]
