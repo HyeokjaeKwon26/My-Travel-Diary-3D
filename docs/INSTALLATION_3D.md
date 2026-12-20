@@ -1,6 +1,6 @@
 # My Travel Diary 3D 사용 안내
 
-Android 8.0 이상 · [12.0.0 설치 파일](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v12.0.0/My-Travel-Diary-3D-12.0.0-universal.apk) · [화면으로 보는 사용법](../README.md)
+Android 8.0 이상 · [12.0.1 설치 파일](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v12.0.1/My-Travel-Diary-3D-12.0.1-universal.apk) · [화면으로 보는 사용법](../README.md)
 
 ## 10.0.0에서 사진을 다시 고르는 법
 

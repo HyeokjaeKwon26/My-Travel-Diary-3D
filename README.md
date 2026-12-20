@@ -1,12 +1,14 @@
 # My Travel Diary 3D
 
-**한국어** · [English](README.en.md) · Android 8.0 이상 · **12.0.0**
+**한국어** · [English](README.en.md) · Android 8.0 이상 · **12.0.1**
 
 휴대폰 사진이나 Google 지도 타임라인으로 여행 일기를 만드세요. 입체 지형 위에서 지나온 길을 다시 따라가고, 여러 여행에서 고른 사진을 한 권의 화보나 음악이 흐르는 영상으로 남길 수 있습니다.
 
-**[범용 APK 다운로드](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v12.0.0/My-Travel-Diary-3D-12.0.0-universal.apk)** · [ARM64용 APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v12.0.0/My-Travel-Diary-3D-12.0.0-arm64-v8a.apk) · [12.0.0 변경 사항](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v12.0.0) · [설치와 사용법](docs/INSTALLATION_3D.md) · [문제 신고](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
+**[범용 APK 다운로드](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v12.0.1/My-Travel-Diary-3D-12.0.1-universal.apk)** · [ARM64용 APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v12.0.1/My-Travel-Diary-3D-12.0.1-arm64-v8a.apk) · [12.0.1 변경 사항](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v12.0.1) · [설치와 사용법](docs/INSTALLATION_3D.md) · [문제 신고](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
 
 기종을 모르면 범용 APK를 선택하세요. 이미 3D를 사용 중이라면 앱을 지우지 말고 설치 화면에서 **업데이트**를 누르세요.
+
+**12.0.1** · 홈 화면에서 살구색 배경에 산과 강이 솟아오른 입체 지도로 3D 앱을 찾을 수 있습니다. [2D와 3D 아이콘 비교](docs/screenshots/12.0.1/launcher.png)
 
 **12.0.0** · 기본 지도에서 산맥과 강, 도로를 따라가 보세요. 여정 재생과 영상 제작에서 자연 지형, 위성 지도, 위성 + 도로, 시네마를 각각 고를 수 있습니다. [지도 자료와 해상도](docs/earth-surface.md)
 
