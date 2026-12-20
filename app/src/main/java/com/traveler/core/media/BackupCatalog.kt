@@ -8,6 +8,7 @@ import com.traveler.core.terrain.TripArchive
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 import kotlinx.serialization.encodeToString
+import kotlinx.serialization.decodeFromString
 import com.traveler.feature.video.FilmDrafts
 import com.traveler.feature.video.FilmEdit
 import java.io.*
@@ -21,7 +22,7 @@ data class BackupPreview(val uri: String, val title: String, val start: String, 
 /** Preview never writes a journey. Actual restore still validates every media hash before committing. */
 object BackupCatalog {
     private val json = Json { ignoreUnknownKeys = true }
-    private const val MAX_ARCHIVE = 2L * 1024 * 1024 * 1024 + 64L * 1024 * 1024
+    internal const val MAX_ARCHIVE = 2L * 1024 * 1024 * 1024 + 64L * 1024 * 1024
     private const val MAX_JSON = 32L * 1024 * 1024
     private fun prefs(c: Context) = c.getSharedPreferences("backup_catalog", 0)
     fun lastBackup(c: Context, id: String) = prefs(c).getLong("last:$id", 0)
@@ -32,14 +33,44 @@ object BackupCatalog {
         val stable = trip.mapMedia { it.copy(visualFeatures = null, contentUriString = "") }
         return TripMediaFiles.hash(json.encodeToString(stable) + json.encodeToString<Map<String, FilmEdit>>(drafts.toSortedMap()))
     }
-    internal fun recordZip(c: Context, trip: Trip, drafts: Map<String,FilmEdit>, verified: Boolean, kind:String="ZIP", media: List<PackedMedia> = emptyList()) {
+    internal fun history(c: Context, id: String): List<BackupReceipt> {
+        val raw = prefs(c).getString("locations:$id", null) ?: return emptyList()
+        return runCatching { json.decodeFromString<List<BackupReceipt>>(raw) }.getOrDefault(emptyList())
+    }
+
+    internal fun recordZip(c: Context, trip: Trip, drafts: Map<String,FilmEdit>, receipt: BackupReceipt?, media: List<PackedMedia>) {
         val id = trip.id
-        check(prefs(c).edit().putLong("last:$id", System.currentTimeMillis())
+        val earlier = history(c, id)
+        // Overwriting a provider URI replaces that copy. A split tree can contain many different manifests.
+        val versions = if (receipt == null) earlier else listOf(receipt) + earlier.filterNot {
+            it.uri == receipt.uri && it.manifest == receipt.manifest
+        }.take(4)
+        check(prefs(c).edit().putLong("last:$id", receipt?.writtenAt ?: System.currentTimeMillis())
+            .putString("locations:$id", json.encodeToString(versions))
             .putString("fingerprint:$id", fingerprint(trip, drafts))
             .putString("contents:$id", contentKey(media))
-            .putBoolean("verified:$id", verified).putString("kind:$id",kind)
+            .putBoolean("verified:$id", receipt != null).putString("kind:$id", receipt?.kind ?: "ZIP")
             .putStringSet("photos:$id", trip.allMedia().mapTo(mutableSetOf()) { it.id }).commit())
     }
+    internal fun verifiedWhenSaved(c: Context, id: String, uri: Uri): Boolean {
+        val record = history(c,id).firstOrNull() ?: return false
+        return prefs(c).getBoolean("verified:$id",false) &&
+            record.writtenAt == lastBackup(c,id) && record.uri == uri.toString()
+    }
+
+    /** Forget private receipts only. Never delete the user's external files or shared folder grants. */
+    internal fun forget(c: Context, id: String) {
+        val entries = prefs(c)
+        val change = entries.edit()
+        for (field in listOf("last","json","locations","contents","fingerprint","verified","kind","photos")) {
+            change.remove("$field:$id")
+        }
+        entries.all.forEach { (key, value) ->
+            if (key.startsWith("import:") && value == id) change.remove(key)
+        }
+        change.apply()
+    }
+
     fun recordJson(c: Context, id: String) {
         prefs(c).edit().putLong("json:$id", System.currentTimeMillis()).apply()
     }
@@ -58,6 +89,7 @@ object BackupCatalog {
                 val added = trip.allMedia().count { it.id !in existing }
                 "백업 후 변경됨" + if (added > 0) " · 미디어 ${added}개 추가" else ""
             }
+            p.getBoolean("verified:$id",false) && history(c,id).isEmpty() -> "이전 백업 · 위치 재확인 필요"
             p.getBoolean("verified:$id",false) -> p.getString("kind:$id","ZIP")+" 저장 시 검증 완료"
             else -> "ZIP 저장 · 읽기 검증 불가"
         }
@@ -70,34 +102,46 @@ object BackupCatalog {
 
     /** Only the explicit changed-trips scan reads originals. Old or unverifiable receipts fail closed. */
     internal suspend fun needsCopy(c:Context,trip:Trip):Boolean {
+        return inspect(c,trip) != BackupCheck.CURRENT
+    }
+
+    internal suspend fun inspect(c: Context, trip: Trip): BackupCheck = withContext(Dispatchers.IO) {
         val p = prefs(c)
-        if (!p.getBoolean("verified:${trip.id}",false) ||
-            p.getString("fingerprint:${trip.id}",null) != fingerprint(trip,FilmDrafts(c,trip.id).snapshot())) return true
-        val expected = p.getString("contents:${trip.id}",null) ?: return true
-        return withContext(Dispatchers.IO) {
-            try {
-                val buffer = ByteArray(128 * 1024)
-                val items = trip.allMedia().map { photo ->
-                    ensureActive()
-                    val source = TripMediaFiles.resolveMedia(c, trip.id, photo)
-                    MediaMigration.requireIdentity(c,source)
-                    val hash = MessageDigest.getInstance("SHA-256")
-                    var bytes = 0L
-                    TripMediaFiles.openSource(c,source)?.use { input ->
-                        while (true) {
-                            ensureActive()
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            hash.update(buffer,0,count)
-                            bytes += count
-                        }
-                    } ?: return@withContext true
-                    PackedMedia(photo.id, "", bytes, hash.digest().fastDigestHex())
-                }
-                expected != contentKey(items)
-            } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { true }
-        }
+        val id = trip.id
+        if (lastBackup(c,id) == 0L) return@withContext BackupCheck.FIRST
+        if (!p.getBoolean("verified:$id",false)) return@withContext BackupCheck.UNKNOWN
+        val expected = p.getString("contents:$id",null) ?: return@withContext BackupCheck.UNKNOWN
+        val latest = history(c,id).firstOrNull() ?: return@withContext BackupCheck.UNKNOWN
+        if (latest.writtenAt != lastBackup(c,id)) return@withContext BackupCheck.UNKNOWN
+        if (p.getString("fingerprint:$id",null) != fingerprint(trip, FilmDrafts(c,id).snapshot()))
+            return@withContext BackupCheck.CHANGED
+        try {
+            latest.verify(c)
+        } catch (e: CancellationException) { throw e }
+          catch (_: Exception) { return@withContext BackupCheck.DESTINATION }
+        try {
+            val buffer = ByteArray(128 * 1024)
+            val items = trip.allMedia().map { photo ->
+                ensureActive()
+                val source = TripMediaFiles.resolveMedia(c, trip.id, photo)
+                MediaMigration.requireIdentity(c,source)
+                val hash = MessageDigest.getInstance("SHA-256")
+                var bytes = 0L
+                TripMediaFiles.openSource(c,source)?.use { input ->
+                    while (true) {
+                        ensureActive()
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        hash.update(buffer,0,count)
+                        bytes += count
+                    }
+                } ?: return@withContext BackupCheck.ORIGINAL
+                PackedMedia(photo.id, "", bytes, hash.digest().fastDigestHex())
+            }
+            if (expected != contentKey(items) || latest != history(c,id).firstOrNull()) BackupCheck.CHANGED
+            else BackupCheck.CURRENT
+        } catch (e: CancellationException) { throw e }
+          catch (_: Exception) { BackupCheck.ORIGINAL }
     }
     fun retain(c: Context, uri: Uri, write: Boolean = false) {
         runCatching { c.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
@@ -170,9 +214,14 @@ object BackupCatalog {
             "$title-${trip.startDateIso}-${System.currentTimeMillis()}.travel.zip") ?: error("백업 파일을 만들 수 없습니다.")
         try {
             PortableTripArchive.export(c, trip, target, progress)
-            target
         } catch (e: Exception) {
             runCatching { DocumentsContract.deleteDocument(c.contentResolver, target) }; throw e
         }
+        // A write-only destination may contain a complete archive. Retain it, but don't mark
+        // this travel task as completed, so a retry still includes the unverified journey.
+        check(verifiedWhenSaved(c, trip.id, target)) {
+            "ZIP 저장 후 읽기 권한을 확인할 수 없습니다. 파일은 유지했습니다. 읽을 수 있는 폴더를 선택해 다시 백업하세요."
+        }
+        target
     }
 }

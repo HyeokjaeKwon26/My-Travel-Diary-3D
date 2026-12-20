@@ -9,6 +9,7 @@ import com.traveler.core.timeline.CanonicalTimelineValidator
 import com.traveler.core.timeline.CanonicalVisitTimelineValidator
 import com.traveler.core.timeline.MovementTimelineCanonicalizer
 import com.traveler.core.timeline.VisitCandidateCanonicalizer
+import com.traveler.feature.video.FilmRhythm
 import com.traveler.feature.map.renderer.*
 import kotlin.math.abs
 import java.time.Instant
@@ -154,11 +155,14 @@ class TravelStoryTimeline private constructor(
     private fun dayIndex(date: java.time.LocalDate): Int =
         (date.toEpochDay() - (firstDate ?: date).toEpochDay() + 1).coerceAtLeast(1).toInt()
 
-    private val PhotoStoryMoment.holdSeconds get() = durationStorySeconds + pauseAfterSeconds
-    private val byEpisode = photoMoments.groupBy { it.parentEpisodeIndex }
-    private val movementPhotos = byEpisode
-        .filterKeys { episodes.getOrNull(it) is StoryEpisode.MovementEpisode }
-    private val allMovementPhotos = movementPhotos.values.flatten()
+    internal val byEpisode = photoMoments.groupBy { it.parentEpisodeIndex }
+        .mapValues { EpisodePhotos(it.value) }
+    private val pastHolds = DoubleArray(episodes.size + 1).also { totals ->
+        episodes.forEachIndexed { i, ep ->
+            val held = if (ep is StoryEpisode.MovementEpisode) byEpisode[i]?.total ?: 0.0 else 0.0
+            totals[i+1] = totals[i] + held
+        }
+    }
 
     /**
      * Evaluates playback state at progress in [0.0 .. 1.0] using O(log N) binary search.
@@ -257,12 +261,14 @@ class TravelStoryTimeline private constructor(
 
         val activeEpisode = episodes[episodeIndex]
         val epStart = episodeStartTimes[episodeIndex]
-        val holds = movementPhotos[episodeIndex].orEmpty()
-        val routeClock = holds.firstOrNull { storyTimeSeconds >= it.displayStartStorySeconds && storyTimeSeconds < it.displayEndStorySeconds }
-            ?.displayStartStorySeconds ?: storyTimeSeconds
-        val heldSeconds = holds.sumOf { (routeClock - it.displayStartStorySeconds)
-            .coerceIn(0f, it.holdSeconds).toDouble() }.toFloat()
-        val travelDuration = activeEpisode.durationStorySeconds - holds.sumOf { it.holdSeconds.toDouble() }.toFloat()
+        val track = byEpisode[episodeIndex]
+        val slot = track?.atOrBefore(storyTimeSeconds) ?: -1
+        val candidate = track?.windows?.getOrNull(slot)?.takeIf { storyTimeSeconds < it.displayEndStorySeconds }
+        val movement = track?.takeIf { activeEpisode is StoryEpisode.MovementEpisode }
+        val routeClock = if (movement != null && candidate != null) candidate.displayStartStorySeconds else storyTimeSeconds
+        val elapsedHold = movement?.elapsed(routeClock, slot) ?: 0.0
+        val heldSeconds = elapsedHold.toFloat()
+        val travelDuration = activeEpisode.durationStorySeconds - (movement?.total?.toFloat() ?: 0f)
         val epProgress = if (travelDuration > 0f) {
             ((routeClock - epStart - heldSeconds) / travelDuration).coerceIn(0.0f, 1.0f)
         } else {
@@ -274,7 +280,7 @@ class TravelStoryTimeline private constructor(
             is StoryEpisode.VisitEpisode -> activeEpisode.visit.id
             is StoryEpisode.MovementEpisode -> activeEpisode.segment.id
         }
-        val activePhoto = byEpisode[episodeIndex]?.firstOrNull { moment ->
+        val activePhoto = candidate?.takeIf { moment ->
             moment.parentEpisodeIndex == episodeIndex &&
             (moment.parentEpisodeStableId.isEmpty() || moment.parentEpisodeStableId == activeEpisode.stableId) &&
             moment.parentId == activeEpisodeParentId &&
@@ -434,9 +440,7 @@ class TravelStoryTimeline private constructor(
                     isDayTransitionActive = isDayTransition,
                     currentAltitudeMeters = if (isSyntheticBridge) null else alt,
                     currentSpeedKmh = if (isSyntheticBridge || activePhoto != null) 0.0 else currentSpeed,
-                    animationTimeSeconds = routeClock.toDouble() - allMovementPhotos.sumOf {
-                        (routeClock.toDouble() - it.displayStartStorySeconds).coerceIn(0.0, it.holdSeconds.toDouble())
-                    },
+                    animationTimeSeconds = routeClock.toDouble() - (pastHolds[episodeIndex] + elapsedHold),
                     currentTraveledDistanceMeters = currentTraveledDist,
                     totalTripDistanceMeters = totalTripDistanceMeters
                 )
@@ -607,12 +611,13 @@ class TravelStoryTimeline private constructor(
                 val edited = renderModel.filmDurations[photo.id]
                 if (edited != null && photo.videoClip?.enabled != true) return edited.coerceIn(1, 6).toFloat()
                 val base = desiredMediaDuration(photo)
-                if (photo.isRepresentative || photo.isVideo || photo.matchedVisitId == null) return base
-                return when (photo.visualFeatures?.category) {
-                    "people" -> 2.35f
-                    "places", "scenery" -> 2.15f
-                    else -> base
-                }
+                val content = if (photo.isRepresentative || photo.isVideo || photo.matchedVisitId == null) base
+                    else when (photo.visualFeatures?.category) {
+                        "people" -> 2.35f
+                        "places", "scenery" -> 2.15f
+                        else -> base
+                    }
+                return FilmRhythm.hold(photo, profile, content)
             }
             val photoMoments = renderModel.photoSelections?.get(profile.name) ?: PhotoStoryEngine.buildGlobalPhotoStoryMoments(
                 visits = canonicalVisits,
@@ -679,6 +684,11 @@ class TravelStoryTimeline private constructor(
                 StoryDurationProfile.FULL_STORY -> 1.35f
             }
 
+            val visitBeat = when (profile) {
+                StoryDurationProfile.SHORT -> 1.90f
+                StoryDurationProfile.STANDARD -> 2.60f
+                StoryDurationProfile.FULL_STORY -> 3.20f
+            }
             for ((_, item) in chronologicalItems) {
                 when (item) {
                     is Visit -> {
@@ -689,7 +699,7 @@ class TravelStoryTimeline private constructor(
                                 item.isUserOverride -> 2.5f
                                 else -> 2.0f
                             }
-                            val duration = maxOf(1.2f, baseDuration * durationMultiplier, maxOf(vMoments.size*2.6f+.6f, vMoments.sumOf { displaySeconds(it.photo).toDouble() + .1 }.toFloat() + .6f))
+                            val duration = maxOf(1.2f, baseDuration * durationMultiplier, maxOf(vMoments.size*visitBeat+.6f, vMoments.sumOf { displaySeconds(it.photo).toDouble() + .1 }.toFloat() + .6f))
                             rawEpisodes.add(StoryEpisode.VisitEpisode(visit = item, durationStorySeconds = duration))
                         }
                     }
@@ -856,6 +866,12 @@ class TravelStoryTimeline private constructor(
                     .sortedBy { it.effectiveStoryTimestampEpochMs }
 
                 if (epMoments.isNotEmpty()) {
+                    val remaining = DoubleArray(epMoments.size+1)
+                    if (ep is StoryEpisode.VisitEpisode) {
+                        for (k in epMoments.indices.reversed()) {
+                            remaining[k] = remaining[k+1] + displaySeconds(epMoments[k].photo).toDouble() + .05
+                        }
+                    }
                     val epRealDurationMs = maxOf(1L, ep.endTimestampEpochMs - ep.startTimestampEpochMs)
                     var prevEndStoryTime = epStart
 
@@ -881,16 +897,12 @@ class TravelStoryTimeline private constructor(
                         }
                         val realFrac = ((moment.effectiveStoryTimestampEpochMs - ep.startTimestampEpochMs).toDouble() / epRealDurationMs.toDouble()).toFloat().coerceIn(0.05f, 0.95f)
 
-                        val baseDisplayDuration = displaySeconds(moment.photo)
-                        val maxAllowedPerMoment = (epDur / epMoments.size) * 0.90f
-                        val displayDuration = if (moment.photo.videoClip?.enabled == true ||
-                            epMoments.any { it.mediaId in renderModel.filmDurations }) baseDisplayDuration else minOf(baseDisplayDuration, maxOf(1.0f, maxAllowedPerMoment))
-
+                        val displayDuration = displaySeconds(moment.photo)
                         val targetCenterTime = epStart + epDur * realFrac
                         // P2-04 Arrival moment: settle destination visual before photo appears
                         val visitSettlingOffset = if (ep is StoryEpisode.VisitEpisode) minOf(0.35f, epDur * 0.12f) else 0f
                         val earliestStart = maxOf(epStart + visitSettlingOffset, prevEndStoryTime + 0.05f)
-                        val remainingDuration = epMoments.drop(momentIndex).sumOf { displaySeconds(it.photo).toDouble() + .05 }.toFloat()
+                        val remainingDuration = remaining[momentIndex].toFloat()
                         val latestStart = epStart + epDur - remainingDuration
                         val rawDisplayStart = maxOf(earliestStart, minOf(latestStart,targetCenterTime - displayDuration / 2.0f))
                         val rawDisplayEnd = minOf(epStart + epDur, rawDisplayStart + displayDuration)
@@ -944,19 +956,17 @@ class TravelStoryTimeline private constructor(
                 val moments = windows[i].orEmpty().sortedBy { it.scheduledStoryTimeSeconds }
                 // Keep camera travel time fixed. On the road only the still hold changes.
                 var preceding = 0f
-                val timed = if (!followMusic) moments else moments.mapIndexed { index, moment ->
-                    val onRoad = ep is StoryEpisode.MovementEpisode
-                    val start = if (onRoad) moment.scheduledStoryTimeSeconds + shift + preceding
-                        else moment.displayStartStorySeconds + shift
-                    val end = start + moment.durationStorySeconds
-                    val limit = if (onRoad) Float.MAX_VALUE else
-                        minOf(starts[i] + ep.durationStorySeconds,
-                            (moments.getOrNull(index+1)?.displayStartStorySeconds ?: Float.MAX_VALUE) - .025f) + shift
-                    val snapped = com.traveler.feature.video.MusicCues.near(end)
-                    val hold = if (!moment.photo.isVideo && moment.mediaId !in renderModel.filmDurations &&
-                        snapped <= limit && snapped - start >= 1.35f) snapped - start else moment.durationStorySeconds
-                    if (onRoad) preceding += hold + moment.pauseAfterSeconds
-                    moment.copy(durationStorySeconds = hold)
+                val timed = when {
+                    !followMusic -> moments
+                    ep is StoryEpisode.VisitEpisode -> FilmRhythm.visit(
+                        moments, shift, starts[i] + ep.durationStorySeconds, renderModel.filmDurations
+                    )
+                    else -> moments.map { moment ->
+                        val start = moment.scheduledStoryTimeSeconds + shift + preceding
+                        val hold = FilmRhythm.movement(moment, start, renderModel.filmDurations)
+                        preceding += hold + moment.pauseAfterSeconds
+                        moment.copy(durationStorySeconds = hold)
+                    }
                 }
                 val added = if (ep is StoryEpisode.MovementEpisode) timed.sumOf { (it.durationStorySeconds+it.pauseAfterSeconds).toDouble() }.toFloat() else 0f
                 var priorHolds = 0f

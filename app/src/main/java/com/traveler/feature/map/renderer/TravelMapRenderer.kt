@@ -261,6 +261,7 @@ class TravelMapRenderer(
         }
     }
 
+    internal var publicNames: com.traveler.feature.map.MapLettering? = null
     internal var diary: com.traveler.feature.map.DiaryJourney? = null
 
     fun setPreparedRegionalBasemap(prepared: PreparedBasemap) {
@@ -677,9 +678,9 @@ class TravelMapRenderer(
             canvas.drawCircle(vx, vy, 9f, pinFillPaint)
         }
 
-        val mapArt = art
-        if (mapArt != null) {
-            mapArt.lettering.flat(canvas,viewport,renderModel,playbackState,film = false,symbols = false)
+        val type = art?.lettering ?: publicNames?.takeIf { playbackState == null && diary != null }
+        if (type != null) {
+            type.flat(canvas,viewport,renderModel,playbackState,film = false,symbols = false,diary = diary)
         } else {
             placedLabelBounds.clear()
             placedCityLabels.clear()

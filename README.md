@@ -1,18 +1,18 @@
 # My Travel Diary 3D
 
-**한국어** · [English](README.en.md) · Android 8.0 이상 · **11.0.0**
+**한국어** · [English](README.en.md) · Android 8.0 이상 · **12.0.0**
 
 휴대폰 사진이나 Google 지도 타임라인으로 여행 일기를 만드세요. 입체 지형 위에서 지나온 길을 다시 따라가고, 여러 여행에서 고른 사진을 한 권의 화보나 음악이 흐르는 영상으로 남길 수 있습니다.
 
-**[범용 APK 다운로드](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v11.0.0/My-Travel-Diary-3D-11.0.0-universal.apk)** · [ARM64용 APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v11.0.0/My-Travel-Diary-3D-11.0.0-arm64-v8a.apk) · [11.0.0 변경 사항](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v11.0.0) · [설치와 사용법](docs/INSTALLATION_3D.md) · [문제 신고](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
+**[범용 APK 다운로드](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v12.0.0/My-Travel-Diary-3D-12.0.0-universal.apk)** · [ARM64용 APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v12.0.0/My-Travel-Diary-3D-12.0.0-arm64-v8a.apk) · [12.0.0 변경 사항](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v12.0.0) · [설치와 사용법](docs/INSTALLATION_3D.md) · [문제 신고](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
 
 기종을 모르면 범용 APK를 선택하세요. 이미 3D를 사용 중이라면 앱을 지우지 말고 설치 화면에서 **업데이트**를 누르세요.
 
-**11.0.0** · 일기에서 **사진 위치와 선정 근거**를 열어 위치를 추정한 사진과 영상별 추천 이유를 확인하세요. 위치 없이 공유할 때는 저장 직전에 사진을 한 번 더 보고 뺄 수 있습니다.
+**12.0.0** · 기본 지도에서 산맥과 강, 도로를 따라가 보세요. 여정 재생과 영상 제작에서 자연 지형, 위성 지도, 위성 + 도로, 시네마를 각각 고를 수 있습니다. [지도 자료와 해상도](docs/earth-surface.md)
 
-<img src="docs/screenshots/10.0.0/playback.png" width="950" alt="My Travel Diary 3D에서 그랜드 캐니언 예시 경로를 재생하는 화면" />
+<img src="docs/screenshots/12.0.0/playback.png" width="950" alt="My Travel Diary 3D에서 그랜드 캐니언 예시 경로를 재생하는 화면" />
 
-*서명된 3D 10.0.0 앱을 Android 에뮬레이터에서 실행해 촬영했습니다. 위 화면은 그랜드 캐니언 예시 경로를 **문명 대륙** 테마로 재생한 장면입니다. 아래는 보스턴·나이아가라 예시 여행입니다.*
+*Android 에뮬레이터에서 3D 12.0.0의 기본 지도로 그랜드 캐니언 예시 여행을 재생한 화면입니다. [보스턴·나이아가라 여행 일기](docs/screenshots/12.0.0/diary.png) · [검증 기록](docs/validation/12.0.0/README.md). 아래 사용 예시는 10.0.0 화면입니다.*
 
 ## 10.0.0에서 사진을 다시 고르는 법
 

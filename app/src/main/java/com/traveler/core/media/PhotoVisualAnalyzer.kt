@@ -8,6 +8,7 @@ import com.google.android.gms.tasks.Tasks
 import com.google.android.gms.tasks.Task
 import com.google.mlkit.vision.label.ImageLabel
 import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.face.Face
 import com.google.mlkit.vision.face.FaceDetection
 import com.google.mlkit.vision.face.FaceDetectorOptions
 import com.google.mlkit.vision.face.FaceLandmark
@@ -20,7 +21,7 @@ import kotlinx.serialization.json.Json
 import java.io.File
 import java.security.MessageDigest
 
-/** Group by interpreter, restore caller order, read at most one photo ahead. Results survive restarts; originals are never uploaded. */
+/** Group by interpreter, restore caller order, read at most two photos ahead. Results survive restarts; originals are never uploaded. */
 class PhotoVisualAnalyzer(private val context: Context, private val useCache: Boolean = true, private val precision: Boolean = false) {
     internal var journal: AnalysisJournal? = null
     internal var identical = 0
@@ -53,6 +54,7 @@ class PhotoVisualAnalyzer(private val context: Context, private val useCache: Bo
                 .setClassificationMode(FaceDetectorOptions.CLASSIFICATION_MODE_ALL)
                 .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL).build())
         }
+        val policy = FramePolicy.device(context,items.size)
         val staged = useCache && !precision && PhotoTriage.splitPass(items.count { !it.isVideo },Runtime.getRuntime().availableProcessors())
         val scout = lazy {
             FaceDetection.getClient(FaceDetectorOptions.Builder()
@@ -67,7 +69,8 @@ class PhotoVisualAnalyzer(private val context: Context, private val useCache: Bo
         val buffers = java.util.concurrent.ArrayBlockingQueue<java.nio.ByteBuffer>(3)
         fun pack(bitmap: Bitmap) = packer.fill(bitmap,buffers.poll() ?: LandmarkPixels.buffer())
         suspend fun infer(bitmap: Bitmap, rgb:java.nio.ByteBuffer?, initial: PhotoVisualFeatures, region: RegionModel?,
-                          item: MediaItem, firstPass: Task<List<ImageLabel>>?, protect: Boolean): PhotoVisualFeatures {
+                          item: MediaItem, firstPass: Task<List<ImageLabel>>?, firstFace: Task<List<Face>>?,
+                          burst: Boolean, protect: Boolean): PhotoVisualFeatures {
             var features = initial
             // Launch independent ML Kit tasks on one immutable bitmap. Drain both even
             // when the job was cancelled before releasing the pixels or closing clients.
@@ -77,7 +80,11 @@ class PhotoVisualAnalyzer(private val context: Context, private val useCache: Bo
             val scene = if (initial.labelsComputed) null else firstPass ?: try {
                 labeler.value.process(InputImage.fromBitmap(bitmap,0))
             } catch (_: Exception) { null }
-            val portrait = if (!needFace) null else try {
+            // A preceding frame can cause a burst to require detailed face classification.
+            // In that case an early scout result never replaces the original detailed detector.
+            val portrait = if (!needFace) null else firstFace?.takeUnless {
+                burst && staged && protect && !item.isRepresentative
+            } ?: try {
                 (if (protect || !staged) detector else scout).value.process(InputImage.fromBitmap(bitmap,0))
             } catch (_: Exception) { null }
             if (initial.labelsComputed && !needFace && region!=null) sightOnly++
@@ -85,9 +92,12 @@ class PhotoVisualAnalyzer(private val context: Context, private val useCache: Bo
                 val point = item.location
                 val eligible = staged && !protect && point != null &&
                     item.locationConfidence == com.traveler.core.model.LocationConfidenceLevel.GPS_EXACT
-                val known = initial.labels.takeIf { initial.labelsComputed } ?: runCatching {
-                    firstPass?.result?.filter { it.confidence >= .65f }?.map { it.text.lowercase() }
-                }.getOrNull()
+                // Keep exactly the previous sight-screening eligibility. Speculative scene
+                // labels on bursts must not make a previously mandatory inference optional.
+                val known = initial.labels.takeIf { initial.labelsComputed } ?: if (eligible && !burst && region != null)
+                    runCatching {
+                        firstPass?.let { Tasks.await(it) }?.filter { it.confidence >= .65f }?.map { it.text.lowercase() }
+                    }.getOrNull() else null
                 val skip = region != null && eligible && known != null &&
                     PhotoTriage.skipSight(known,true,item.isRepresentative) {
                         WorldPlaces.index == null || WorldPlaces.nearby(checkNotNull(point),500.0).isNotEmpty()
@@ -97,7 +107,7 @@ class PhotoVisualAnalyzer(private val context: Context, private val useCache: Bo
                     null
                 } else region?.let { vision.recognize(it,bitmap,rgb) }
             } finally {
-                for (task in listOfNotNull(scene, portrait)) {
+                for (task in listOfNotNull(scene, portrait, firstFace?.takeUnless { it === portrait })) {
                     while (!task.isComplete) {
                         try { Tasks.await(task) } catch (_: Exception) { /* retry interruptions */ }
                     }
@@ -165,11 +175,19 @@ class PhotoVisualAnalyzer(private val context: Context, private val useCache: Bo
             data class Frame(val bitmap: Bitmap? = null, val cached: File? = null,
                              val burstKey: String? = null, val saved: PhotoVisualFeatures? = null,
                              val firstPass: Task<List<ImageLabel>>? = null,
+                             val firstFace: Task<List<Face>>? = null,
                              val sample: IntArray? = null, val prepared: PhotoVisualFeatures? = null,
                              val rgb:java.nio.ByteBuffer? = null)
             // Only the producer reads this list. A match suppresses speculative work, never
             // the actual inference unless the consumer confirms the corresponding result.
             val ahead = ArrayDeque<String>()
+            val pixelHasher by lazy { AnalysisPixelHasher() }
+            // A duplicate often immediately follows the original. One extra slot lets the
+            // next distinct photo enter ML Kit before the current landmark inference finishes.
+            val runtime = Runtime.getRuntime()
+            val window = policy.forBursts(candidates.count { it }, runtime.availableProcessors(),
+                runtime.maxMemory() - runtime.totalMemory() + runtime.freeMemory())
+            val overlap = window != FramePolicy.SERIAL && items.size > 1
             fun read(original: Int): Frame {
                 val item = items[original]
                 if (item.isVideo) return Frame()
@@ -227,7 +245,7 @@ class PhotoVisualAnalyzer(private val context: Context, private val useCache: Bo
                 val bitmap = MediaBitmapDecoder.analysisPhoto(context,item) ?: return Frame()
                 var owned = true
                 try {
-                    val digest = if (stamp == null || candidates[original]) pixelKey(bitmap) else null
+                    val digest = if (stamp == null || candidates[original]) pixelHasher.key(bitmap) else null
                     if(stamp==null) find(checkNotNull(digest))?.let { return Frame(saved=it) }
                     val burstKey = digest?.let { "$it|${inferenceKeys[item.id]}" }
                     val repeated = burstKey!=null && burstKey in ahead
@@ -241,79 +259,123 @@ class PhotoVisualAnalyzer(private val context: Context, private val useCache: Bo
                     val pixels=IntArray(64*64)
                     try { small.getPixels(pixels,0,64,0,0,64,64) } finally { if(small!==bitmap) small.recycle() }
                     val prepare = !repeated && !PhotoTriage.emptyFrame(pixels,item.isRepresentative)
-                    // For small albums and bursts, let labels, faces and the landmark model run
-                    // together. Waiting here would serialize two independent stages.
-                    val firstPass = if (!prepare || region==null || !staged || candidates[original]) null else try {
+                    val prepared = if (prepare) PhotoVisualMath.extract(pixels,64,64) else null
+                    val rgb = if (prepare && region!=null) pack(bitmap) else null
+                    // Start work only after all fallible bitmap transforms. A frame now owns
+                    // its tasks until consume or cancellation, so the producer never waits.
+                    val labelEarly = prepare && (overlap || region != null && staged && !candidates[original])
+                    val firstPass = if (!labelEarly) null else try {
                         labeler.value.process(InputImage.fromBitmap(bitmap,0))
                     } catch (_: Exception) { null }
-                    try {
-                        val prepared = if (prepare) PhotoVisualMath.extract(pixels,64,64) else null
-                        val rgb = if (prepare && region!=null) pack(bitmap) else null
-                        return Frame(bitmap,cached,burstKey,firstPass=firstPass,sample=pixels,prepared=prepared,rgb=rgb)
-                            .also { owned=false }
-                    } finally {
-                        // A cancelled channel may immediately recycle this frame.
-                        if (firstPass!=null) while (!firstPass.isComplete) {
-                            try { Tasks.await(firstPass) } catch (_: Exception) { /* drain before release */ }
-                        }
-                    }
+                    val firstFace = if (!prepare || !overlap) null else try {
+                        (if (item.isRepresentative || !staged) detector else scout).value
+                            .process(InputImage.fromBitmap(bitmap,0))
+                    } catch (_: Exception) { null }
+                    return Frame(bitmap,cached,burstKey,firstPass=firstPass,firstFace=firstFace,
+                        sample=pixels,prepared=prepared,rgb=rgb).also { owned=false }
                 } finally { if (owned) bitmap.recycle() }
             }
             var completed = 0
             val order = items.indices.sortedWith(compareBy<Int> { regions[it]?.ordinal ?: -1 }.thenBy { items[it].timestampEpochMs })
-            analyzeWindow(order, { index ->
-                try { read(index) } catch (e: CancellationException) { throw e } catch (_: Exception) { Frame() }
-            }, { frame ->
+            val abandoned = java.util.concurrent.ConcurrentLinkedQueue<Frame>()
+            fun release(frame: Frame) {
                 frame.bitmap?.recycle()
                 frame.rgb?.let { buffers.offer(it) }
-            }, FramePolicy.device(context,order.size)) { original, frame ->
-                progress(completed++,items.size)
-                val item = items[original]
-                if (item.isVideo) return@analyzeWindow
-                val region = regions[original]
-                val feature = try {
-                    if (frame.saved != null) {
-                        reused++
-                        frame.saved
-                    } else if (frame.bitmap != null) {
-                        val bitmap = frame.bitmap
-                        val cached = checkNotNull(frame.cached)
-                        val burstKey = frame.burstKey
-                        val matching = bursts.find(burstKey)?.takeIf { result ->
-                            !item.isRepresentative || (result.facesComputed && !result.landmarkScreened)
-                        }
-                        if (matching != null) identical++
-                        val features = matching ?: run {
-                            val pixels=frame.sample
-                            var features=frame.prepared ?: PhotoVisualMath.extract(checkNotNull(pixels),64,64)
-                            if (useCache && !precision && pixels!=null && PhotoTriage.emptyFrame(pixels,item.isRepresentative)) {
-                                features = features.copy(emptyFrame=true, subjectModel=region?.slug)
-                            } else {
-                                val protect = item.isRepresentative ||
-                                    (candidates[original] && bursts.sensitiveNeighbor(features))
-                                features = infer(bitmap, frame.rgb, features, region, item, frame.firstPass, protect)
+            }
+            fun releaseAfterTasks(frame: Frame) {
+                // A channel's undelivered callback can run on the cancelling UI thread.
+                // Never block that thread or recycle a bitmap while ML Kit still owns it.
+                if (frame.firstPass?.isComplete == false || frame.firstFace?.isComplete == false)
+                    abandoned.offer(frame)
+                else release(frame)
+            }
+            fun drain() {
+                while (true) {
+                    val frame = abandoned.poll() ?: return
+                    for (task in listOfNotNull(frame.firstPass, frame.firstFace)) while (!task.isComplete) {
+                        try { Tasks.await(task) } catch (_: Exception) { /* retry interruptions */ }
+                    }
+                    release(frame)
+                }
+            }
+            // Keep the crash journal synchronous. Overlap only the replaceable disk cache
+            // with inference. The worker never receives bitmaps or touches the result list.
+            data class Write(val index: Int, val file: File, val data: String)
+            fun save(write: Write) {
+                val temp = File.createTempFile("feature-", ".tmp", directory)
+                try {
+                    temp.writeText(write.data)
+                    java.nio.file.Files.move(temp.toPath(),write.file.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                } finally { temp.delete() }
+            }
+            val failed = mutableListOf<Int>()
+            val queue = if (overlap) kotlinx.coroutines.channels.Channel<Write>(2) else null
+            val writer = queue?.let { channel ->
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    withContext(NonCancellable) {
+                        for (write in channel) try { save(write) }
+                        catch (_: Exception) { failed.add(write.index) }
+                    }
+                }
+            }
+            try {
+                analyzeWindow(order, { index ->
+                    try { read(index) } catch (e: CancellationException) { throw e } catch (_: Exception) { Frame() }
+                }, ::releaseAfterTasks, window) { original, frame ->
+                    drain()
+                    progress(completed++,items.size)
+                    val item = items[original]
+                    if (item.isVideo) return@analyzeWindow
+                    val region = regions[original]
+                    val feature = try {
+                        if (frame.saved != null) {
+                            reused++
+                            frame.saved
+                        } else if (frame.bitmap != null) {
+                            val bitmap = frame.bitmap
+                            val cached = checkNotNull(frame.cached)
+                            val burstKey = frame.burstKey
+                            val matching = bursts.find(burstKey)?.takeIf { result ->
+                                !item.isRepresentative || (result.facesComputed && !result.landmarkScreened)
                             }
-                            bursts.remember(burstKey, features)
-                            features
-                        }
-                        val temp=File.createTempFile("feature-",".tmp",directory)
-                        try {
+                            if (matching != null) identical++
+                            val features = matching ?: run {
+                                val pixels=frame.sample
+                                var features=frame.prepared ?: PhotoVisualMath.extract(checkNotNull(pixels),64,64)
+                                if (useCache && !precision && pixels!=null && PhotoTriage.emptyFrame(pixels,item.isRepresentative)) {
+                                    features = features.copy(emptyFrame=true, subjectModel=region?.slug)
+                                } else {
+                                    val protect = item.isRepresentative ||
+                                        (candidates[original] && bursts.sensitiveNeighbor(features))
+                                    features = infer(bitmap, frame.rgb, features, region, item, frame.firstPass,
+                                        frame.firstFace, candidates[original], protect)
+                                }
+                                bursts.remember(burstKey, features)
+                                features
+                            }
                             val data = json.encodeToString(features)
                             journal?.record(cached.nameWithoutExtension,data)
-                            temp.writeText(data)
-                            java.nio.file.Files.move(temp.toPath(),cached.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING)
-                        } finally { temp.delete() }
-                        features
-                    } else null
-                } catch(e:CancellationException) { throw e }
-                catch(_:Exception) { null }
-                results[original] = item.copy(visualFeatures=feature)
+                            val write = Write(original, cached, data)
+                            if (queue == null) save(write) else queue.send(write)
+                            features
+                        } else null
+                    } catch(e:CancellationException) { throw e }
+                    catch(_:Exception) { null }
+                    results[original] = item.copy(visualFeatures=feature)
+                }
+            } finally {
+                // analyzeWindow has joined its producer. No more frames can be enqueued.
+                queue?.close()
+                drain()
+                if (writer != null) withContext(NonCancellable) { writer.join() }
             }
+            for (i in failed) results[i] = items[i].copy(visualFeatures = null)
             results.also {
                 currentCoroutineContext().ensureActive()
                 progress(items.size,items.size)
                 val files = directory.listFiles { _, name -> name.endsWith(".json") }.orEmpty()
-                if (files.size > 20_000) files.sortedByDescending { it.lastModified() }.drop(18_000).forEach { it.delete() }
+                if (files.size > 20_000) files.map { it to it.lastModified() }
+                    .sortedByDescending { it.second }.drop(18_000).forEach { it.first.delete() }
             }
         } finally {
             vision.close()
@@ -349,13 +411,20 @@ class PhotoVisualAnalyzer(private val context: Context, private val useCache: Bo
         }.getOrNull()
     }
 
-    private fun pixelKey(bitmap: Bitmap): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        val pixels = IntArray(bitmap.width * 16)
-        val block = java.nio.ByteBuffer.allocate(pixels.size * 4)
-        val ints = block.asIntBuffer()
-        for (y in 0 until bitmap.height step 16) {
-            val rows = minOf(16,bitmap.height-y)
+}
+
+/** Per-producer scratch. Preserve the exact big-endian ARGB digest and dimensions. */
+internal class AnalysisPixelHasher {
+    private val digest = MessageDigest.getInstance("SHA-256")
+    private val pixels = IntArray(512 * 64)
+    private val block = java.nio.ByteBuffer.allocate(pixels.size * 4)
+    private val ints = block.asIntBuffer()
+
+    fun key(bitmap: Bitmap): String {
+        digest.reset()
+        val stride = pixels.size / bitmap.width
+        for (y in 0 until bitmap.height step stride) {
+            val rows = minOf(stride,bitmap.height-y)
             bitmap.getPixels(pixels,0,bitmap.width,0,y,bitmap.width,rows)
             ints.rewind()
             ints.put(pixels,0,rows * bitmap.width)

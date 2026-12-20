@@ -251,6 +251,7 @@ abstract class TravelerDatabase : RoomDatabase() {
 
         fun getDatabase(context: Context): TravelerDatabase {
             return INSTANCE ?: synchronized(this) {
+                INSTANCE?.let { return@synchronized it }
                 val instance = Room.databaseBuilder(
                     context.applicationContext,
                     TravelerDatabase::class.java,
@@ -259,6 +260,7 @@ abstract class TravelerDatabase : RoomDatabase() {
                 .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                 .addCallback(object : RoomDatabase.Callback() {
                     override fun onOpen(db: SupportSQLiteDatabase) {
+                        com.traveler.core.media.MediaAddition.recover(context.applicationContext, db)
                         val dir = java.io.File(context.applicationContext.filesDir,"trip_memories")
                         com.traveler.core.media.MemoryRecovery.recover(dir) { key ->
                             db.query("SELECT token FROM memory_commits WHERE journey=?", arrayOf(key))

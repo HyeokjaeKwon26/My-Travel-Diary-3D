@@ -156,7 +156,10 @@ class TravelTaskService : Service() {
                     val expected = task.options[value]
                     check(expected == null || expected == preview.digest) { "선택 후 백업 파일이 바뀌었습니다. 다시 선택하세요." }
                     val recorded = BackupCatalog.recordedImport(this, preview.digest)?.takeIf { repo.getTripById(it) != null }
-                    val id = if (recorded != null && task.options["allowDuplicate"] != "true") recorded else TripArchive.restore(this, Uri.parse(value), java.util.UUID.nameUUIDFromBytes("${task.operationId}:$value".toByteArray()).toString()) {
+                    val id = if (recorded != null && task.options["allowDuplicate"] != "true") recorded else TripArchive.restoreChecked(
+                        this, Uri.parse(value), java.util.UUID.nameUUIDFromBytes("${task.operationId}:$value".toByteArray()).toString(),
+                        preview.digest
+                    ) {
                         progress(task.id, index.toFloat() / task.uris.size, "${preview.title} · 미디어 $it 개 복원")
                     }
                     withContext(NonCancellable) { BackupCatalog.recordImport(this@TravelTaskService, preview.digest, id); done(task, value, "trip:$id") }

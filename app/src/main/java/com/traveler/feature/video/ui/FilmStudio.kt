@@ -154,6 +154,9 @@ internal fun FilmStudio(trip: Trip, source: TravelMapRenderModel, profile: Story
         } else if (plan == null) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
         } else {
+            filmLengthWarning(plan.seconds)?.let { message ->
+                Text(message, Modifier.padding(horizontal = 18.dp), color = MaterialTheme.colorScheme.error)
+            }
             val scenes = remember(plan) { plan.scenes() }
             val index = remember(scenes) { SceneIndex(scenes) }
             val current = index.photo(time)

@@ -1,8 +1,9 @@
-world.gaz
+world.gaz and architecture.gaz
 Place data © GeoNames contributors. https://www.geonames.org/
 Extracted from https://download.geonames.org/export/dump/allCountries.zip
 Creative Commons Attribution 4.0 International https://creativecommons.org/licenses/by/4.0/
 Selected travel features, filtered names, added aliases and viewpoint locations, indexed geographic cells.
+Supplementary building index filtered by feature class, aliases and regional vocabulary. It is not used to name visits.
 The name and coordinates of a nearby feature do not establish a visit.
 
 Optional Google Landmarks v1 classifiers

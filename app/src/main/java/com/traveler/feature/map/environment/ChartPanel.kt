@@ -75,7 +75,7 @@ private fun unmetered(c:Context):Boolean {
             keys to RoutePack.saved(app,keys)
         }
     }
-    var confirmStreets by remember(model) { mutableStateOf(false) }
+    var confirmStreets by remember(model,offline,revision) { mutableStateOf(false) }
     var deleteStreets by remember(model) { mutableStateOf(false) }
     val info=plan ?: return
     if(info.ids.isEmpty()) return
@@ -121,9 +121,10 @@ private fun unmetered(c:Context):Boolean {
                 if (keys.isNotEmpty()) {
                     HorizontalDivider()
                     Text("여행 경로 상세 지도",style=MaterialTheme.typography.titleMedium)
-                    Text("$count / ${keys.size}개 저장됨 · 방문지와 경로 주요 구간의 도로, 건물, 지명, 물길을 담습니다. 앱 전체에서 최대 128MB를 사용합니다.",style=MaterialTheme.typography.bodySmall)
+                    Text("$count / ${keys.size}개 저장됨 · 전체 경로와 주요 구간, 방문지 주변을 배율별로 저장합니다. 긴 경로에서는 일부 구간만 확대할 수 있습니다.",style=MaterialTheme.typography.bodySmall)
+                    Text("한 번에 최대 192개 · 지도 데이터 24 MiB 이내 · 앱 전체 128 MiB. 남은 구역은 다시 동의한 뒤 이어서 받을 수 있습니다.",style=MaterialTheme.typography.bodySmall)
                     if (!offline && running==null && count<keys.size) {
-                        if (confirmStreets) Text("OpenFreeMap에 경로의 지도 구역 번호와 IP 주소를 전송합니다. 구역 조합으로 이동 경로를 추정할 수 있습니다. 모바일 데이터가 사용될 수 있습니다.",style=MaterialTheme.typography.bodySmall)
+                        if (confirmStreets) Text("남은 ${keys.size-count}개 중 기기에 없는 구역만 요청합니다. OpenFreeMap에 경로의 지도 구역 번호와 IP 주소를 전송합니다. 구역 조합으로 이동 경로를 추정할 수 있습니다. 모바일 데이터가 사용될 수 있습니다.",style=MaterialTheme.typography.bodySmall)
                         OutlinedButton(onClick={
                             if(!confirmStreets) confirmStreets=true else {
                                 confirmStreets=false
@@ -132,6 +133,9 @@ private fun unmetered(c:Context):Boolean {
                                     try {
                                         val n=RoutePack.prepare(app,keys) { done,total->note="상세 지도 $done / $total" }
                                         note=if(n==keys.size) "상세 지도를 저장했습니다." else "일부 구역에 제공되는 지도가 없습니다."
+                                    } catch(ex:RoutePack.LimitReached) {
+                                        note=if(ex.global) "전체 보관 한도에 도달했습니다. 사용하지 않는 상세 지도를 정리하세요."
+                                            else "이번에 받은 지도는 저장했습니다. 남은 구역은 이어서 받을 수 있습니다."
                                     } catch(ex:CancellationException) {
                                         note="중단했습니다. 저장한 지도는 유지됩니다."
                                         throw ex
@@ -140,7 +144,7 @@ private fun unmetered(c:Context):Boolean {
                                     } finally { running=null }
                                 }
                             }
-                        }) { Text(if(confirmStreets) "동의하고 상세 지도 받기" else "경로 상세 지도 저장") }
+                        }) { Text(if(confirmStreets) "동의하고 상세 지도 받기" else if(count>0) "상세 지도 이어받기 · ${keys.size-count}개" else "경로 상세 지도 저장 · ${keys.size}개") }
                     }
                     if(count>0 && running==null) {
                         if(deleteStreets) Text("다른 여행과 함께 쓰는 구역도 삭제됩니다. 여행과 사진은 유지됩니다.")

@@ -1,6 +1,7 @@
 package com.traveler.core.media
 
 import com.traveler.core.model.*
+import com.traveler.engine.StorySignals
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -39,7 +40,8 @@ internal object JourneyPhotoCurator {
             }
             val extent = if (leg == null) 0.0 else max(leg.distanceMeters/15000.0, leg.durationMillis/900000.0)
             val limit = if (leg != null) min(listOf(4,8,14)[tier], 1 + ceil(extent*(.6+tier*.5)).toInt())
-                else if (anchor.isHighImportance) listOf(2,3,3)[tier]
+                else if (anchor.isHighImportance) listOf(2,3,6)[tier]
+                else if (tier==2 && raw.size>=3) 3
                 else if (tier>0 && raw.size >= 3 && raw.mapNotNull { it.photo.visualFeatures?.category }.distinct().size>1) 2 else 1
             val weight = if (leg != null) ln(1+extent) + .1*ln(1.0+raw.size) else anchor.importanceScore.toDouble()
             Pool(anchor,day,limit,located.toMutableList(),weight)
@@ -118,8 +120,25 @@ internal object JourneyPhotoCurator {
                     common >= 2 && common * 3 >= features.labels.size + other.labels.size
                 }
                 val fresh = features != null && features.category != "other" && features.category !in variety
-                val personal = features?.category?.let(taste::get) ?: 0
-                val score = RepresentativeMediaSelector.scorePhoto(photo) + personal + gap*1450 +
+                val related = features != null && pool.chosen.any { choice ->
+                    val past = choice.photo.visualFeatures ?: return@any false
+                    StorySignals.related(features.hash, past.hash, features.labels, past.labels)
+                }
+                val distinct = pool.chosen.none { prior ->
+                    prior.photo.visualFeatures?.category == features?.category &&
+                        prior.photo.visualFeatures?.subjectCandidate == features?.subjectCandidate
+                }
+                val separated = pool.chosen.all { prior ->
+                    abs(prior.effectiveStoryTimestampEpochMs - moment.effectiveStoryTimestampEpochMs) >= 180000L
+                }
+                // A longer chapter must add a new subject or another moment, never just fill its quota.
+                val extra = !pool.moving && tier == 2 && pool.chosen.size >= 3
+                if (extra && (features == null || features.emptyFrame || related ||
+                    !(distinct || (separated && !repeated)))) continue
+                val personal = features?.let { StorySignals.preference(it.category,it.labels,taste) } ?: 0
+                val intent = StorySignals.contextBonus(tier, (features?.faceCount ?: 0)>0,
+                    scene.corroborated, distinct, related)
+                val score = RepresentativeMediaSelector.scorePhoto(photo) + personal + intent + gap*1450 +
                     (if (liked) (if (pool.moving) 60 else 140) else 0) + scene.bonus + chapter +
                     (if (fresh) 45 else 0) - (if (repeated) 125 else 0)
                 if (score > top) {
@@ -131,6 +150,7 @@ internal object JourneyPhotoCurator {
                         if (!pool.moving) add(scene.role.key)
                         if (liked) add("preference")
                         if (personal > 0) add("taste")
+                        if (extra) add(if (distinct) "newSubject" else "laterMoment")
                         if ((features?.portraitBonus ?: 0) >= 45) add("portrait")
                         if (fresh) add("variety")
                         if ((features?.qualityScore ?: 0) >= 320) add("quality")

@@ -78,7 +78,9 @@ fun TripMediaDialog(trip: Trip, onDismiss: () -> Unit) {
     val photoBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri != null) runTask {
             PortableTripArchive.export(context, trip, uri) { done, total -> progress = "백업 준비 · $done / $total" }
-            "사진·동영상을 포함한 백업을 저장했습니다."
+            if (BackupCatalog.verifiedWhenSaved(context, trip.id, uri))
+                "사진·동영상 포함 ZIP을 저장하고 확인했습니다. 위치 정보와 원본이 들어 있어 공유에 주의하세요."
+            else "ZIP을 저장했지만 다시 읽을 수 없습니다. 서재에서 파일 검사를 진행하세요."
         }
     }
     val jsonBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -137,7 +139,7 @@ fun TripMediaDialog(trip: Trip, onDismiss: () -> Unit) {
                 }) { Text("다른 화면에서도 계속 보관") }
                 HorizontalDivider()
                 Text("사진 포함 백업은 2D·3D 앱의 첫 화면 Restore에서 복원할 수 있습니다. 위치 기록과 원본 미디어가 포함되므로 안전한 곳에 보관하세요.")
-                Text("파일당 최대 512 MB, 미디어 합계 2 GB. 백업 준비에는 비슷한 크기의 임시 공간이 필요합니다. 읽을 수 없는 파일이 있으면 완료로 처리하지 않습니다.")
+                Text("앱 보관은 파일당 8 GB, 여행당 32 GB까지 가능합니다. ZIP은 파일당 512 MB, 미디어 합계 2 GB까지 지원합니다. 더 큰 여행은 서재에서 분할 백업을 선택하세요. ZIP 준비에는 비슷한 크기의 임시 공간이 필요합니다. 읽을 수 없는 파일이 있으면 완료로 처리하지 않습니다.")
                 Button(enabled = !busy && audit?.missing?.isEmpty() == true, onClick = { photoBackup.launch("journey-${trip.startDateIso}.travel.zip") },
                     modifier = Modifier.fillMaxWidth()) { Text("사진·동영상 포함 백업") }
                 TextButton(enabled = !busy, onClick = { jsonBackup.launch("journey-${trip.startDateIso}.travel.json") },

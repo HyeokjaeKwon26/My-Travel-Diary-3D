@@ -21,7 +21,11 @@ internal fun cacheCell(point: GeoPoint,z: Int): String {
     val y = floor((1 - asinh(tan(lat)) / PI) * n / 2).toInt()
     return "$z-${Math.floorMod(x,n)}-${y.coerceIn(0,n-1)}"
 }
-internal data class Coverage(val label:String,val matches:Int,val count:Int,val heights:Int)
+/** A z6 overview cannot supply a z14 close-up: GeoDetail searches only four parents. */
+internal fun availableMapLevel(point: GeoPoint, names: Set<String>): Int =
+    (14 downTo 6).firstOrNull { cacheCell(point,it)+".mvt" in names } ?: 0
+
+internal data class Coverage(val label:String,val matches:Int,val count:Int,val heights:Int,val overview:Int)
 private fun scan(c: Context, model: TravelMapRenderModel, styled:Boolean):List<Coverage> {
     val suffix = ".mvt"
     val names = File(c.cacheDir,"street_maps_v1").list().orEmpty().filter { it.endsWith(suffix) }.toHashSet()
@@ -29,10 +33,12 @@ private fun scan(c: Context, model: TravelMapRenderModel, styled:Boolean):List<C
     names.addAll(com.traveler.feature.map.environment.RoutePack.folder(c).list().orEmpty().filter { it.endsWith(suffix) })
     fun row(label:String, samples:List<GeoPoint>):Coverage {
         val points=samples.distinct()
-        val detail=points.count { point -> (9..17).any { cacheCell(point,it)+suffix in names } }
-        return Coverage(label,detail,points.size,points.count { pt -> (7..13).any { cacheCell(pt,it)+".height" in heights } })
+        val levels = points.map { availableMapLevel(it,names) }
+        val detail = levels.count { it >= 10 }
+        return Coverage(label,detail,points.size,points.count { pt -> (7..13).any { cacheCell(pt,it)+".height" in heights } },levels.count { it in 6..9 })
     }
-    return model.segments.mapIndexed { index, segment ->
+    return model.segments.mapIndexedNotNull { index, segment ->
+        if (segment.isRecordingGap) return@mapIndexedNotNull null
         val path = segment.simplifiedPoints
         val middle = (1..3).mapNotNull { n ->
             val t=n/4.0
@@ -49,39 +55,39 @@ private fun scan(c: Context, model: TravelMapRenderModel, styled:Boolean):List<C
         }
         val km=String.format(java.util.Locale.ROOT,"%.1f km",segment.distanceMeters/1000)
         row("${index+1}구간  ·  $km",listOf(segment.startPoint)+middle+segment.endPoint)
-    }.ifEmpty { model.visits.mapIndexed { i, stop -> row(stop.placeName ?: "방문지 ${i+1}", listOf(stop.location)) } }
+    }.ifEmpty { model.visits.filterNot { it.placeName=="Private place" }.mapIndexed { i, stop -> row(stop.placeName ?: "방문지 ${i+1}", listOf(stop.location)) } }
 }
 
 @Composable internal fun MapCoverage(model:TravelMapRenderModel,styled:Boolean) {
     val c=LocalContext.current
     var expanded by remember {mutableStateOf(false)}
     var revision by remember {mutableIntStateOf(0)}
-    val rows by produceState<List<Coverage>?>(null,model,styled,revision) {
+    val downloaded by com.traveler.feature.map.environment.ChartStore.revision.collectAsState()
+    val rows by produceState<List<Coverage>?>(null,model,styled,revision,downloaded) {
         value = withContext(Dispatchers.IO) { scan(c,model,styled) }
     }
     val samples = rows.orEmpty().sumOf { it.count }
     com.traveler.feature.map.environment.ChartPanel(model)
     if (samples==0) return
     val covered = rows.orEmpty().sumOf { it.matches }
+    val overview = rows.orEmpty().sumOf { it.overview }
     OutlinedButton({ revision++; expanded=true },Modifier.fillMaxWidth()){
-        Text("지도 준비 상태   ·   " + if (covered==0) "기본 지도" else "상세 자료 $covered/$samples")
+        Text("지도 준비 상태   ·   " + if (covered+overview==0) "기본 지도"
+            else "확대 $covered/$samples · 개요만 $overview/$samples")
     }
     if (expanded) AlertDialog(onDismissRequest={expanded=false}, title={Text("구간별 지도 준비 상태")},text={
         Column {
-            Text("경로에서 구간당 최대 다섯 지점을 골라 기기에 저장된 " +
-                "상세 벡터 지도" + "를 확인합니다. 화면 배율과 실제 이동 경로에 따라 달라질 수 있습니다.",style=MaterialTheme.typography.bodySmall)
+            Text("구간당 최대 다섯 지점에서 저장된 지도 배율을 확인합니다. 개요만 있는 지점은 크게 확대하면 기본 지도가 보입니다.",style=MaterialTheme.typography.bodySmall)
             LazyColumn(Modifier.heightIn(max=328.dp)) {
                 items(rows.orEmpty()) { row ->
                     HorizontalDivider(Modifier.padding(vertical=10.dp))
                     Text(row.label,style=MaterialTheme.typography.titleSmall)
-                    Text(when (row.matches) {
-                        0 -> "기본 지도"
-                        row.count -> "상세 자료 있음"
-                        else -> "일부 상세 자료 · ${row.matches}/${row.count}"
-                    } + if(row.heights<0) "" else "  ·  지형 타일 ${row.heights}/${row.count}")
+                    val label = if (row.matches+row.overview==0) "기본 지도"
+                        else "확대 ${row.matches}/${row.count} · 개요만 ${row.overview}/${row.count}"
+                    Text(label + if(row.heights<0) "" else "  ·  지형 타일 ${row.heights}/${row.count}")
                 }
             }
-            Text("필요한 구간은 일기에서 인터넷 상세 지도를 켜고 먼저 살펴보세요. 영상 제작 중에는 새 지도 자료를 받지 않습니다.",Modifier.padding(top=12.dp),style=MaterialTheme.typography.bodySmall)
+            Text("필요한 구간은 먼저 오프라인 지도에서 저장하세요. 영상 제작 중에는 새 지도 자료를 받지 않습니다.",Modifier.padding(top=12.dp),style=MaterialTheme.typography.bodySmall)
         }
     },confirmButton={TextButton({expanded=false}){Text("확인")}})
 }

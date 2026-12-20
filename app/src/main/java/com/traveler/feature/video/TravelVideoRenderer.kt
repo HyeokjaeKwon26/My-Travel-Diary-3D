@@ -180,7 +180,7 @@ class TravelVideoRenderer(
                 overlay.draw(canvas,width,height,shot,media,prior,false,regions.label(state),regions.country(state))
                 shot.photo?.let { photo ->
                     val opacity = if (prior != null) shot.crossfade else shot.media
-                    verification?.presented(photo.id, minOf(shot.media, opacity), media != null)
+                    verification?.presented(photo.id, minOf(shot.media, opacity), media != null, storyTimeSeconds)
                 }
             }
         }

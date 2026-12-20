@@ -31,7 +31,16 @@ import java.util.Date
     var trash by remember { mutableStateOf(TripTrash.ids(context)) }
     var deleting by remember { mutableStateOf<String?>(null) }
     val tasks by TravelTasks.state.collectAsState()
-    fun submit(task: TravelTask) { runCatching { TravelTasks.enqueue(context, task); message = "작업을 시작했습니다. 첫 화면의 작업에서 확인할 수 있습니다." }.onFailure { message = it.message ?: "시작하지 못했습니다." } }
+    val finished = tasks.filterNot { it.active }.map { it.id }
+    var checks by remember(all, finished) { mutableStateOf<Map<String, BackupCheck>>(emptyMap()) }
+    fun submit(task: TravelTask): Boolean = runCatching {
+        TravelTasks.enqueue(context, task)
+        message = "작업을 시작했습니다. 첫 화면의 작업에서 확인할 수 있습니다."
+    }.onFailure { message = it.message ?: "시작하지 못했습니다." }.isSuccess
+    var versions by remember { mutableStateOf<Pair<String,List<BackupReceipt>>?>(null) }
+    versions?.let { (title, copies) ->
+        BackupVersions(title, copies, { submit(it) }) { versions = null }
+    }
     val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null && selected.isNotEmpty()) { BackupCatalog.retain(context, uri, true); submit(TravelTask(kind = "BACKUP", label = "여러 여행 백업", trips = selected.toList(), destination = uri.toString())) }
     }
@@ -85,38 +94,63 @@ import java.util.Date
         text = { Column(Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("사진 포함 백업은 선택한 폴더에 여행별 ZIP으로 저장합니다. 완료된 여행부터 백업 날짜가 기록됩니다.")
             Row { TextButton(onClick = { selected = all.filterNot { it.id in trash }.map { it.id }.toSet() }) { Text("전체 선택") }; TextButton(onClick = { selected = emptySet() }) { Text("해제") } }
-            TextButton(enabled=!busy,onClick={
-                busy=true
-                scope.launch {
+            Text("저장 시 검증한 파일도 옮기거나 삭제하면 복원할 수 없습니다. 아래 검사는 최근 백업과 사진 원본을 다시 읽습니다. 클라우드 파일은 데이터가 사용될 수 있습니다.",
+                style=MaterialTheme.typography.bodySmall)
+            TextButton(enabled = !busy && all.isNotEmpty(), onClick = {
+                busy = true
+                checks = emptyMap()
+                verifying = scope.launch {
                     try {
-                        val active=all.filterNot { it.id in trash }
-                        selected=withContext(Dispatchers.IO) {
-                            active.mapNotNull { row ->
-                                ensureActive()
-                                if (BackupCatalog.needsCopy(context,requireNotNull(repo.getTripById(row.id)))) row.id else null
-                            }.toSet()
+                        val active = all.filterNot { it.id in trash }
+                        val results = linkedMapOf<String, BackupCheck>()
+                        for ((i,row) in active.withIndex()) {
+                            ensureActive()
+                            message = "원본과 최근 백업 검사 · ${i+1} / ${active.size}"
+                            results[row.id] = try {
+                                val trip = requireNotNull(repo.getTripById(row.id))
+                                BackupCatalog.inspect(context, trip)
+                            } catch (e: CancellationException) { throw e }
+                              catch (_: Exception) { BackupCheck.UNKNOWN }
                         }
-                        message="새로 백업할 여행 ${selected.size}개 · 기록·편집·사진 원본 대조, 확인 불가 포함"
-                    } catch(e:CancellationException){throw e}
-                    catch(_:Exception){message="변경 내역을 확인하지 못했습니다."}
-                    finally {busy=false}
+                        ensureActive()
+                        checks = results
+                        selected = results.filterValues { it != BackupCheck.CURRENT }.keys
+                        val missing = results.values.count { it == BackupCheck.DESTINATION || it == BackupCheck.UNKNOWN }
+                        message = "백업이 필요한 여행 ${selected.size}개 선택 · 파일이나 권한 확인 필요 ${missing}개"
+                    } catch (e: CancellationException) { message = "검사 취소 · 기존 선택을 유지했습니다."; throw e }
+                    finally { busy = false; verifying = null }
                 }
             }) { Text("미백업 · 변경 · 미검증 여행만 선택") }
+            if (verifying != null || checks.isNotEmpty()) Text(message, style = MaterialTheme.typography.bodySmall)
+            if (verifying != null) TextButton({ verifying?.cancel() }) { Text("검사 취소") }
             all.filterNot { it.id in trash }.forEach { trip ->
-                Row {
-                    Checkbox(checked = trip.id in selected, onCheckedChange = { selected = if (it) selected + trip.id else selected - trip.id })
-                    Column(Modifier.weight(1f)) {
-                        Text(trip.title); Text("${trip.startDateIso} ~ ${trip.endDateIso} · 미디어 ${trip.totalMediaCount}개", style = MaterialTheme.typography.bodySmall)
-                        val receipt by produceState("백업 상태 확인 중", trip, tasks.count { !it.active }) {
-                            value = withContext(Dispatchers.IO) {
-                                try {
-                                    val full = if (BackupCatalog.lastBackup(context,trip.id)>0) repo.getTripById(trip.id) else null
-                                    BackupCatalog.status(context,trip.id,full)
-                                } catch (e: CancellationException) { throw e }
-                                  catch (_: Exception) { "백업 상태를 확인할 수 없습니다." }
+                key(trip.id) {
+                    Row {
+                        Checkbox(checked = trip.id in selected, onCheckedChange = { selected = if (it) selected + trip.id else selected - trip.id })
+                        Column(Modifier.weight(1f)) {
+                            Text(trip.title); Text("${trip.startDateIso} ~ ${trip.endDateIso} · 미디어 ${trip.totalMediaCount}개", style = MaterialTheme.typography.bodySmall)
+                            val receipt by produceState("백업 상태 확인 중", trip, finished) {
+                                value = withContext(Dispatchers.IO) {
+                                    try {
+                                        val full = if (BackupCatalog.lastBackup(context,trip.id)>0) repo.getTripById(trip.id) else null
+                                        BackupCatalog.status(context,trip.id,full)
+                                    } catch (e: CancellationException) { throw e }
+                                      catch (_: Exception) { "백업 상태를 확인할 수 없습니다." }
+                                }
+                            }
+                            Text(receipt, style = MaterialTheme.typography.bodySmall)
+                            val copies by produceState(emptyList<BackupReceipt>(), trip.id, finished) {
+                                value = withContext(Dispatchers.IO) { BackupCatalog.history(context,trip.id) }
+                            }
+                            if (copies.isNotEmpty()) TextButton(enabled = !busy, onClick = {
+                                versions = trip.title to copies
+                            }) { Text("이전 백업 ${copies.size}개 · 검사와 복원") }
+                            checks[trip.id]?.let { result ->
+                                Text("최근 검사 · ${result.text}", style = MaterialTheme.typography.bodySmall,
+                                    color = if (result == BackupCheck.CURRENT) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.error)
                             }
                         }
-                        Text(receipt, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -175,7 +209,7 @@ import java.util.Date
                     }
                 }) {Text("복원 없이 무결성 검사")}
             }
-            if(verifying!=null) TextButton({verifying?.cancel()}) { Text("검사 취소") }
+
             OutlinedButton(enabled = selected.isNotEmpty() && !busy, onClick = { submit(TravelTask(kind = "KEEP", label = "선택 여행 사진 보관", trips = selected.toList())) }) { Text("선택한 여행 사진 모두 보관") }
             OutlinedButton(enabled = selected.isNotEmpty() && !busy, onClick = { submit(TravelTask(kind = "VERIFY", label = "사진 연결 검사", trips = selected.toList())) }) { Text("사진 연결 검사") }
             HorizontalDivider()
@@ -205,13 +239,14 @@ import java.util.Date
                     TextButton(enabled = tasks.none { it.active && trip.id in it.trips }, onClick = { deleting = trip.id }) { Text("영구 삭제") } }
             } }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (message.isNotBlank()) Text(message)
+            if (message.isNotBlank() && checks.isEmpty() && verifying == null) Text(message)
         } }, confirmButton = { TextButton(onClick = onDismiss) { Text("닫기") } })
     deleting?.let { id -> AlertDialog(onDismissRequest = { deleting = null }, title = { Text("영구 삭제할까요?") }, text = { Text("이 여행과 앱에 보관한 사진을 복구할 수 없습니다. 갤러리 원본과 외부 백업은 유지됩니다.") },
         confirmButton = { TextButton(onClick = { deleting = null; scope.launch {
             try { repo.deleteTrip(id); TripMediaFiles.delete(context, id); tripMemoryStore(context).delete(id)
                 com.traveler.core.media.PhotoTaste.forget(context, id)
                 com.traveler.feature.video.FilmDrafts(context, id).clear()
+                withContext(Dispatchers.IO) { BackupCatalog.forget(context, id) }
                 TripTrash.restore(context, id); trash = TripTrash.ids(context) }
             catch (e: Exception) { message = e.message ?: "삭제하지 못했습니다." }
         } }) { Text("영구 삭제") } }, dismissButton = { TextButton(onClick = { deleting = null }) { Text("취소") } }) }

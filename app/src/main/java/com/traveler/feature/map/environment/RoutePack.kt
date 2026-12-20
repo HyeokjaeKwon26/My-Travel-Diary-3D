@@ -17,7 +17,9 @@ import kotlin.math.*
  * or a Wi-Fi preference change. Shared immutable tiles are addressed by XYZ. */
 internal object RoutePack {
     private val lock=Mutex()
-    private const val MAX=96
+    internal const val MAX=192
+    internal const val PASS_BYTES=24L*1024*1024
+    internal class LimitReached(val global:Boolean) : Exception()
     private const val CAP=128L*1024*1024
     fun folder(c:Context)=File(c.noBackupFilesDir,"trip-vector-v1")
     fun key(p:GeoPoint,z:Int):Key {
@@ -43,35 +45,40 @@ internal object RoutePack {
         val stops=(sample(visits.map { it.location }.distinct(),12)+anchors).distinct()
         val legs = model.segments.filterNot { it.isRecordingGap }
         val ends = listOfNotNull(legs.firstOrNull()?.startPoint,legs.lastOrNull()?.endPoint)
-        val focus = (ends+listOfNotNull(model.focusedLocation)+stops).distinct()
-        val result = linkedSetOf<Key>()
-        val path = linkedSetOf<Key>()
-        // Bound work for sparse, intercontinental tracks. Never interpolate across gaps.
-        for (s in sample(legs,512)) {
-            val points = when {
-                s.simplifiedPoints.isNotEmpty() -> sample(s.simplifiedPoints,4096)
-                s.rawPoints.isNotEmpty() -> sample(s.rawPoints,4096).map { it.coordinate }
-                else -> emptyList()
-            }
-            var previous = s.startPoint
-            path += key(previous,12)
-            for (p in points + s.endPoint) {
-                val a = key(previous,12)
-                val b = key(p,12)
-                val delta = Math.IEEEremainder(p.longitude - previous.longitude,360.0)
-                val steps = max(min(abs(a.x-b.x),4096-abs(a.x-b.x)),abs(a.y-b.y)).coerceIn(1,384)
-                if (steps>1 && path.size < 32768) for (i in 1 until steps*2) {
-                    val t = i/(steps*2.0)
-                    path += key(GeoPoint(previous.latitude + (p.latitude-previous.latitude)*t,
-                        Math.IEEEremainder(previous.longitude+delta*t,360.0)),12)
-                }
-                if (path.size < 32768) path += b
-                previous = p
-            }
+        val focused = model.focusedLocation?.takeUnless { point ->
+            model.visits.any { it.placeName=="Private place" && it.location == point }
         }
-        fun distribute(keys: Collection<Key>, slots: Int = MAX-result.size) {
+        val focus = (ends+listOfNotNull(focused)+stops).distinct()
+        val result = linkedSetOf<Key>()
+        // Traverse the projected grid instead of skipping cells between widely spaced fixes.
+        // Work is bounded even for tracks with millions of points or dozens of world crossings.
+        val path = linkedSetOf<Key>()
+        val low = linkedSetOf<Key>()
+        val tracks = sample(legs,512)
+        val limit = min(4096, 65536 / maxOf(1,tracks.size))
+        var remaining = 131072
+        for (leg in tracks) {
+            var previous = ChartRoute.xy(leg.startPoint)
+            fun step(point: GeoPoint) {
+                val next = ChartRoute.xy(point)
+                if (remaining > 0 && path.size < 32768) {
+                    remaining -= walk(previous,next,12,path)
+                } else {
+                    walk(previous,next,6,low)
+                }
+                previous = next
+            }
+            if (leg.simplifiedPoints.isNotEmpty()) sample(leg.simplifiedPoints,limit).forEach(::step)
+            else sample(leg.rawPoints,limit).forEach { step(it.coordinate) }
+            step(leg.endPoint)
+        }
+        fun level(z: Int) = path.mapTo(linkedSetOf()) { Key(z,it.x shr (12-z),it.y shr (12-z)) }
+        val middle = level(10)
+        val base = level(6).apply { addAll(low) }
+        val budget = (96 + 2 * (middle.size - 36).coerceAtLeast(0)).coerceAtMost(MAX)
+        fun distribute(keys: Collection<Key>, slots: Int = budget-result.size) {
             val left = keys.distinct().filterNot(result::contains)
-            val count = minOf(left.size,slots,MAX-result.size)
+            val count = minOf(left.size,slots,budget-result.size)
             repeat(count) { i -> result += left[((i+.5)*left.size/count).toInt()] }
         }
         fun ring(points: List<GeoPoint>, z: Int, distance: Int) = buildList {
@@ -82,49 +89,109 @@ internal object RoutePack {
                 if (y in 0 until n) add(Key(z,Math.floorMod(k.x+dx*distance,n),y))
             }
         }
-        // First protect arrival and departure. Then connect the route, spending spare slots on detail.
+        // GeoDetail accepts at most four ancestor levels. z6 bridges the overview to
+        // z10, which remains available through z14. Never join disconnected segments.
+        val hubs = (ends + listOfNotNull(focused)).distinct()
+        distribute(hubs.map { key(it,6) })
+        distribute(base,budget / 2)
+        distribute(focus.map { key(it,6) })
+        distribute(hubs.map { key(it,10) })
+        distribute(hubs.map { key(it,12) })
+        distribute((hubs + anchors).map { key(it,14) })
         distribute(focus.map { key(it,12) })
-        distribute(ring(ends.distinct(),12,1))
-        val hubs = (ends + listOfNotNull(model.focusedLocation)).distinct()
-        for (z in listOf(9,10,14)) distribute(hubs.map { key(it,z) })
-        // Keep up to six close-ups before a long track consumes the entire budget.
-        distribute(anchors.map { key(it,14) })
-        val middle = path.map { it.parent().parent() }.distinct()
-        if (middle.count { it !in result } > MAX-result.size) distribute(middle.map { it.parent() })
-        distribute(middle)
+        // z6 already serves overview through z10. If affordable, improve its sharpness
+        // between stops with z8. Otherwise prioritize z9 which can still serve
+        // z11..13, then use larger scales to fill previously uncovered corridors first.
+        val spare = budget - result.size
+        val available = spare * 2 / 3
+        if (middle.count { it !in result } > available) {
+            distribute(level(9),available * 2 / 3)
+        } else {
+            val overview = level(8)
+            if (overview.size + middle.size <= available) distribute(overview)
+        }
+        distribute(focus.map { key(it,10) }, min(12,available))
+        val mediumSlots = min(available,(budget-result.size)*2/3)
+        val holes = middle.filter { it.parent() !in result }.distinctBy { it.parent() }
+        val before = result.size
+        distribute(holes,mediumSlots)
+        distribute(middle,mediumSlots-(result.size-before))
         distribute(focus.map { key(it,14) }, 8)
+        val uncovered = path.filter { it.parent().parent() !in result &&
+            it.parent().parent().parent() !in result }.distinctBy { it.parent().parent().parent() }
+        distribute(uncovered)
         distribute(path)
-        for (z in listOf(12,10,9)) for (d in 1..2) {
-            if (result.size >= MAX) break
+        for (z in listOf(12,10,8,6)) for (d in 1..2) {
+            if (result.size >= budget) break
             distribute(ring(focus,z,d))
         }
         return result.toList()
     }
+
+    /** Grid walk in fractional Mercator cells. The x coordinate wraps at the date line. */
+    private fun walk(a:Pair<Double,Double>, b:Pair<Double,Double>, z:Int, into:MutableSet<Key>):Int {
+        val n = 1 shl z
+        val x0 = a.first * n / 16
+        val y0 = (a.second * n / 16).coerceIn(0.0,n.toDouble())
+        val x1 = x0 + Math.IEEEremainder((b.first-a.first)*n/16,n.toDouble())
+        val y1 = (b.second * n / 16).coerceIn(0.0,n.toDouble())
+        var x = floor(x0).toInt()
+        var y = floor(y0).toInt().coerceIn(0,n-1)
+        val lastX = floor(x1).toInt()
+        val lastY = floor(y1).toInt().coerceIn(0,n-1)
+        val sx = lastX.compareTo(x)
+        val sy = lastY.compareTo(y)
+        val dx = abs(x1-x0)
+        val dy = abs(y1-y0)
+        var steps = 0
+        while (true) {
+            into.add(Key(z,Math.floorMod(x,n),y))
+            steps++
+            if (x==lastX && y==lastY) return steps
+            val tx = if (x==lastX) Double.POSITIVE_INFINITY else abs(x + max(0,sx) - x0) / dx
+            val ty = if (y==lastY) Double.POSITIVE_INFINITY else abs(y + max(0,sy) - y0) / dy
+            if (tx <= ty) x += sx
+            if (ty <= tx) y += sy
+        }
+    }
+
     fun saved(c:Context,keys:List<Key>)=keys.count { File(folder(c),it.name).length() in 1L..GeoDetail.LIMIT.toLong() }
 
     suspend fun prepare(c:Context, keys:List<Key>, progress:(Int,Int)->Unit) = withContext(Dispatchers.IO) {
         lock.withLock {
+            require(keys.size <= MAX && keys.distinct().size == keys.size)
             val dir=folder(c).apply { mkdirs() }
             val local=File(c.cacheDir,"street_maps_v1")
             val job=currentCoroutineContext().job
             val server=MapSource { job.isActive }
             var template:String?=null
             var used=dir.listFiles().orEmpty().sumOf { it.length() }
+            var remaining=PASS_BYTES
             var count=saved(c,keys)
             val missing=keys.filter { File(dir,it.name).length() !in 1L..GeoDetail.LIMIT.toLong() }
             try {
                 for(key in missing) {
                     ensureActive()
+                    if (used >= CAP) throw LimitReached(true)
                     val fromCache=File(local,key.name)
-                    val bytes=if(fromCache.length() in 1L..GeoDetail.LIMIT.toLong()) fromCache.readBytes()
-                    else {
+                    val localBytes=fromCache.length()
+                    val bytes=if(localBytes in 1L..GeoDetail.LIMIT.toLong()) {
+                        if (localBytes > remaining) throw LimitReached(false)
+                        fromCache.readBytes()
+                    } else {
+                        // Reserve room for a full decoded response before sending the request.
+                        if (remaining < GeoDetail.LIMIT) throw LimitReached(false)
                         val url=template ?: server.directoryUrl().also { template=it }
                         delay(120)
                         server.get(url.replace("{z}",key.z.toString()).replace("{x}",key.x.toString())
                             .replace("{y}",key.y.toString()),GeoDetail.LIMIT)
                     }
                     if(bytes.isEmpty()) continue
-                    check(used+bytes.size<=CAP && dir.usableSpace>bytes.size+16L*1024*1024)
+                    ensureActive()
+                    if (bytes.size > remaining) throw LimitReached(false)
+                    if (used+bytes.size > CAP) throw LimitReached(true)
+                    check(dir.usableSpace>bytes.size+16L*1024*1024)
+                    remaining-=bytes.size
                     // Decode before publication. Keep a valid partial set on cancel or error.
                     VectorInk.draw(bytes,JourneyTheme.ORIGINAL,mutableListOf()).recycle()
                     val tmp=File.createTempFile("pack",".part",dir)

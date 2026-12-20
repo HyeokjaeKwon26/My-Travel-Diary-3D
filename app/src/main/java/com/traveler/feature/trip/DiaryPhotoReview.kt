@@ -18,6 +18,10 @@ import com.traveler.core.media.StoryDurationProfile
 import com.traveler.core.media.allMedia
 import com.traveler.core.model.*
 import com.traveler.feature.map.Atlas
+import androidx.compose.ui.platform.LocalContext
+import com.traveler.core.media.MediaLibraryEditor
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -62,7 +66,24 @@ private fun reviewRows(trip: Trip): List<ReviewRow> {
         .map { ReviewRow(it, it.reviewReason(), choices[it.id].orEmpty()) }.toList()
 }
 
-@Composable internal fun DiaryPhotoReview(trip: Trip, open: (MediaItem) -> Unit) {
+internal fun MediaItem.canMoveTogether() = !isUserLocationOverride && !isRepresentative && !isVideo &&
+    dayAssignmentProvenance != "USER_SELECTED" && dayAssignmentProvenance != "USER_DATE" && ":added:" !in id
+
+internal data class PhotoDestination(val day: String, val id: String, val label: String)
+internal fun Trip.destinations() = days.flatMap { day ->
+    day.items.mapNotNull { item ->
+        val v = when (item) {
+            is TripDayItem.VisitItem -> item.visit
+            is TripDayItem.ContextualPhotosItem -> item.parentVisit
+            else -> null
+        } ?: return@mapNotNull null
+        val name = v.placeName?.takeIf { it.isNotBlank() } ?: v.placeAddress?.takeIf { it.isNotBlank() }
+            ?: java.lang.String.format(java.util.Locale.ROOT, "%.4f, %.4f", v.location.latitude, v.location.longitude)
+        PhotoDestination(day.dateIso, v.id, name)
+    }
+}.distinctBy { it.day to it.id }
+
+@Composable internal fun DiaryPhotoReview(trip: Trip, reload: () -> Unit = {}, open: (MediaItem) -> Unit) {
     var show by rememberSaveable(trip.id) { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         ChangeHistory(trip.id)
@@ -75,6 +96,78 @@ private fun reviewRows(trip: Trip): List<ReviewRow> {
     val issues = remember(rows) { rows.orEmpty().filter { it.issue != null } }
     var filter by rememberSaveable(trip.id) { mutableStateOf(true) }
     val flagged = filter && issues.isNotEmpty()
+    val targets = remember(trip) { trip.destinations() }
+    var editing by remember(trip.id) { mutableStateOf(false) }
+    var selected by remember(trip.id) { mutableStateOf(emptySet<String>()) }
+    var choosing by remember(trip.id) { mutableStateOf(false) }
+    var destination by remember(trip.id) { mutableStateOf<PhotoDestination?>(null) }
+    var failure by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    fun toggle(p: MediaItem) {
+        if (p.canMoveTogether()) selected = when {
+            p.id in selected -> selected - p.id
+            selected.size < 500 -> selected + p.id
+            else -> selected
+        }
+    }
+    if (choosing) {
+        val dest = destination
+        // Each screen owns its dismissal. Ignore a second callback from the previous
+        // window so that backing out of confirmation never skips the visit picker.
+        key(dest) {
+            val stepBack: () -> Unit = {
+                if (!busy && choosing && destination == dest) {
+                    failure = null
+                    if (dest != null) destination = null else choosing = false
+                }
+            }
+            AlertDialog(onDismissRequest = stepBack,
+                title = { Text(if (dest == null) "사진 ${selected.size}장을 옮길 방문지" else "변경 내용 확인") },
+                text = {
+                    if (dest == null) LazyColumn(Modifier.heightIn(max = 430.dp)) {
+                        items(targets) { target ->
+                            Column(Modifier.fillMaxWidth().clickable { destination = target }.padding(vertical = 10.dp)) {
+                                Text(target.day, style = MaterialTheme.typography.labelMedium)
+                                Text(target.label, color = Atlas.pine)
+                            }
+                            HorizontalDivider()
+                        }
+                    } else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("${dest.day} · ${dest.label}", style = MaterialTheme.typography.titleMedium)
+                        Text("${selected.size}장의 일기 날짜와 방문지가 바뀝니다. 원본 파일과 촬영 GPS는 그대로 유지됩니다.")
+                        LazyColumn(Modifier.heightIn(max = 160.dp)) {
+                            items(rows.orEmpty().filter { it.media.id in selected }) { entry ->
+                                Text("${entry.media.assignedDayIso ?: "미분류"} · ${entry.media.fileName}",
+                                    style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        failure?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    }
+                }, confirmButton = {
+                    if (dest != null) Button(enabled = !busy, onClick = {
+                        if (busy) return@Button
+                        busy = true
+                        scope.launch {
+                            try {
+                                MediaLibraryEditor.placeMany(context, trip.id, selected, dest.day, dest.id)
+                                show = false
+                                reload()
+                            } catch (ex: CancellationException) { throw ex }
+                            catch (ex: Exception) { failure = ex.message ?: "저장하지 못했습니다." }
+                            finally { busy = false }
+                        }
+                    }) { Text("${selected.size}장 옮기기") }
+                }, dismissButton = {
+                    TextButton(enabled = !busy, onClick = stepBack) {
+                        Text(if (dest == null) "사진 선택으로" else "방문지 다시 선택")
+                    }
+                })
+        }
+        return
+    }
     AlertDialog(onDismissRequest = { show = false }, title = { Text("사진 위치와 선정 근거") },
         text = {
             Column {
@@ -85,16 +178,21 @@ private fun reviewRows(trip: Trip): List<ReviewRow> {
                         FilterChip(flagged, { filter = true }, { Text("확인 필요 ${issues.size}") }, enabled = issues.isNotEmpty())
                         FilterChip(!flagged, { filter = false }, { Text("전체 ${rows.orEmpty().size}") })
                     }
-                    Text("사진을 누르면 크게 볼 수 있어요. 영상별 자동 추천 이유를 표시합니다.",
+                    if (targets.isNotEmpty()) TextButton(onClick = { editing = !editing; selected = emptySet() }) {
+                        Text(if (editing) "선택 취소" else "여러 장의 날짜·방문지 수정")
+                    }
+                    Text(if (editing) "최대 500장 · 대표 사진과 직접 수정한 사진은 보호됩니다."
+                        else "사진을 누르면 크게 볼 수 있어요. 영상별 자동 추천 이유를 표시합니다.",
                         style = MaterialTheme.typography.bodySmall)
                     key(flagged) {
                         LazyColumn(Modifier.heightIn(max = 460.dp)) {
                             items(if (flagged) issues else rows.orEmpty(), key = { it.media.id }) { row ->
                                 val p = row.media
-                                Row(Modifier.fillMaxWidth().clickable {
-                                    show = false
-                                    open(p)
+                                Row(Modifier.fillMaxWidth().clickable(enabled = !editing || p.canMoveTogether()) {
+                                    if (editing) toggle(p) else { show = false; open(p) }
                                 }.padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    if (editing) Checkbox(p.id in selected, onCheckedChange = { toggle(p) },
+                                        enabled = p.canMoveTogether() && (selected.size < 500 || p.id in selected))
                                     AsyncImage(p.contentUriString, p.fileName, Modifier.size(62.dp)
                                         .clip(RoundedCornerShape(10.dp)), contentScale = ContentScale.Crop)
                                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -114,5 +212,9 @@ private fun reviewRows(trip: Trip): List<ReviewRow> {
                     }
                 }
             }
-        }, confirmButton = { TextButton({ show = false }) { Text("닫기") } })
+        }, confirmButton = {
+            if (editing) Button(onClick = { choosing = true }, enabled = selected.isNotEmpty()) {
+                Text("${selected.size}장 · 방문지 선택")
+            } else TextButton({ show = false }) { Text("닫기") }
+        })
 }

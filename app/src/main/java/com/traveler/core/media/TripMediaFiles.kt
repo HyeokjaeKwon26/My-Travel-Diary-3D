@@ -16,6 +16,10 @@ import java.security.MessageDigest
 /** Copies are optional and trip-owned; the original database references remain untouched. */
 object TripMediaFiles {
     internal val lock = Mutex()
+    // Portable ZIPs must remain readable on older devices. App-owned copies and split
+    // backups have a separate capacity budget for long trips and individual video clips.
+    const val LOCAL_FILE_BYTES = 8L * 1024 * 1024 * 1024
+    const val LOCAL_TOTAL_BYTES = 32L * 1024 * 1024 * 1024
     const val MAX_FILE_BYTES = 512L * 1024 * 1024
     const val MAX_TOTAL_BYTES = 2L * 1024 * 1024 * 1024
     const val MAX_MEDIA = 20_000
@@ -84,7 +88,7 @@ object TripMediaFiles {
                     try {
                         val size = (openSource(context, item)
                             ?: error("Cannot read ${item.fileName}. Restore photo access and try again.")).use { input ->
-                            pending.outputStream().use { output -> copy(input, output, minOf(8L*1024*1024*1024, 32L*1024*1024*1024 - total), dir) }
+                            pending.outputStream().use { output -> copy(input, output, minOf(LOCAL_FILE_BYTES, LOCAL_TOTAL_BYTES - total), dir) }
                         }
                         require(size > 0) { "Empty media file: ${item.fileName}" }
                         check(pending.renameTo(target)) { "Cannot save ${item.fileName}" }

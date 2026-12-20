@@ -47,6 +47,9 @@ class TravelDiaryViewModel(application: Application) : AndroidViewModel(applicat
 
     private var currentTripId: String? = null
 
+    // Loading or analysing a large diary can finish after the user has edited its title or book.
+    private var metadataRevision = 0L
+
     private var loadJob: kotlinx.coroutines.Job? = null
     private val _photoPreparation = MutableStateFlow("")
     val photoPreparation: StateFlow<String> = _photoPreparation.asStateFlow()
@@ -55,6 +58,14 @@ class TravelDiaryViewModel(application: Application) : AndroidViewModel(applicat
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             _photoPreparation.value = ""
+            val revision = metadataRevision
+            fun display(loaded: Trip) {
+                if (currentTripId != loaded.id) return
+                val visible = (_uiState.value as? TripDetailUiState.Success)?.trip
+                val current = if (revision != metadataRevision && visible?.id == loaded.id)
+                    loaded.copy(title = visible.title, bookEdits = visible.bookEdits) else loaded
+                _uiState.value = TripDetailUiState.Success(current)
+            }
             val alreadyOpen = (_uiState.value as? TripDetailUiState.Success)?.trip?.id == tripId
             if (!alreadyOpen) _uiState.value = TripDetailUiState.Loading
             try {
@@ -66,11 +77,11 @@ class TravelDiaryViewModel(application: Application) : AndroidViewModel(applicat
                         val preview = withContext(Dispatchers.IO) {
                             TripMediaFiles.resolve(getApplication(), store.withCachedFeatures(trip))
                         }
-                        if (!alreadyOpen) _uiState.value = TripDetailUiState.Success(preview)
+                        if (!alreadyOpen) display(preview)
                         val work = TravelTasks.state.value.firstOrNull { it.photoAnalysis && tripId in it.trips }
                         if (work?.active == true || (work?.kind == INITIAL_CURATE &&
                                 work.status in setOf("CANCELLED","INTERRUPTED","FAILED"))) {
-                            if (alreadyOpen) _uiState.value = TripDetailUiState.Success(preview)
+                            if (alreadyOpen) display(preview)
                             return@launch
                         }
                     }
@@ -78,7 +89,7 @@ class TravelDiaryViewModel(application: Application) : AndroidViewModel(applicat
                         _photoPreparation.value = "사진 구성 준비 중 · $done / $total"
                     }
                     _photoPreparation.value = ""
-                    _uiState.value = TripDetailUiState.Success(kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.traveler.core.media.TripMediaFiles.resolve(getApplication(), prepared) })
+                    display(kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.traveler.core.media.TripMediaFiles.resolve(getApplication(), prepared) })
                 } else {
                     _uiState.value = TripDetailUiState.Error("Trip not found")
                 }
@@ -109,6 +120,7 @@ class TravelDiaryViewModel(application: Application) : AndroidViewModel(applicat
 
     suspend fun renameTrip(id: String, title: String, subtitle: String?, english: Boolean) {
         val edits = repository.renameTrip(id, title, subtitle, english)
+        metadataRevision++
         val state = _uiState.value as? TripDetailUiState.Success ?: return
         if (state.trip.id == id) _uiState.value = TripDetailUiState.Success(
             state.trip.copy(title = title.trim(), bookEdits = edits))
@@ -116,6 +128,7 @@ class TravelDiaryViewModel(application: Application) : AndroidViewModel(applicat
 
     suspend fun editBook(id: String, change: (BookEdits) -> BookEdits) {
         val edits = repository.editBook(id, change)
+        metadataRevision++
         val state = _uiState.value as? TripDetailUiState.Success ?: return
         if (state.trip.id == id) _uiState.value = TripDetailUiState.Success(state.trip.copy(bookEdits = edits))
     }

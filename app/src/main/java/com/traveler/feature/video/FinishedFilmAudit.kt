@@ -12,8 +12,10 @@ import kotlin.math.abs
 /** Applied to the closed MP4 in private storage, before delivery. Timestamps may be reordered. */
 internal object FinishedFilmAudit {
     suspend fun verify(file: File, width: Int, height: Int, fps: Int, seconds: Float, audio: Boolean): Float {
+        filmLengthWarning(seconds)?.let { error(it) }
         val context = currentCoroutineContext()
         val expected = maxOf(30, (seconds * fps).toInt())
+        val samples=FilmSamples(fps,expected,audio)
         val reader = MediaExtractor()
         try {
             reader.setDataSource(file.absolutePath)
@@ -40,16 +42,21 @@ internal object FinishedFilmAudit {
                 when (reader.sampleTrackIndex) {
                     -1 -> break
                     videoTrack -> {
+                        samples.video(reader.sampleTime)
                         count++
                         last = maxOf(last, reader.sampleTime)
                     }
-                    soundTrack -> lastAudio = maxOf(lastAudio, reader.sampleTime)
+                    soundTrack -> {
+                        lastAudio = maxOf(lastAudio, reader.sampleTime)
+                        samples.sound(reader.sampleTime)
+                    }
                 }
                 if (!reader.advance()) break
             }
             check(count == expected && abs(last / 1e6 - (expected - 1.0) / fps) < .25) {
                 "영상 프레임이 완성되지 않았습니다. $count / $expected"
             }
+            samples.verify()
             check(!audio || lastAudio >= 0 && lastAudio / 1e6 >= seconds - .35) { "오디오가 도중에 끊겼습니다." }
         } finally {
             reader.release()
@@ -59,7 +66,7 @@ internal object FinishedFilmAudit {
             probe.setDataSource(file.absolutePath)
             val ms = probe.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
             val actual = ms / 1000f
-            check(actual > 0 && actual <= 3600f && abs(actual - seconds) <= maxOf(1.5f, seconds * .08f)) {
+            check(actual > 0 && actual <= 3600.35f && abs(actual - seconds) <= maxOf(1.5f, seconds * .08f)) {
                 "완성된 영상 길이가 계획과 다릅니다."
             }
             check(probe.extractMetadata(MediaMetadataRetriever.METADATA_KEY_LOCATION).isNullOrEmpty()) {

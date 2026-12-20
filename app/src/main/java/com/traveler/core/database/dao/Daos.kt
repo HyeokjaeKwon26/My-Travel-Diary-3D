@@ -79,6 +79,9 @@ interface TripDao {
 
 @Dao
 interface VisitDao {
+    @Query("SELECT * FROM visits WHERE tripId = :tripId AND sourceId = :visitId")
+    suspend fun visit(tripId: String, visitId: String): VisitEntity?
+
     @Query("SELECT * FROM visits WHERE tripId = :tripId ORDER BY startTimestampEpochMs ASC")
     suspend fun getVisitsForTrip(tripId: String): List<VisitEntity>
 
@@ -115,6 +118,35 @@ interface MovementSegmentDao {
 
 @Dao
 interface TripMediaDao {
+    @Query("SELECT mediaKey FROM trip_media WHERE tripId = :tripId AND mediaKey IN (:ids)")
+    suspend fun existingKeys(tripId: String, ids: List<String>): List<String>
+
+    @Query("SELECT COUNT(*) FROM trip_media WHERE tripId = :tripId")
+    suspend fun countForTrip(tripId: String): Int
+
+    @Query("SELECT * FROM trip_media WHERE tripId = :tripId AND mediaKey = :id")
+    suspend fun media(tripId: String, id: String): TripMediaEntity?
+
+    // A second writer must never replace a manual edit with an older snapshot.
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun append(items: List<TripMediaEntity>)
+
+    @Query("""
+        UPDATE trip_media SET
+            matchedVisitId = :visitId, matchedSegmentId = NULL, isUserLocationOverride = 1,
+            assignedDayIso = :day, dayAssignmentConfidence = :confidence, dayAssignmentProvenance = 'USER_SELECTED',
+            latitude = CASE WHEN locationConfidence='GPS_EXACT' THEN latitude ELSE :lat END,
+            longitude = CASE WHEN locationConfidence='GPS_EXACT' THEN longitude ELSE :lon END,
+            locationConfidence = CASE WHEN locationConfidence='GPS_EXACT' THEN locationConfidence ELSE 'UNKNOWN' END,
+            confidenceScore = CASE WHEN locationConfidence='GPS_EXACT' THEN confidenceScore ELSE 0.0 END
+        WHERE tripId = :tripId AND mediaKey IN (:ids) AND (
+            :allowManual OR (isUserLocationOverride = 0 AND isRepresentative = 0 AND mimeType NOT LIKE 'video/%'
+                AND COALESCE(dayAssignmentProvenance, '') NOT IN ('USER_SELECTED', 'USER_DATE')
+                AND instr(mediaKey, ':added:') = 0))
+    """)
+    suspend fun place(tripId: String, ids: List<String>, day: String?, confidence: String,
+                      visitId: String?, lat: Double?, lon: Double?, allowManual: Boolean): Int
+
     @Query("SELECT * FROM trip_media WHERE tripId = :tripId ORDER BY timestampEpochMs ASC")
     suspend fun getMediaForTrip(tripId: String): List<TripMediaEntity>
 
@@ -128,14 +160,32 @@ interface TripMediaDao {
     suspend fun deleteOrphanMedia(): Int
 
     @Query("UPDATE trip_media SET matchedVisitId = :visitId, matchedSegmentId = NULL, isUserLocationOverride = 1 WHERE tripId = :tripId AND mediaKey = :mediaKey")
-    suspend fun updateMediaVisit(tripId: String, mediaKey: String, visitId: String?)
+    suspend fun updateMediaVisit(tripId: String, mediaKey: String, visitId: String?): Int
 
     @Query("UPDATE trip_media SET isRepresentative = :isRepresentative WHERE tripId = :tripId AND mediaKey = :mediaKey")
-    suspend fun updateRepresentative(tripId: String, mediaKey: String, isRepresentative: Boolean)
+    suspend fun updateRepresentative(tripId: String, mediaKey: String, isRepresentative: Boolean): Int
 }
 
 @Dao
 interface UserOverrideDao {
+    // Room can use the existing (targetType, targetSourceId) index. Colon and semicolon
+    // are adjacent in BINARY order, so the range is the literal "tripId:" prefix, even
+    // for old trip identifiers containing LIKE wildcards.
+    @Query("""
+        SELECT * FROM user_overrides WHERE targetType='VISIT_NAME'
+          AND targetSourceId IN (SELECT sourceId FROM visits WHERE tripId=:tripId)
+        UNION ALL
+        SELECT * FROM user_overrides WHERE targetType='SEGMENT_TRANSPORT'
+          AND targetSourceId IN (SELECT sourceId FROM movement_segments WHERE tripId=:tripId)
+        UNION ALL
+        SELECT * FROM user_overrides WHERE targetType='VIDEO_CLIP'
+          AND targetSourceId >= (:tripId || ':') AND targetSourceId < (:tripId || ';')
+    """)
+    suspend fun tripOverrides(tripId: String): List<UserOverrideEntity>
+
+    @Query("SELECT * FROM user_overrides WHERE targetType IN ('VISIT_NAME','SEGMENT_TRANSPORT')")
+    suspend fun routeOverrides(): List<UserOverrideEntity>
+
     @Query("SELECT * FROM user_overrides WHERE targetSourceId = :sourceId")
     suspend fun getOverridesForSource(sourceId: String): List<UserOverrideEntity>
 

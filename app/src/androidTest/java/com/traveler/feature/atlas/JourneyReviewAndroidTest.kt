@@ -58,6 +58,38 @@ class JourneyReviewAndroidTest {
         compose.runOnIdle { check(opened?.id == two.id) }
     }
 
+    @Test fun cancelBatchAfterReviewKeepsOriginalLocations() {
+        val visit = Visit("bos", location = GeoPoint(42.35, -71.06), placeName = "Boston",
+            startTimestampEpochMs = 1000L, endTimestampEpochMs = 8000L, timezoneId = "UTC")
+        val photo = one.copy(id = "c", fileName = "Harbor.jpg", timestampEpochMs = 2000L)
+        val day = TripDay(1, "2026-06-01", "UTC", listOf(TripDayItem.VisitItem(visit, listOf(one, photo, two))))
+        val trip = Trip("batch-preview", "여행", day.dateIso, day.dateIso, 10.0, days = listOf(day))
+        var reloads = 0
+        compose.setContent {
+            MaterialTheme(colorScheme = Atlas.palette) {
+                DiaryPhotoReview(trip, { reloads++ }) { error("Preview opened in selection mode") }
+            }
+        }
+        fun tap(label: String) = compose.onNodeWithText(label).performClick()
+        tap("사진 위치와 선정 근거")
+        compose.waitUntil(8000) { compose.onAllNodesWithText("확인 필요 2").fetchSemanticsNodes().isNotEmpty() }
+        tap("여러 장의 날짜·방문지 수정")
+        compose.onNodeWithContentDescription("Boston.jpg").performClick()
+        compose.onNodeWithContentDescription("Harbor.jpg").performScrollTo().performClick()
+        tap("2장 · 방문지 선택")
+        tap("Boston")
+        compose.onNodeWithText("2장 옮기기").assertIsDisplayed()
+        compose.onNodeWithText("2026-06-01 · Harbor.jpg").assertExists()
+        tap("방문지 다시 선택")
+        compose.waitUntil(8000) { compose.onAllNodesWithText("사진 2장을 옮길 방문지").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Boston").assertIsDisplayed()
+        tap("사진 선택으로")
+        compose.onNodeWithText("2장 · 방문지 선택").assertIsDisplayed()
+        tap("선택 취소")
+        tap("닫기")
+        compose.runOnIdle { check(reloads == 0 && trip.days.single() == day) }
+    }
+
     @Test fun approveOnlyTheSelectedOrder() {
         val plates = listOf(one,two).map { Plate("test","",it,0) }
         compose.setContent { MaterialTheme(colorScheme=Atlas.palette) { CollectionEditor(plates,plates,null,{},strict=true) } }

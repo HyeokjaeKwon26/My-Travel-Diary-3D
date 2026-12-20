@@ -21,6 +21,8 @@ internal enum class ShelfFilter(val label: String) {
     ALL("전체"), WRITING("쓴 글"), STAR("대표 사진"), VIDEO("동영상"), UNDATED("날짜 미확인")
 }
 
+internal fun String.normalizeSearch() = normalized(this)
+
 private fun normalized(value: String) =
     Normalizer.normalize(value, Normalizer.Form.NFKC).lowercase(Locale.ROOT)
 
@@ -33,10 +35,13 @@ internal data class ShelfDay(
     val mediaCount: Int,
     val starred: Boolean,
     val video: Boolean,
-    private val searchText: String
+    private val searchText: String,
+    val southern:Boolean = false
 ) {
     val id = "$tripId|${chapter.key}"
     val year = chapter.key.takeIf { chapter.dayNumber != null }?.substringBefore('-')
+    @kotlinx.serialization.Transient val date = if (year==null) null else runCatching { java.time.LocalDate.parse(chapter.key) }.getOrNull()
+    internal fun containsTerm(term:String) = term in searchText
     val written = chapter.edit.note.isNotBlank() || chapter.edit.title.isNotBlank()
 
     fun matches(words: List<String>, selectedYear: String?, filter: ShelfFilter): Boolean {
@@ -77,7 +82,8 @@ internal data class ShelfDay(
                 }
                 // Keep only the frames used by the shelf. Full photo lists and tracks stay in the diary.
                 ShelfDay(trip.id, trip.title, ch.copy(media = emptyList(), spread = ch.spread.map(resolve)),
-                    ch.stats, ch.media.size, ch.media.any { it.isRepresentative }, ch.media.any { it.isVideo }, normalized(index))
+                    ch.stats, ch.media.size, ch.media.any { it.isRepresentative }, ch.media.any { it.isVideo }, normalized(index),
+                    ch.media.firstNotNullOfOrNull { it.location?.latitude }?.let { it<0.0 } ?: false)
             }
         }
     }
@@ -86,9 +92,10 @@ internal data class ShelfDay(
 internal data class ShelfIndex(val days: List<ShelfDay>, val failed: Int) {
     val byId = days.associateBy { it.id }
     val years = days.mapNotNull { it.year }.distinct().sortedDescending()
-    fun search(query: String, year: String?, filter: ShelfFilter): List<ShelfDay> {
-        val words = normalized(query).trim().split(Regex("\\s+")).filter(String::isNotEmpty)
-        return days.filter { it.matches(words, year, filter) }
+    fun search(query: String, year: String?, filter: ShelfFilter,
+               today: java.time.LocalDate = java.time.LocalDate.now()): List<ShelfDay> {
+        val parsed = MemoryQuery(query, today)
+        return days.filter { it.matches(emptyList(), year, filter) && parsed.matches(it) }
     }
 
     companion object {

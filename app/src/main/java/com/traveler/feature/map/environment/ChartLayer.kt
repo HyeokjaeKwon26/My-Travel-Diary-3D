@@ -62,7 +62,7 @@ internal class ChartLayer(private val regions:Map<Int,ChartRegion>) {
     }
 
     /** Returns coverage for blending out the coarser river strokes. */
-    fun draw(c:Canvas,left:Double,top:Double,sx:Double,sy:Double,land:Int,water:Int,art:MapArt?):Float {
+    fun draw(c:Canvas,left:Double,top:Double,sx:Double,sy:Double,land:Int,water:Int,art:MapArt?,earth:Shader?=null):Float {
         if (regions.isEmpty() || sx<=0 || sy<=0) return 0f
         val span=max(c.width/sx,c.height/sy)
         val t=((.032-span)/.016).coerceIn(0.0,1.0)
@@ -104,7 +104,12 @@ internal class ChartLayer(private val regions:Map<Int,ChartRegion>) {
                         val dry=shape.level%2==1
                         pen.style=Paint.Style.FILL
                         pen.color=if(dry) land else water
+                        if (dry && earth!=null) {
+                            pen.isFilterBitmap=true
+                            pen.shader=earth
+                        }
                         c.drawPath(current,pen)
+                        pen.shader=null
                         if(dry) art?.paintLand(c,current)
                         // Clipping edges are artificial. Never stroke the rectangular tile boundary.
                     } else {

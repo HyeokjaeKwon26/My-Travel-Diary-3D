@@ -8,13 +8,15 @@ import kotlin.math.*
 
 /** One bounded, reusable local atlas, shared by the screen and video renderer.
  * Geometry comes from bundled cartography; elevation availability never gates the map. */
-class OfflineMapDrape(context: Context, theme: com.traveler.feature.map.JourneyTheme = com.traveler.feature.map.JourneyTheme.ORIGINAL) {
+class OfflineMapDrape(context: Context, private val theme: com.traveler.feature.map.JourneyTheme = com.traveler.feature.map.JourneyTheme.ORIGINAL) {
     internal val art = if (theme.styled) com.traveler.feature.map.MapArt(context,theme,groundOnly=true) else null
     private val maps = BundledBasemapCache.load(context)
     private val chart by lazy { com.traveler.feature.map.environment.ChartLayer(
         com.traveler.feature.map.environment.ChartStore.snapshot(context)) }
     private val base = maps.first
     private val detail = maps.second
+    private val surface = if (theme.styled) null else EarthSurface(context,theme)
+    private val networks by lazy { MapNetworks(detail) }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val path = Path()
     private val geoPaths = WorldPathIndex()
@@ -42,8 +44,9 @@ class OfflineMapDrape(context: Context, theme: com.traveler.feature.map.JourneyT
     fun rasterize(w: Window, size: Int = 2048, film: Boolean = false): Bitmap {
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        canvas.drawColor(art?.theme?.water ?: WATER)
+        canvas.drawColor(theme.water)
         val scale = size / w.span
+        val texture = surface?.shader(size,size,w.x,w.y,scale,scale)
         art?.prepare(w.x,w.y,scale,size*.36f)
         fun intersects(minX: Float, maxX: Float, minY: Float, maxY: Float, shift: Int) =
             maxX + shift >= w.x && minX + shift <= w.x + w.span &&
@@ -62,23 +65,26 @@ class OfflineMapDrape(context: Context, theme: com.traveler.feature.map.JourneyT
                 }
                 paint.color = when {
                     urban -> if (art == null) URBAN else 0x38895931
-                    p.isLake -> art?.theme?.water ?: WATER
-                    else -> art?.theme?.land ?: LAND
+                    p.isLake -> theme.water
+                    else -> theme.land
                 }
+                paint.shader=if (!urban && !p.isLake) texture else null
+                paint.isFilterBitmap=texture!=null
                 canvas.drawPath(path,paint)
+                paint.shader=null
                 if (!urban && !p.isLake) art?.paintLand(canvas,path)
                 if (!urban) {
-                    paint.style = Paint.Style.STROKE; paint.strokeWidth = 1.5f; paint.color = art?.theme?.ink ?: COAST
+                    paint.style = Paint.Style.STROKE; paint.strokeWidth = 1.5f; paint.color = art?.theme?.ink ?: 0x75618383
                     canvas.drawPath(path,paint); paint.style = Paint.Style.FILL
                 }
             }
         }
         if (!chart.covers(w.x,w.y,w.span,w.span)) {
             polygons(base.polygons)
-            polygons(detail.polygons,true)
+            if (theme.styled) polygons(detail.polygons,true)
             polygons(base.polygons.filter { it.isLake })
         }
-        val coastMix=chart.draw(canvas,w.x,w.y,scale,scale,art?.theme?.land ?: LAND,art?.theme?.water ?: WATER,art)
+        val coastMix=chart.draw(canvas,w.x,w.y,scale,scale,theme.land,theme.water,art,texture)
         art?.relief(canvas)
         fun lines(lines: List<PreparedBasemapBoundary>) {
             paint.style = Paint.Style.STROKE; paint.strokeJoin = Paint.Join.ROUND
@@ -101,7 +107,11 @@ class OfflineMapDrape(context: Context, theme: com.traveler.feature.map.JourneyT
                 canvas.drawPath(path,paint)
             }
         }
-        lines(base.boundaries); lines(detail.boundaries)
+        surface?.survey?.draw(canvas,w.x,w.y,scale,scale,theme.imagery)
+        if (!theme.imagery) lines(base.boundaries)
+        if (theme.styled) lines(detail.boundaries)
+        else if (theme != com.traveler.feature.map.JourneyTheme.SATELLITE)
+            networks.draw(canvas,w.x,w.y,scale,scale,1f-coastMix,theme,.55)
         // All names are projected once in GlLettering, never baked into the terrain.
         return bitmap
     }

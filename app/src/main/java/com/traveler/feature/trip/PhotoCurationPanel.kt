@@ -45,6 +45,8 @@ internal fun PhotoStoryMoment.explanation() = reasons.mapNotNull {
         "experience" -> "그날의 음식과 활동"
         "detail" -> "일상의 기록"
         "taste" -> "내 서재에서 선호하는 주제"
+        "newSubject" -> "같은 장소에서 발견한 다른 주제"
+        "laterMoment" -> "시간이 지난 뒤 달라진 장면"
         "preference" -> "직접 고른 사진과 비슷한 주제"
         "portrait" -> "인물 표정"
         "variety" -> "새로운 주제"

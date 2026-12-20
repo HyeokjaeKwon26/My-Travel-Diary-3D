@@ -17,6 +17,18 @@ import java.util.UUID
 internal object PhotoJourney {
     private val clock = DateTimeFormatter.ofPattern("uuuu:MM:dd HH:mm:ss").withResolverStyle(java.time.format.ResolverStyle.STRICT)
 
+    /** A repeated hour needs independent evidence. A nonexistent hour stays unresolved. */
+    internal fun captureInstant(wall: LocalDateTime?, zone: ZoneId, taken: () -> Long?): Instant? {
+        if (wall == null) return taken()?.takeIf { it > 0 }?.let(Instant::ofEpochMilli)
+        val offsets = zone.rules.getValidOffsets(wall)
+        if (offsets.size == 1) return wall.toInstant(offsets.single())
+        if (offsets.isEmpty()) return null
+        val absolute = taken()?.takeIf { it > 0 } ?: return null
+        return offsets.map { wall.toInstant(it) }.singleOrNull {
+            kotlin.math.abs(it.toEpochMilli() - absolute) <= 2_000
+        }
+    }
+
     fun read(context: Context, uri: Uri, key: String, localTime:Boolean=true): MediaItem {
         require(uri.scheme == "content") { "사진 앱에서 이미지를 선택해 주세요." }
         val resolver = context.contentResolver
@@ -32,8 +44,7 @@ internal object PhotoJourney {
         val placeZone = if (localTime && offset==null && geo!=null)
             com.traveler.core.common.time.GeoTimezoneEngine.getTimezoneForLocation(geo) else null
         val zone = offset ?: placeZone ?: ZoneId.systemDefault()
-        val instant = wall?.atZone(zone)?.toInstant() ?: field(MediaStore.Images.Media.DATE_TAKEN)
-            ?.toLongOrNull()?.takeIf { it > 0 }?.let(Instant::ofEpochMilli)
+        val instant = captureInstant(wall,zone) { field(MediaStore.Images.Media.DATE_TAKEN)?.toLongOrNull() }
         val day = instant?.atZone(zone)?.toLocalDate()?.takeIf { it.year in 1800..2200 }
         return MediaItem(key, uri.toString(), name, mime, instant?.takeIf { day != null }?.toEpochMilli(),
             when {
@@ -46,7 +57,7 @@ internal object PhotoJourney {
                 day == null -> DayAssignmentConfidence.UNKNOWN
                 offset != null && wall != null -> DayAssignmentConfidence.EXACT
                 else -> DayAssignmentConfidence.CONTEXTUAL
-            }, dayAssignmentProvenance = if (placeZone!=null) "CAPTURE_GPS_ZONE" else if (wall != null && offset == null) "EXIF_LOCAL_DEVICE_ZONE" else "PHOTO_IMPORT")
+            }, dayAssignmentProvenance = if (wall != null && instant == null) "EXIF_DST_UNRESOLVED" else if (placeZone!=null) "CAPTURE_GPS_ZONE" else if (wall != null && offset == null) "EXIF_LOCAL_DEVICE_ZONE" else "PHOTO_IMPORT")
     }
 
     fun compose(id: String, source: List<MediaItem>, fallback: LocalDate?, title: String): Trip {

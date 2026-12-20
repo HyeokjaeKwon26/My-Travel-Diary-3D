@@ -49,6 +49,8 @@ internal fun MapSourceButton(sources: MapSources, modifier: Modifier, onOpen: ()
                 Text("화면 위쪽이 북쪽입니다.", color = Atlas.pine)
                 if (sources.status.isNotBlank()) Text(sources.status, color = Atlas.secondary)
                 HorizontalDivider()
+                Text("지표 색상과 위성 사진은 NASA Earth Observatory의 Blue Marble Next Generation(2004년 7월), 지형 음영은 NOAA ETOPO 2022를 사용합니다. 위성 화면은 광역용 합성 영상이며 촬영 시점과 여행일이 다를 수 있습니다.")
+                TextButton({ uri.openUri("https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography/") }) { Text("NASA 위성 자료 보기") }
                 Text("기본 지도와 행정구역은 Natural Earth, 도시와 산 이름은 GeoNames(CC BY 4.0) 자료를 사용합니다. 지명 일부를 번역하고 위치와 표시 순서를 조정했습니다.")
                 Text("상세 지도는 OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors 자료로 그립니다.")
                 TextButton({ uri.openUri("https://openfreemap.org/") }, contentPadding = PaddingValues(0.dp)) {

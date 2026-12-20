@@ -26,7 +26,7 @@ internal class GeoDetail(private val directory: File, private val live: Boolean,
     }
     data class Stroke(val source:Long, val destination:RectF, val opacity:Int, val crop:Rect?)
     data class PublicName(val point:com.traveler.core.common.geo.GeoPoint, val text:String, val layer:String)
-    private val cache = LruCache<Key,Ink>(48)
+    private val cache = LruCache<Key,Ink>(DetailDemand.CAPACITY)
     private fun render(key:Key, data:ByteArray):Ink {
         val anchors=mutableListOf<VectorInk.Anchor>()
         val image=VectorInk.draw(data,theme,anchors)
@@ -64,20 +64,20 @@ internal class GeoDetail(private val directory: File, private val live: Boolean,
             scope.launch {
                 for (signal in disk) {
                     val keys = visible
+                    val forecast = upcoming
+                    val resident = cache.snapshot().keys
+                    val plan = DetailDemand.plan(keys,forecast) { key ->
+                        key in resident || pinned?.let { File(it,key.name).isFile } == true ||
+                            File(directory,key.name).isFile
+                    }
+                    if (keys !== visible || !isActive) continue
+                    // Touch chosen residents before admitting another bitmap: otherwise
+                    // the first successful read could evict the last visible parent.
+                    for (key in plan) if (key in resident) cache.get(key)
                     var dirty = false
-                    for (key in (keys+upcoming).distinct()) {
+                    for (key in plan) {
                         if (keys !== visible || !isActive) break
-                        var k = key
-                        var found=false
-                        while (k.z >= max(6,key.z-4)) {
-                            if (cache.get(k)!=null) found=true
-                            else if (read(k)) { found=true;dirty=true }
-                            k=k.parent()
-                        }
-                        if (!found && key.z<14) for (dx in 0..1) for (dy in 0..1) {
-                            val child=Key(key.z+1,key.x*2+dx,key.y*2+dy)
-                            if (cache.get(child)==null && read(child)) dirty=true
-                        }
+                        if (cache.get(key)==null && read(key)) dirty = true
                     }
                     if (dirty) publish()
                 }

@@ -11,7 +11,9 @@ import com.traveler.domain.repository.OrphanCleanupSummary
 import com.traveler.domain.repository.TripRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.collect
+import com.traveler.core.database.dao.TripCardRow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
@@ -30,11 +32,35 @@ class TripRepositoryImpl(
         isLenient = true
     }
 
-    override fun getAllTrips(): Flow<List<Trip>> {
-        return database.tripDao().getTripCardRowsFlow().map { rows ->
-            rows.groupBy { it.trip.id }.values.map { tripRows ->
-                val entity = tripRows.first().trip
-                Trip(
+    private data class LibraryCard(val source: TripEntity, val labels: List<TripVisitLabel>, val trip: Trip)
+
+    private fun cardLabel(row: TripCardRow): TripVisitLabel? {
+        val id = row.summaryVisitId ?: return null
+        val point = if (row.summaryLatitude != null && row.summaryLongitude != null &&
+            row.summaryLatitude in -90.0..90.0 && row.summaryLongitude in -180.0..180.0)
+            GeoPoint(row.summaryLatitude, row.summaryLongitude) else null
+        return TripVisitLabel(id, row.summaryPlaceName, point, row.summaryUserOverride,
+            row.summaryStart, ((row.summaryEnd ?: 0).toDouble() - (row.summaryStart ?: 0).toDouble())
+                .coerceIn(0.0, 86_400_000.0).toLong(), row.summaryTimezone, row.summaryPhotoCount)
+    }
+
+    override fun getAllTrips(): Flow<List<Trip>> = flow {
+        // SQL orders by creation time and trip ID. Consume each contiguous run once.
+        // Cache only exact summary inputs for this active subscription, never media rows.
+        var previous = emptyMap<String, LibraryCard>()
+        database.tripDao().getTripCardRowsFlow().collect { rows ->
+            val next = mutableMapOf<String, LibraryCard>()
+            var budget = 8192
+            val output = mutableListOf<Trip>()
+            var start = 0
+            while (start < rows.size) {
+                val entity = rows[start].trip
+                var end = start + 1
+                while (end < rows.size && rows[end].trip.id == entity.id) end++
+                val labels = rows.subList(start, end).mapNotNull(::cardLabel)
+                val old = previous[entity.id]?.takeIf { it.labels == labels }
+                val summary = old?.trip?.visitSummary ?: TripVisitSummary.from(labels)
+                val card = if (old != null && old.source == entity) old else LibraryCard(entity, labels, Trip(
                     id = entity.id,
                     title = entity.title,
                     startDateIso = entity.startDateIso,
@@ -42,26 +68,22 @@ class TripRepositoryImpl(
                     totalDistanceMeters = entity.totalDistanceMeters,
                     cities = parseJsonStringList(entity.citiesJson),
                     countries = parseJsonStringList(entity.countriesJson),
-                    days = emptyList(), // Days loaded on detail screen
+                    days = emptyList(),
                     totalMediaCount = entity.totalMediaCount,
                     createdAtEpochMs = entity.createdAtEpochMs,
-                    visitSummary = TripVisitSummary.from(tripRows.mapNotNull { row ->
-                        row.summaryVisitId?.let { id -> TripVisitLabel(
-                            id, row.summaryPlaceName,
-                            location = if (row.summaryLatitude != null && row.summaryLongitude != null &&
-                                row.summaryLatitude in -90.0..90.0 && row.summaryLongitude in -180.0..180.0)
-                                GeoPoint(row.summaryLatitude, row.summaryLongitude) else null,
-                            isUserOverride = row.summaryUserOverride,
-                            startEpochMs = row.summaryStart,
-                            durationMs = ((row.summaryEnd ?: 0).toDouble() - (row.summaryStart ?: 0).toDouble())
-                                .coerceIn(0.0, 86_400_000.0).toLong(),
-                            timezoneId = row.summaryTimezone, photoCount = row.summaryPhotoCount
-                        ) }
-                    })
-                )
+                    visitSummary = summary
+                ))
+                output.add(card.trip)
+                if (end - start <= budget) {
+                    next[entity.id] = card
+                    budget -= end - start
+                }
+                start = end
             }
-        }.flowOn(Dispatchers.Default)
-    }
+            previous = next
+            emit(output.toList())
+        }
+    }.flowOn(Dispatchers.Default)
 
     private data class TripRows(val trip:TripEntity, val visits:List<VisitEntity>,
         val segments:List<MovementSegmentEntity>, val media:List<TripMediaEntity>,
@@ -74,7 +96,7 @@ class TripRepositoryImpl(
             TripRows(head, database.visitDao().getVisitsForTrip(tripId),
                 database.movementSegmentDao().getSegmentsForTrip(tripId),
                 database.tripMediaDao().getMediaForTrip(tripId),
-                database.userOverrideDao().getAllOverrides(), database.tripDao().bookContent(tripId))
+                database.userOverrideDao().tripOverrides(tripId), database.tripDao().bookContent(tripId))
         } ?: return@withContext null
         val (tripEntity,visitEntities,segmentEntities,mediaEntities) = rows
         val durableOverrides = rows.overrides.associateBy { Pair(it.targetType, it.targetSourceId) }
@@ -212,7 +234,7 @@ class TripRepositoryImpl(
         val segmentEntities = mutableMapOf<String, MovementSegmentEntity>()
         val mediaEntities = mutableMapOf<String, TripMediaEntity>()
 
-        val durableOverrides = database.userOverrideDao().getAllOverrides()
+        val durableOverrides = database.userOverrideDao().routeOverrides()
             .associateBy { Pair(it.targetType, it.targetSourceId) }
 
         for (day in trip.days) {
@@ -421,26 +443,34 @@ class TripRepositoryImpl(
 
     override suspend fun updateMediaVisit(tripId: String, mediaKey: String, visitSourceId: String?) = withContext(Dispatchers.IO) {
         database.withTransaction {
-            database.tripMediaDao().updateMediaVisit(tripId, mediaKey, visitSourceId)
+            if (database.tripDao().getTripById(tripId) == null ||
+                visitSourceId != null && database.visitDao().visit(tripId, visitSourceId) == null ||
+                database.tripMediaDao().updateMediaVisit(tripId, mediaKey, visitSourceId) != 1) return@withTransaction
             database.tripDao().recordChange(tripId, "사진 위치 변경")
         }
         com.traveler.feature.home.LibraryIndex.changed(tripId)
     }
 
     override suspend fun setRepresentativeMedia(tripId: String, mediaKey: String, isRepresentative: Boolean) = withContext(Dispatchers.IO) {
-        database.withTransaction {
-            database.tripMediaDao().updateRepresentative(tripId, mediaKey, isRepresentative)
-            database.tripDao().recordChange(tripId, if (isRepresentative) "대표 사진 지정" else "대표 사진 해제")
-            database.userOverrideDao().insertOverride(
-                UserOverrideEntity(
-                    id = "MEDIA_REPRESENTATIVE:$mediaKey",
-                    targetType = "MEDIA_REPRESENTATIVE",
-                    targetSourceId = mediaKey,
-                    overrideValue = isRepresentative.toString()
-                )
-            )
-        }
+        database.withTransaction { writeRepresentative(tripId, mediaKey, isRepresentative) }
         com.traveler.feature.home.LibraryIndex.changed(tripId)
+    }
+
+    // The clip override and its representative flag must be committed as one operation.
+    internal suspend fun writeRepresentative(tripId: String, mediaKey: String, isRepresentative: Boolean): Boolean {
+        check(database.inTransaction())
+        if (database.tripDao().getTripById(tripId) == null ||
+            database.tripMediaDao().updateRepresentative(tripId, mediaKey, isRepresentative) != 1) return false
+        database.tripDao().recordChange(tripId, if (isRepresentative) "대표 사진 지정" else "대표 사진 해제")
+        database.userOverrideDao().insertOverride(
+            UserOverrideEntity(
+                id = "MEDIA_REPRESENTATIVE:$mediaKey",
+                targetType = "MEDIA_REPRESENTATIVE",
+                targetSourceId = mediaKey,
+                overrideValue = isRepresentative.toString()
+            )
+        )
+        return true
     }
 
     override suspend fun getDurableUserOverrides(): List<UserOverrideEntity> = withContext(Dispatchers.IO) {

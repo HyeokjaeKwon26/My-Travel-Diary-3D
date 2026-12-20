@@ -338,7 +338,7 @@ object PhotoStoryEngine {
         val candidateMomentsByCluster = mutableMapOf<String, PhotoStoryMoment>()
         for (cl in allClusters) {
             val rep = if (taste.isEmpty()) cl.representativePhoto else cl.photoCandidates.maxWithOrNull(
-                compareBy<MediaItem> { scorePhotoForRepresentative(it) + (it.visualFeatures?.category?.let(taste::get) ?: 0) }
+                compareBy<MediaItem> { scorePhotoForRepresentative(it) + (it.visualFeatures?.let { v -> com.traveler.engine.StorySignals.preference(v.category,v.labels,taste) } ?: 0) }
                     .thenBy { it.timestampEpochMs ?: 0L }.thenBy { it.id }
             ) ?: cl.representativePhoto
             val (eligibility, effectiveTs) = evaluateEligibility(rep, cl.startTimestampEpochMs, cl.endTimestampEpochMs)
@@ -413,11 +413,12 @@ object PhotoStoryEngine {
         return DayCoverageReport(
             totalDays = dayGroups.size,
             totalMoments = moments.size,
-            maxBudget = when (profile) {
+            // Longer routes earn extra slots. Pinned photos can also exceed the base.
+            maxBudget = maxOf(moments.size, when (profile) {
                 StoryDurationProfile.SHORT -> 15
                 StoryDurationProfile.STANDARD -> 35
                 StoryDurationProfile.FULL_STORY -> 60
-            },
+            }),
             days = dayEntries
         )
     }

@@ -80,7 +80,9 @@ internal fun ThemeSheet(theme: JourneyTheme, movie: Boolean, dismiss: () -> Unit
                         if (selected) Text("✓", color = Atlas.pine, fontWeight = FontWeight.Bold)
                     }
                 }
-                Text("다섯 가지 테마는 여행 지역과 현지 계절을 반영합니다. 나무와 건물은 환경을 나타내는 삽화입니다. 기본 설정에서는 Wi-Fi로 지역 자료를 받습니다.",
+                Text("위성 화면은 NASA의 2004년 7월 지구 합성 영상입니다. 도시를 확대해 도로를 보려면 ‘위성 + 도로’를 선택하세요.",
+                    fontSize = 11.sp, lineHeight = 16.sp, color = Atlas.secondary)
+                Text("다섯 가지 일러스트 테마는 여행 지역과 현지 계절을 반영합니다. 나무와 건물은 환경을 나타내는 삽화입니다. 기본 설정에서는 Wi-Fi로 지역 자료를 받습니다.",
                     fontSize = 11.sp, lineHeight = 16.sp, color = Atlas.secondary)
             }
         }, confirmButton = { TextButton(onClick = dismiss) { Text("닫기", color = Atlas.pine) } })

@@ -7,16 +7,25 @@ ROOT = Path(__file__).resolve().parents[1]
 CODE = Path("app/src/main/java/com/traveler")
 def sources():
     for file in sorted((ROOT / CODE / "core/media").glob("*.kt")):
-        if file.stem not in {"BackupCatalog", "FolderArchive", "RoutePhotoPosition"}:
-            yield file.relative_to(ROOT)
+        yield file.relative_to(ROOT)
     for name in ("FilmEdit","FilmDirection","FilmOverlay","ExportPrivacy","FrameCadence","PreviewMotion",
                  "ui/FilmStudio","ui/FilmMonitor","JourneyReview","JourneyPacing","ui/ReviewPanel"):
         source = CODE / "feature/video" / (name+".kt")
         if (ROOT/source).is_file():
             yield source
     for source in ("core/update/AppUpdater.kt","core/update/UpdatePolicy.kt","feature/map/environment/RoutePack.kt",
-                   "core/common/time/GeoTimezoneEngine.kt","feature/map/MapLettering.kt"):
+                   "core/common/time/GeoTimezoneEngine.kt","feature/map/MapLettering.kt",
+                   "feature/home/TravelShelf.kt", "feature/home/LibraryIndex.kt", "feature/home/MemoryQuery.kt",
+                   "feature/trip/DiaryPhotoReview.kt", "data/repository/TripRepositoryImpl.kt"):
         yield CODE / source
+
+# Only these two imports live under different Android adapter packages.
+# Leave fully qualified usages and other platform-specific classes untouched.
+def shared(data):
+    for name in ("TripArchive", "SharedRouteGeometry"):
+        data = data.replace("import com.traveler.core.terrain." + name + "\n",
+                            "import com.traveler.core.journey." + name + "\n")
+    return data
 
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
@@ -30,9 +39,9 @@ def main():
     digest = hashlib.sha256()
     for path in files:
         data = (ROOT/path).read_text(encoding="utf-8-sig")
-        digest.update(path.as_posix().encode()+data.encode())
+        digest.update(path.as_posix().encode()+shared(data).encode())
         other = args.sibling/path
-        if not other.is_file() or data != other.read_text(encoding="utf-8-sig"):
+        if not other.is_file() or shared(data) != shared(other.read_text(encoding="utf-8-sig")):
             diff.append(str(path))
         if args.export:
             (args.export/path).parent.mkdir(parents=True,exist_ok=True)

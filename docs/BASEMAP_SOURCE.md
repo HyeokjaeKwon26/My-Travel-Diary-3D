@@ -1,5 +1,7 @@
 # Traveler - 오프라인 벡터 베이스맵 출처 및 생성 사양 (Basemap Sources & Specification)
 
+[12.0.0 빌드 97의 위성 자료와 기본 지도](earth-surface.md)
+
 본 문서는 Traveler 애플리케이션에 내장된 오프라인 벡터 베이스맵의 원천 데이터셋, 라이선스, SHA-256 체크섬 및 생성 파이프라인을 기술합니다.
 
 ## 3D 지도 표면 (1.0.0-rc2)

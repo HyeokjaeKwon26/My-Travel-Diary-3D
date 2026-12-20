@@ -86,7 +86,10 @@ class MapSevenAndroidTest {
             val labels=mutableListOf<VectorInk.Anchor>()
             val b=VectorInk.draw(bytes,theme,labels)
             check(labels.isNotEmpty())
-            check(b.getPixel(34,20)==theme.water)
+            val sea = b.getPixel(34,20)
+            if (theme==JourneyTheme.HYBRID) {
+                check(Color.alpha(sea) in 1..60 && abs(Color.blue(sea)-Color.blue(theme.water)) < 6)
+            } else check(sea==theme.water)
             check(b.getPixel(192,380)!=theme.water)
             File(out,"jeju-${theme.id}.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG,100,it) }
             b.recycle()

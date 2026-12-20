@@ -109,7 +109,7 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
     }
 
     fun flat(c: Canvas, view: TravelViewportCalculator, model: TravelMapRenderModel,
-             state: TravelPlaybackState?, film: Boolean, symbols: Boolean) {
+             state: TravelPlaybackState?, film: Boolean, symbols: Boolean, diary: DiaryJourney? = null) {
         val x = view.viewportMinX+view.spanX*.5
         val center = WebMercator.unproject(WorldPoint(x-floor(x),view.viewportMinY+view.spanY*.5))
         val latRadius = view.spanY*185*cos(Math.toRadians(center.latitude))*(1+min(2.0,view.spanY*4))
@@ -117,12 +117,12 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
             { p, xy ->
                 view.toScreen(p.latitude,p.longitude,xy)
                 true
-            }, { b, box -> c.drawBitmap(b,null,box,stamp) })
+            }, { b, box -> c.drawBitmap(b,null,box,stamp) }, diary)
     }
 
     fun layout(w: Int, h: Int, model: TravelMapRenderModel, state: TravelPlaybackState?,
                center: GeoPoint, latRadius: Double, lonRadius: Double, film: Boolean, symbols: Boolean,
-               project: (GeoPoint,FloatArray)->Boolean, draw: (Bitmap,RectF)->Unit) {
+               project: (GeoPoint,FloatArray)->Boolean, draw: (Bitmap,RectF)->Unit, diary: DiaryJourney? = null) {
         // Hysteresis only within a prominence band, never displace a more important city.
         retained.clear()
         retained.addAll(names)
@@ -135,6 +135,7 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
         val bottom = if (film) 85f else if (state==null) 42f else if (wide) 85f else min(150f,h/u*.32f)
         val maxNames = if (wide) 10 else 7
         occupied.clear()
+        val pins = if (state == null && !film) diary?.obstacles(w,h).orEmpty() else emptyList()
         val privateStop = state?.currentVisit?.placeName=="Private place"
         if (state?.activePhoto != null) {
             // Keep the outer margins available for regional context while the photograph is visible.
@@ -170,7 +171,11 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
             val height=b.height/3f*u
             var left=if (stop) (x-width/2).coerceIn(6*u,max(6*u,w-width-6*u)) else x-7*u
             var edge=if (stop) y-(if (symbols) 42 else 11)*u-height else y-height*.5f
-            if (!free(left,edge,left+width,edge+height)) {
+            if (pins.isNotEmpty()) {
+                val chosen = diaryCaption(x,y,width,height,w.toFloat(),u,stop,symbols,pins,::free) ?: return false
+                left = chosen.left
+                edge = chosen.top
+            } else if (!free(left,edge,left+width,edge+height)) {
                 if (!stop) return false
                 edge=y+11*u
                 if (!free(left,edge,left+width,edge+height)) {
@@ -231,7 +236,8 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
                     it.substringAfter(" · ")==place.text }) continue
             val x=point[0];val y=point[1]
             if (x<12*u || x>w-35*u || y<(top+11)*u || y>h-(bottom+11)*u) continue
-            if (occupied.any { it.contains(x,y) }) continue
+            if (occupied.any { it.contains(x,y) } && pins.none {
+                    it.intersects(x-12*u,y-12*u,x+12*u,y+12*u) }) continue
             val kind=if (place.peak) Kind.PEAK else if (place.rank>=165) Kind.CAPITAL else Kind.TOWN
             place(place.text,kind,x,y)
         }

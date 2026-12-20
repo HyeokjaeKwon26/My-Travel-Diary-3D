@@ -4,6 +4,10 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 
 internal enum class FramePolicy { SERIAL, PIPELINE, PREFETCH;
+    fun forBursts(candidates: Int, cores: Int, headroom: Long) =
+        if (this == PIPELINE && candidates >= 12 && cores >= 2 && headroom > 96L * 1024 * 1024)
+            PREFETCH else this
+
     companion object {
         fun choose(count:Int, cores:Int, headroom:Long, powerSave:Boolean, hot:Boolean, lowBattery:Boolean) = when {
             hot || lowBattery || powerSave || headroom < 48L*1024*1024 -> SERIAL

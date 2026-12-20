@@ -17,13 +17,20 @@ internal class PlaceIndex(private val open: () -> InputStream) {
             IntArray(64801) { data.readInt() }
         }
     }
-    private val cache = object : LinkedHashMap<Int,List<Sight>>(20,.75f,true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int,List<Sight>>) = size > 12
+    // Empty tiles and repeated lookups in a long journey must not evict large cities.
+    // Both the total number of retained sites and the number of open cells are bounded.
+    private val cache = LinkedHashMap<Int,List<Sight>>(32,.75f,true)
+    private var rows = 0
+
+    @Synchronized fun trim() {
+        cache.clear()
+        rows = 0
     }
 
-    @Synchronized private fun tile(id: Int) = cache.getOrPut(id) {
+    @Synchronized private fun tile(id: Int): List<Sight> {
+        cache[id]?.let { return it }
         val length = offsets[id+1] - offsets[id]
-        if (length == 0) return@getOrPut emptyList()
+        if (length == 0) return emptyList()
         val bytes = ByteArray(length)
         DataInputStream(open()).use { data ->
             var skip = offsets[id]
@@ -34,12 +41,22 @@ internal class PlaceIndex(private val open: () -> InputStream) {
             }
             data.readFully(bytes)
         }
-        GZIPInputStream(bytes.inputStream()).bufferedReader().useLines { rows ->
+        val decoded = GZIPInputStream(bytes.inputStream()).bufferedReader().useLines { rows ->
             rows.map { row ->
                 val v = row.split('\t')
                 Sight(GeoPoint(v[0].toDouble(),v[1].toDouble()),v[2],v[3],v[4],v[5].toInt())
             }.toList()
         }
+        if (decoded.size <= 18000) {
+            val oldest = cache.entries.iterator()
+            while ((cache.size >= 64 || rows + decoded.size > 18000) && oldest.hasNext()) {
+                rows -= oldest.next().value.size
+                oldest.remove()
+            }
+            cache[id] = decoded
+            rows += decoded.size
+        }
+        return decoded
     }
 
     fun near(p: GeoPoint, metres: Double): List<Sight> {
@@ -64,6 +81,11 @@ internal class PlaceIndex(private val open: () -> InputStream) {
 
 internal object WorldPlaces {
     @Volatile var index: PlaceIndex? = null
+    // Additional buildings are only evidence for visual matches. Never name a visit from them.
+    @Volatile var architecture: PlaceIndex? = null
+    fun buildings(p: GeoPoint, radius: Double) =
+        runCatching { architecture?.near(p, radius) }.getOrNull().orEmpty()
+    fun trim() { index?.trim(); architecture?.trim() }
     fun nearby(p: GeoPoint, radius: Double) = runCatching { index?.near(p,radius) }.getOrNull().orEmpty()
 
     fun visitName(p: GeoPoint): String? =

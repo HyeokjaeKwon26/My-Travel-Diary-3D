@@ -14,6 +14,19 @@ internal object PhotoTaste {
         prefs(c).edit().putStringSet("chosen", picked.toSet()).putBoolean("learn", learn).apply()
     }
     fun clear(c: Context) { prefs(c).edit().clear().putBoolean("learn", false).apply() }
+    // Generic on-device topic labels only. Never persist a face, landmark name or URI as a preference.
+    private val topics = setOf("beach","waterfall","sunset","snow","mountain","bridge","temple","tower",
+        "statue","skyline","flower","forest","lake","river","animal","dog","cat","food","dessert",
+        "coffee","sushi","boat","train","bicycle","architecture","castle","garden","museum","landscape",
+        "people","portrait","selfie","smile","airplane","night","ocean","island","water")
+    internal fun topicWeights(values:List<String>): Map<String,Int> {
+        val sums = mutableMapOf<String,Int>()
+        for (value in values) {
+            val key=value.removePrefix("-")
+            if (key in topics) sums[key]=(sums[key] ?: 0)+if(value.startsWith("-")) -1 else 1
+        }
+        return sums.filterValues { it!=0 }.mapKeys { "topic/"+it.key }.mapValues { it.value.coerceIn(-3,3)*22 }
+    }
     fun vote(c: Context, trip: String, photo: MediaItem, selected: Boolean) {
         val key = "vote/" + TripMediaFiles.hash(trip) + "/" + TripMediaFiles.hash(photo.id)
         val category = photo.visualFeatures?.category
@@ -28,6 +41,10 @@ internal object PhotoTaste {
         val category=photo.visualFeatures?.category ?: return
         if(!learns(c) || category !in categories) return
         val edit=prefs(c).edit()
+        val labels=photo.visualFeatures.labels.filter { it in topics }.distinct().take(5)
+        val key=choice(trip,photo.id).replaceFirst("hint/","topics/")
+        if(value==0 || labels.isEmpty()) edit.remove(key)
+        else edit.putStringSet(key, labels.mapTo(mutableSetOf()) { if(value<0) "-"+it else it })
         if(value==0) edit.remove(choice(trip,photo.id))
         else edit.putString(choice(trip,photo.id),if(value>0) category else "-$category")
         edit.apply()
@@ -35,7 +52,7 @@ internal object PhotoTaste {
     fun forget(c: Context, trip: String) {
         val hash=TripMediaFiles.hash(trip)
         val changes = prefs(c).edit()
-        prefs(c).all.keys.filter { it.startsWith("vote/$hash/") || it.startsWith("hint/$hash/") }.forEach { changes.remove(it) }
+        prefs(c).all.keys.filter { it.startsWith("vote/$hash/") || it.startsWith("hint/$hash/") || it.startsWith("topics/$hash/") }.forEach { changes.remove(it) }
         changes.apply()
     }
     fun weights(picks: Set<String>, votes: List<String>): Map<String, Int> {
@@ -60,6 +77,10 @@ internal object PhotoTaste {
         val feedback=if(!learns(c)) emptyList() else prefs(c).all.mapNotNull { (key,value) ->
             if(key.startsWith("hint/") && key.split('/').getOrNull(1) !in hidden) value as? String else null
         }
-        return combine(chosen(c),votes,feedback)
+        val topicVotes=if (!learns(c)) emptyList() else prefs(c).all.flatMap { (key,v) ->
+            if (key.startsWith("topics/") && key.split('/').getOrNull(1) !in hidden)
+                (v as? Set<*>)?.filterIsInstance<String>().orEmpty() else emptyList()
+        }
+        return combine(chosen(c),votes,feedback)+topicWeights(topicVotes)
     }
 }

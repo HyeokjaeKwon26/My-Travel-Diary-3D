@@ -17,20 +17,36 @@ import java.util.concurrent.atomic.AtomicLong
 /** Versioned, disposable projections only. The Room data and the saved photo analysis remain authoritative. */
 internal object LibraryIndex {
     @Volatile private var root:File? = null
-    fun attach(c:Context) { root = File(c.cacheDir,"library-v10") }
+    private var installedBytes:Long? = null
+    @Synchronized fun attach(c:Context) {
+        val path = File(c.cacheDir,"library-v12")
+        if (path != root) {
+            root = path
+            installedBytes = null
+            trimMemory()
+        }
+    }
     private const val MAX_RECORD = 4 * 1024 * 1024
     private const val LIMIT = 32 * 1024 * 1024
     private fun file(name:String,id:String) = root?.let { File(it,"$name-${TripMediaFiles.hash(id)}") }
     @Synchronized private fun publish(temp:File,target:File,key:Key) {
         if ((versions[key.id] ?: 0L) != key.stamp) return
+        val oldBytes = target.length()
+        val newBytes = temp.length()
         if (!temp.renameTo(target)) return
-        val files = target.parentFile?.listFiles()?.filter { !it.name.endsWith(".tmp") }.orEmpty()
+        // One listing per cold cache or eviction, not one per indexed trip. A dropped
+        // file may overestimate the running count until the next sweep, never the reverse.
+        val estimate = installedBytes?.let { it - oldBytes + newBytes }
+        if (estimate != null && estimate <= LIMIT) { installedBytes = estimate; return }
+        val files = target.parentFile?.listFiles()?.filter { !it.name.endsWith(".tmp") }
+            ?: run { installedBytes = null; return }
         var total = files.sumOf { it.length() }
         if (total > LIMIT) for (old in files.sortedBy { it.lastModified() }) {
-            val bytes=old.length()
-            if (old.delete()) total-=bytes
-            if (total <= LIMIT) break
+            val bytes = old.length()
+            if (old.delete()) total -= bytes
+            if (total <= LIMIT * 3 / 4) break
         }
+        installedBytes = total
     }
     private val sequence = AtomicLong()
     private val versions = mutableMapOf<String,Long>()

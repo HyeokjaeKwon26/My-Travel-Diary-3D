@@ -145,6 +145,14 @@ internal data class Recognition(val name:String,val score:Float) {
     }
 }
 
+/** First maximum wins, including the same special Float ordering as maxByOrNull. */
+internal fun bestLandmarkIndex(scores: FloatArray): Int {
+    if (scores.isEmpty()) return -1
+    var best = 0
+    for (i in 1 until scores.size) if (scores[i].compareTo(scores[best]) > 0) best = i
+    return best
+}
+
 /** Holds at most one interpreter per batch, including journeys that cross continents. */
 internal class LandmarkVision(private val context: Context, private val large: Set<RegionModel> = emptySet()) : Closeable {
     private var model:RegionModel?=null
@@ -226,7 +234,8 @@ internal class LandmarkVision(private val context: Context, private val large: S
             }
             delegate?.run(input,output,::cpu) ?: cpu()
             val scores=output[0]
-            val index=scores.indices.maxByOrNull { scores[it] } ?: return null
+            val index=bestLandmarkIndex(scores)
+            if (index < 0) return null
             val best=scores[index]
             if (best !in .55f..1f || labels[index].isBlank()) return null
             return Recognition(labels[index],best)

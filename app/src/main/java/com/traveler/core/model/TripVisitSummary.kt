@@ -38,7 +38,7 @@ data class TripVisitSummary(
         )
 
         private fun day(visit: TripVisitLabel): String? = visit.startEpochMs?.let { timestamp ->
-            val zone = runCatching { ZoneId.of(visit.timezoneId) }.getOrDefault(ZoneOffset.UTC)
+            val zone = visit.timezoneId?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneOffset.UTC
             runCatching { Instant.ofEpochMilli(timestamp).atZone(zone).toLocalDate().toString() }.getOrNull()
         }
 
@@ -73,30 +73,36 @@ data class TripVisitSummary(
                 }
             }
             val eligible = if (candidates.all { it.priority == 4 } && unnamedCount > 0) emptyList() else candidates
+            // A popular stop may appear hundreds of times. Calculate its local dates and
+            // fixed score once, not for every comparator call on each of the three picks.
+            data class StopGroup(val first: Candidate, val label: String, val priority: Int,
+                                 val weight: Double, val days: Set<String>)
             val groups = eligible.groupBy { (if (it.approximate) "near:" else "name:") + it.label.lowercase(Locale.ROOT) }
-                .values.toMutableList()
+                .values.mapTo(mutableListOf()) { group ->
+                    val best = group.minBy { it.priority }
+                    val hours = group.sumOf { it.visit.durationMs.coerceIn(0, 86_400_000).toDouble() / 3_600_000 }
+                    val photos = group.sumOf { it.visit.photoCount.coerceAtLeast(0).toDouble() }
+                    StopGroup(group.first(), best.label, best.priority, 2 * ln(1 + hours) + 2 * ln(1 + photos),
+                        group.mapNotNullTo(mutableSetOf()) { day(it.visit) })
+                }
             val totalLabels = groups.size
-            val selected = mutableListOf<List<Candidate>>()
+            val selected = mutableListOf<StopGroup>()
             val coveredDays = mutableSetOf<String>()
             repeat(minOf(3, groups.size)) {
-                val best = groups.minWithOrNull(compareBy<List<Candidate>> { group -> group.minOf { it.priority } }
-                    .thenByDescending { group ->
-                        val hours = group.sumOf { it.visit.durationMs.coerceIn(0, 86_400_000).toDouble() / 3_600_000 }
-                        val photos = group.sumOf { it.visit.photoCount.coerceAtLeast(0).toDouble() }
-                        val newDays = group.mapNotNull { day(it.visit) }.distinct().count { it !in coveredDays }
-                        2 * ln(1 + hours) + 2 * ln(1 + photos) + 2 * minOf(3, newDays)
-                    }.thenBy { group -> group.minOf { it.index } })!!
+                val best = groups.minWithOrNull(compareBy<StopGroup> { it.priority }
+                    .thenByDescending { group -> group.weight + 2 * minOf(3, group.days.count { it !in coveredDays }) }
+                    .thenBy { it.first.index })!!
                 selected += best
-                coveredDays += best.mapNotNull { day(it.visit) }
+                coveredDays += best.days
                 groups.remove(best)
             }
             return TripVisitSummary(
                 visitCount = uniqueVisits.size,
                 unnamedVisitCount = unnamedCount,
-                representativeNames = selected.map { group -> group.minBy { it.priority }.label },
+                representativeNames = selected.map { it.label },
                 otherNamedPlaceCount = (totalLabels - selected.size).coerceAtLeast(0),
                 unresolvedVisitCount = uniqueVisits.size - candidates.size,
-                hasApproximateRegions = selected.any { group -> group.any { it.approximate } }
+                hasApproximateRegions = selected.any { it.first.approximate }
             )
         }
     }

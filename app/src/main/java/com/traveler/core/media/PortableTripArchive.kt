@@ -5,6 +5,7 @@ import com.traveler.feature.video.FilmDrafts
 import com.traveler.feature.video.FilmEdit
 import android.net.Uri
 import com.traveler.core.database.TravelerDatabase
+import com.traveler.core.terrain.TripArchive
 import com.traveler.core.model.*
 import com.traveler.data.repository.TripRepositoryImpl
 import kotlinx.coroutines.*
@@ -70,6 +71,7 @@ object PortableTripArchive {
                     }
                     val paths = packed.associateBy { it.id }
                     val portable = source.mapMedia { it.copy(contentUriString = "content://travel-backup/${paths.getValue(it.id).path}") }
+                    TripArchive.validate(portable)
                     val bytes = json.encodeToString(PortableManifest(trip = portable, media = packed,
                         movieDrafts = drafts)).toByteArray()
                     require(bytes.size <= MAX_MANIFEST) { "Journey metadata exceeds 32 MB" }
@@ -81,6 +83,7 @@ object PortableTripArchive {
                 (context.contentResolver.openOutputStream(destination, "wt") ?: error("Cannot write backup")).use { output ->
                     DigestInputStream(temp.inputStream(), expected).use { TripMediaFiles.copy(it, output, TripMediaFiles.MAX_TOTAL_BYTES + MAX_MANIFEST + 16 * 1024 * 1024) }
                 }
+                val checksum = expected.digest()
                 val actual = digest()
                 val input = try { context.contentResolver.openInputStream(destination) }
                     catch (_: SecurityException) { null }
@@ -97,31 +100,40 @@ object PortableTripArchive {
                             actual.update(buffer, 0, size)
                         }
                     }
-                    check(actual.digest().contentEquals(expected.digest())) { "저장된 백업 파일이 원본과 다릅니다. 다시 저장하세요." }
+                    check(actual.digest().contentEquals(checksum)) { "저장된 백업 파일이 원본과 다릅니다. 다시 저장하세요." }
                 }
                 currentCoroutineContext().ensureActive()
-                BackupCatalog.recordZip(context, source, drafts, input != null, media = packed)
+                val receipt = if (input == null) null else BackupReceipt(destination.toString(),
+                    checksum.fastDigestHex(), System.currentTimeMillis(), media.size, temp.length())
+                if (receipt != null && !android.provider.DocumentsContract.isTreeUri(destination)) {
+                    BackupCatalog.retain(context, destination)
+                }
+                BackupCatalog.recordZip(context, source, drafts, receipt, packed)
             } finally { temp.delete() }
         } }
 
     suspend fun restore(context: Context, source: Uri, validate: (Trip) -> Unit,
-                        restoreId: String = UUID.randomUUID().toString(), progress: (Int) -> Unit = {}): String = withContext(Dispatchers.IO) {
+                        restoreId: String = UUID.randomUUID().toString(), progress: (Int) -> Unit = {}): String =
+        restoreChecked(context, source, validate, restoreId, null, progress)
+
+    internal suspend fun restoreChecked(context: Context, source: Uri, validate: (Trip) -> Unit,
+                                        restoreId: String, expectedDigest: String?, progress: (Int) -> Unit): String = withContext(Dispatchers.IO) {
         TripMediaFiles.lock.withLock {
             val newId = restoreId
             require(runCatching { UUID.fromString(newId).toString() == newId }.getOrDefault(false))
             if (TripRepositoryImpl(TravelerDatabase.getDatabase(context)).getTripById(newId) != null) return@withLock newId
             val root = TripMediaFiles.root(context)
-            val stage = File(root, "restore-$newId").apply { if (exists()) deleteRecursively(); check(mkdir()) }
-            val target = TripMediaFiles.directory(context, newId)
-            // Only an uncommitted staging destination for this reserved UUID may be removed.
-            if (target.exists()) target.deleteRecursively()
+            val transfer = RestoreFiles(context, newId)
+            val stage = transfer.prepare()
+            val target = transfer.target
             var committed = false
             try {
                 var manifest: PortableManifest? = null
                 var total = 0L
                 val actual = linkedMapOf<String, Pair<Long, String>>()
                 (context.contentResolver.openInputStream(source) ?: error("Cannot open backup")).use { stream ->
-                    ZipInputStream(BufferedInputStream(stream)).use { zip ->
+                    val checked = BackupInput(stream)
+                    ZipInputStream(BufferedInputStream(checked)).use { zip ->
                         while (true) {
                             currentCoroutineContext().ensureActive()
                             val entry = zip.nextEntry ?: break
@@ -148,6 +160,7 @@ object PortableTripArchive {
                             }
                             zip.closeEntry() // Validates each entry's CRC.
                         }
+                        if (expectedDigest != null) checked.requireDigest(expectedDigest)
                     }
                 }
                 val doc = manifest ?: error("Missing backup manifest")
@@ -165,7 +178,7 @@ object PortableTripArchive {
                         .renameTo(File(renamed, TripMediaFiles.name(media)))) { "Cannot prepare restored media" }
                 }
                 currentCoroutineContext().ensureActive()
-                check(!target.exists() && renamed.renameTo(target)) { "Cannot restore media files" }
+                transfer.publish(renamed)
                 val local = restored.mapMedia { it.copy(contentUriString = TripMediaFiles.uri(context,
                     File(target, TripMediaFiles.name(it)))) }
                 // Once database commit starts, cancellation must not delete files referenced by committed rows.
@@ -177,14 +190,17 @@ object PortableTripArchive {
                 }
                 newId
             } finally {
-                stage.deleteRecursively()
-                if (!committed) target.deleteRecursively()
+                transfer.finish(committed)
             }
         }
     }
 
     internal fun checkContents(doc:PortableManifest,actual:Map<String,Pair<Long,String>>) {
         val photos = doc.trip.allMedia()
+        require(photos.all { it.mimeType.startsWith("image/") || it.isVideo }) { "Unsupported backup media" }
+        require(doc.media.size <= TripMediaFiles.MAX_MEDIA &&
+            doc.media.all { it.bytes in 1L..TripMediaFiles.MAX_FILE_BYTES } &&
+            doc.media.sumOf { it.bytes } <= TripMediaFiles.MAX_TOTAL_BYTES) { "Backup media size exceeds ZIP limits" }
         require(doc.media.size == photos.size && doc.media.map { it.id }.toSet() == photos.map { it.id }.toSet() &&
             doc.media.map { it.path }.toSet().size == doc.media.size && actual.keys == doc.media.map { it.path }.toSet()) {
             "Backup media list is incomplete or duplicated"

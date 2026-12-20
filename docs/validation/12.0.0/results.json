@@ -1,0 +1,248 @@
+{
+  "edition": "3D",
+  "baseline": "11.0.0",
+  "version": "12.0.0",
+  "versionCode": 95,
+  "package": "com.traveler.threed.next",
+  "unit": {
+    "tests": 533,
+    "skipped": 0,
+    "failures": 0,
+    "errors": 0
+  },
+  "instrumentation": {
+    "core.database.RoomMigrationAndroidTest": 6,
+    "core.media.BackupContinuityAndroidTest": 3,
+    "core.media.BackupVersionUiAndroidTest": 1,
+    "core.media.LibraryEnhancementsAndroidTest": 3,
+    "core.media.LibraryScaleAndroidTest": 1,
+    "core.media.MediaCommitStressAndroidTest": 1,
+    "core.media.MediaEditIntegrityAndroidTest": 5,
+    "core.media.MediaIncrementalAndroidTest": 4,
+    "core.media.MediaMigrationAndroidTest": 5,
+    "core.media.PortableMediaAndroidTest": 9,
+    "core.media.SplitContinuityAndroidTest": 1,
+    "feature.home.ShelfCacheAndroidTest": 1,
+    "feature.video.FilmStudioAndroidTest": 4,
+    "feature.video.TravelVideoExportAndroidTest#testExportCancellationCleansUp": 1,
+    "movie": 1,
+    "quality": 1,
+    "reuse": 2,
+    "upgrade": 1,
+    "feature.atlas.JourneyReviewAndroidTest": 3,
+    "Android total": 53
+  },
+  "debugUpgradeRetained": true,
+  "signedUpgradeRetained": true,
+  "otherEditionV11Restored": true,
+  "photoBookPixelsCompared": 1069200,
+  "changedPixelsInPhotoBook": 0,
+  "storageSchedulesPassed": 1000,
+  "msFor30": {
+    "before": 795.5128689999999,
+    "after": 53.2808695,
+    "factor": 14.930553432503572,
+    "baseline": [
+      779.009279,
+      795.120821,
+      761.478337,
+      1233.981293,
+      777.613343,
+      795.904917,
+      796.511447,
+      796.789799
+    ],
+    "current": [
+      55.122263,
+      55.220657,
+      46.35511,
+      52.608962,
+      52.515065,
+      52.951934,
+      58.130377,
+      53.609805
+    ]
+  },
+  "firstAnalysisTrials": [
+    {
+      "edition": 3,
+      "version": 12,
+      "order": 0,
+      "times": [
+        2394,
+        1746,
+        2034,
+        1637,
+        1659,
+        1556
+      ]
+    },
+    {
+      "edition": 3,
+      "version": 11,
+      "order": 1,
+      "times": [
+        2161,
+        1606,
+        1562,
+        1572,
+        1566,
+        1516
+      ]
+    },
+    {
+      "edition": 3,
+      "version": 11,
+      "order": 2,
+      "times": [
+        2185,
+        1747,
+        1553,
+        1504,
+        1499,
+        1590
+      ]
+    },
+    {
+      "edition": 3,
+      "version": 12,
+      "order": 3,
+      "times": [
+        2121,
+        1591,
+        1625,
+        1663,
+        1568,
+        1536
+      ]
+    }
+  ],
+  "firstAnalysisMs": {
+    "11": {
+      "median": 1569.0,
+      "first": [
+        2161,
+        2185
+      ],
+      "warmMedian": 1564.0,
+      "min": 1499,
+      "max": 2185
+    },
+    "12": {
+      "median": 1648.0,
+      "first": [
+        2394,
+        2121
+      ],
+      "warmMedian": 1631.0,
+      "min": 1536,
+      "max": 2394
+    }
+  },
+  "sample36": {
+    "11": {
+      "hits": 19,
+      "geo": 4,
+      "wrong": [],
+      "false": [],
+      "cuts": {
+        "SHORT": 15,
+        "STANDARD": 27,
+        "FULL_STORY": 27
+      },
+      "coverage": {
+        "SHORT": 9,
+        "STANDARD": 9,
+        "FULL_STORY": 9
+      }
+    },
+    "12": {
+      "hits": 19,
+      "geo": 4,
+      "wrong": [],
+      "false": [],
+      "cuts": {
+        "SHORT": 15,
+        "STANDARD": 27,
+        "FULL_STORY": 36
+      },
+      "coverage": {
+        "SHORT": 9,
+        "STANDARD": 9,
+        "FULL_STORY": 9
+      }
+    }
+  },
+  "video": {
+    "11": {
+      "frames": 523,
+      "videoSeconds": 17.43333,
+      "badFrameIntervals": 0,
+      "maxFrameIntervalErrorMs": 0.0,
+      "middleBlack": 0,
+      "middleFlat": 0,
+      "identicalPairs": 0,
+      "blinkCandidates": 0,
+      "maxDelta": 35.67444,
+      "mapStartFrame": 193,
+      "mapFrames": 195,
+      "mapFlat": 0,
+      "mapBlack": 0,
+      "mapIdenticalPairs": 0,
+      "mapFlashCandidates": 0,
+      "maxTilesFlashing": 0,
+      "mapEdgeDensityPct": 1.74578,
+      "mapContrastMean": 33.26447,
+      "mapDeltaP50": 6.21111,
+      "mapDeltaP95": 9.22983,
+      "mapDeltaMax": 15.15796,
+      "nativeStereoPeak": 0.94554,
+      "nativeOverFullScaleSamplePairs": 0,
+      "audioSeconds": 17.50787,
+      "trackStartOffsetMs": 0.0,
+      "trackEndOffsetMs": 75.60091,
+      "audioGapsOver1ms": 1,
+      "maxAudioGapMs": 1.08844,
+      "worstAudioIntervalAtMs": 17462.49433,
+      "worstAudioIntervalSignedMs": 1.08844,
+      "innerSilent100ms": 0,
+      "monoRMSdBFS": -13.79906,
+      "monoPeak": 1.15443
+    },
+    "12": {
+      "frames": 511,
+      "videoSeconds": 17.03333,
+      "badFrameIntervals": 0,
+      "maxFrameIntervalErrorMs": 0.0,
+      "middleBlack": 0,
+      "middleFlat": 0,
+      "identicalPairs": 0,
+      "blinkCandidates": 0,
+      "maxDelta": 35.67444,
+      "mapStartFrame": 181,
+      "mapFrames": 195,
+      "mapFlat": 0,
+      "mapBlack": 0,
+      "mapIdenticalPairs": 0,
+      "mapFlashCandidates": 0,
+      "maxTilesFlashing": 0,
+      "mapEdgeDensityPct": 1.74615,
+      "mapContrastMean": 33.26604,
+      "mapDeltaP50": 6.24035,
+      "mapDeltaP95": 9.31361,
+      "mapDeltaMax": 15.01019,
+      "nativeStereoPeak": 0.94554,
+      "nativeOverFullScaleSamplePairs": 0,
+      "audioSeconds": 17.08987,
+      "trackStartOffsetMs": 0.0,
+      "trackEndOffsetMs": 75.60091,
+      "audioGapsOver1ms": 1,
+      "maxAudioGapMs": 19.04762,
+      "worstAudioIntervalAtMs": 17062.49433,
+      "worstAudioIntervalSignedMs": 19.04762,
+      "innerSilent100ms": 0,
+      "monoRMSdBFS": -13.85032,
+      "monoPeak": 1.15443
+    }
+  }
+}

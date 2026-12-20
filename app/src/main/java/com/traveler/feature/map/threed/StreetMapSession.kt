@@ -38,7 +38,7 @@ class StreetMapSession(context:Context,private val network:Boolean=false,
     @Volatile var status="Reference map · loading street detail";private set
     @Volatile var detailCount=0;private set
     val version get()=revision.get()
-    internal val geo = if (vectorOnly || theme.styled) GeoDetail(directory,network,theme,scope,
+    internal val geo = if ((vectorOnly || theme.styled) && theme.streets) GeoDetail(directory,network,theme,scope,
         if (directory==File(context.cacheDir,"street_maps_v1"))
             com.traveler.feature.map.environment.RoutePack.folder(context).takeIf { it.isDirectory } else null) {
         if (!closed) { revision.incrementAndGet(); changed() }

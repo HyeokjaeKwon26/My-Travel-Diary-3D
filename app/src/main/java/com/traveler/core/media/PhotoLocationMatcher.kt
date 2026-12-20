@@ -5,6 +5,21 @@ import com.traveler.core.common.geo.GeodesicUtils
 import com.traveler.core.model.*
 
 object PhotoLocationMatcher {
+    private class ContextIndex(val visits: List<Visit>, val legs: List<MovementSegment>) {
+        private val stops = com.traveler.engine.TimeWindows(
+            LongArray(visits.size) { visits[it].startTimestampEpochMs },
+            LongArray(visits.size) { visits[it].endTimestampEpochMs })
+        private val moves = com.traveler.engine.TimeWindows(
+            LongArray(legs.size) { legs[it].startTimestampEpochMs },
+            LongArray(legs.size) { legs[it].endTimestampEpochMs })
+        fun visits(left: Long, right: Long = left) = stops.intersect(left, right).map { visits[it] }
+        fun segments(time: Long) = moves.intersect(time, time).map { legs[it] }
+    }
+
+    private fun timeOnly(p: MediaItem) = p.copy(location = null,
+        locationConfidence = LocationConfidenceLevel.TIME_ONLY, confidenceScore = .1f,
+        matchedVisitId = null, matchedSegmentId = null)
+
 
     private const val MAX_VISIT_PROXIMITY_METERS = 1500.0 // 1.5 km
 
@@ -23,15 +38,15 @@ object PhotoLocationMatcher {
         val sortedRawPoints = rawPoints.sortedBy { it.timestampEpochMs }
 
         val paths = java.util.IdentityHashMap<MovementSegment, RouteMatchIndex>()
+        val index = ContextIndex(sortedVisits, sortedSegments)
         return photos.map { photo ->
-            matchSinglePhoto(photo, sortedVisits, sortedSegments, sortedRawPoints, paths)
+            matchSinglePhoto(photo, index, sortedRawPoints, paths)
         }
     }
 
     private fun matchSinglePhoto(
         photo: MediaItem,
-        sortedVisits: List<Visit>,
-        sortedSegments: List<MovementSegment>,
+        context: ContextIndex,
         sortedRawPoints: List<LocationPoint>,
         paths: java.util.IdentityHashMap<MovementSegment, RouteMatchIndex>
     ): MediaItem {
@@ -60,56 +75,42 @@ object PhotoLocationMatcher {
             }
         }
 
-        // Case 1: Photo has exact EXIF GPS (P0-05, P0-03)
-        if (photo.location != null && photo.locationConfidence == LocationConfidenceLevel.GPS_EXACT) {
-            // 1. Active visit at photo timestamp AND spatial compatibility
-            val activeVisit = findIntervalVisit(photoTime, sortedVisits)
-            if (activeVisit != null && GeodesicUtils.distanceMeters(photo.location, activeVisit.location) <= MAX_VISIT_PROXIMITY_METERS) {
-                return photo.copy(
-                    confidenceScore = 0.98f,
-                    matchedVisitId = activeVisit.id,
-                    matchedSegmentId = null
-                )
+        val stops = context.visits(photoTime)
+        val legs = context.segments(photoTime)
+        val point = photo.location
+        if (point != null && photo.locationConfidence == LocationConfidenceLevel.GPS_EXACT) {
+            fun exact(stop: String? = null, leg: String? = null) = photo.copy(
+                confidenceScore = .98f, matchedVisitId = stop, matchedSegmentId = leg)
+            fun nearby(visits: List<Visit>, limit: Double) = visits.mapNotNull { visit ->
+                val distance = GeodesicUtils.distanceMeters(point, visit.location)
+                if (distance <= limit) visit to distance else null
+            }.sortedBy { it.second }
+            fun choose(options: List<Pair<Visit, Double>>): MediaItem {
+                val first = options.first()
+                // GPS stays precise even when two nearby venues are indistinguishable.
+                if (options.size > 1 && options[1].second - first.second < 25.0) return exact()
+                return exact(stop = first.first.id)
             }
-
-            // 2. Active MovementSegment at photo timestamp AND route spatial compatibility
-            val activeSegment = findIntervalSegment(photoTime, sortedSegments)
-            if (activeSegment != null) {
-                val index = paths.getOrPut(activeSegment) { RouteMatchIndex(activeSegment) }
-                val threshold = if (activeSegment.effectiveMode == TransportMode.AIRPLANE) 50000.0 else 3000.0
-                if (index.near(photo.location, threshold)) {
-                    return photo.copy(
-                        confidenceScore = 0.98f,
-                        matchedVisitId = null,
-                        matchedSegmentId = activeSegment.id
-                    )
-                }
+            val candidates = nearby(stops, MAX_VISIT_PROXIMITY_METERS)
+            if (candidates.isNotEmpty() && (legs.isEmpty() || candidates.first().second <= 175.0))
+                return choose(candidates)
+            val compatible = legs.filter { leg ->
+                val path = paths.getOrPut(leg) { RouteMatchIndex(leg) }
+                path.near(point, if (leg.effectiveMode == TransportMode.AIRPLANE) 50000.0 else 3000.0)
             }
-
-            // 3. Nearby Visit only within a STRICT temporal neighborhood (+- 2 hours)
-            val windowVisits = getVisitsInWindow(sortedVisits, photoTime - 2 * 3600_000L, photoTime + 2 * 3600_000L)
-            if (windowVisits.isNotEmpty()) {
-                val nearbyVisit = windowVisits.minByOrNull { GeodesicUtils.distanceMeters(photo.location, it.location) }
-                    ?.takeIf { GeodesicUtils.distanceMeters(photo.location, it.location) <= 300.0 }
-                if (nearbyVisit != null) {
-                    return photo.copy(
-                        confidenceScore = 0.98f,
-                        matchedVisitId = nearbyVisit.id,
-                        matchedSegmentId = null
-                    )
-                }
-            }
-
-            // 4. Otherwise remain unassigned without attaching to unrelated historical visits
-            return photo.copy(
-                confidenceScore = 0.98f,
-                matchedVisitId = null,
-                matchedSegmentId = null
-            )
+            if (compatible.isNotEmpty()) return exact(leg = compatible.singleOrNull()?.id)
+            if (candidates.isNotEmpty()) return choose(candidates)
+            val adjacent = nearby(context.visits(photoTime - 7200000L, photoTime + 7200000L), 300.0)
+            return if (adjacent.isEmpty()) exact() else choose(adjacent)
         }
 
-        // Case 2: Photo has NO GPS -> Match with Active Visit via O(log V) interval search
-        val activeVisit = findIntervalVisit(photoTime, sortedVisits)
+        // Without GPS, conflicting intervals are insufficient evidence of presence.
+        if (photo.dayAssignmentConfidence == DayAssignmentConfidence.AMBIGUOUS ||
+            photo.captureEvidence == MediaCaptureEvidence.SCREENSHOT ||
+            photo.captureEvidence == MediaCaptureEvidence.DOWNLOADED_OR_EXTERNAL ||
+            photo.timestampConfidence == TimestampConfidence.FILETIME_INFERRED ||
+            stops.size > 1 || legs.size > 1) return timeOnly(photo)
+        val activeVisit = stops.singleOrNull()
         if (activeVisit != null) {
             return photo.copy(
                 location = activeVisit.location,
@@ -121,7 +122,7 @@ object PhotoLocationMatcher {
         }
 
         // Case 3: Match with MovementSegment via O(log S) interval search
-        val activeSegment = findIntervalSegment(photoTime, sortedSegments)
+        val activeSegment = legs.singleOrNull()
         if (activeSegment != null) {
             val interpolatedLocation = paths.getOrPut(activeSegment) { RouteMatchIndex(activeSegment) }.at(photoTime)
             val isFlight = activeSegment.effectiveMode == TransportMode.AIRPLANE
@@ -153,7 +154,7 @@ object PhotoLocationMatcher {
 
             if (nearest != null) {
                 val diffMinutes = kotlin.math.abs(nearest.timestampEpochMs - photoTime) / 60_000L
-                if (diffMinutes <= 30L) {
+                if (kotlin.math.abs(nearest.timestampEpochMs - photoTime) <= 1_800_000L) {
                     val conf = (1.0f - (diffMinutes / 40.0f)).coerceIn(0.4f, 0.75f)
                     return photo.copy(
                         location = nearest.coordinate,
@@ -166,54 +167,6 @@ object PhotoLocationMatcher {
             }
         }
 
-        // Case 5: Unresolved location
-        return photo.copy(
-            location = null,
-            locationConfidence = LocationConfidenceLevel.TIME_ONLY,
-            matchedVisitId = null,
-            matchedSegmentId = null,
-            confidenceScore = 0.1f
-        )
-    }
-
-    private fun getVisitsInWindow(sortedVisits: List<Visit>, startMs: Long, endMs: Long): List<Visit> {
-        if (sortedVisits.isEmpty()) return emptyList()
-        val startIdx = sortedVisits.binarySearchBy(startMs) { it.startTimestampEpochMs }
-        val fromIdx = if (startIdx >= 0) startIdx else (-(startIdx + 1) - 1).coerceAtLeast(0)
-        val result = mutableListOf<Visit>()
-        for (i in fromIdx until sortedVisits.size) {
-            val v = sortedVisits[i]
-            if (v.startTimestampEpochMs > endMs && v.endTimestampEpochMs > endMs) break
-            if (v.endTimestampEpochMs >= startMs && v.startTimestampEpochMs <= endMs) {
-                result.add(v)
-            }
-        }
-        return result
-    }
-
-    private fun findIntervalVisit(photoTime: Long, sortedVisits: List<Visit>): Visit? {
-        if (sortedVisits.isEmpty()) return null
-        val idx = sortedVisits.binarySearchBy(photoTime) { it.startTimestampEpochMs }
-        val candidateIdx = if (idx >= 0) idx else (-(idx + 1) - 1).coerceAtLeast(0)
-        for (i in (candidateIdx - 1).coerceAtLeast(0)..(candidateIdx + 1).coerceAtMost(sortedVisits.size - 1)) {
-            val v = sortedVisits[i]
-            if (photoTime in v.startTimestampEpochMs..v.endTimestampEpochMs) {
-                return v
-            }
-        }
-        return null
-    }
-
-    private fun findIntervalSegment(photoTime: Long, sortedSegments: List<MovementSegment>): MovementSegment? {
-        if (sortedSegments.isEmpty()) return null
-        val idx = sortedSegments.binarySearchBy(photoTime) { it.startTimestampEpochMs }
-        val candidateIdx = if (idx >= 0) idx else (-(idx + 1) - 1).coerceAtLeast(0)
-        for (i in (candidateIdx - 1).coerceAtLeast(0)..(candidateIdx + 1).coerceAtMost(sortedSegments.size - 1)) {
-            val s = sortedSegments[i]
-            if (photoTime in s.startTimestampEpochMs..s.endTimestampEpochMs) {
-                return s
-            }
-        }
-        return null
+        return timeOnly(photo)
     }
 }

@@ -20,6 +20,31 @@ import kotlinx.serialization.json.Json
 
 /** Flat SAF folder, immutable content-addressed chunks. Manifest is written and checked last. */
 @Serializable internal data class PartsBook(val version:Int=1,val manifest:PortableManifest,val pieces:Map<String,List<String>>)
+private const val chunkSize=32L*1024*1024
+private const val maxTotal=32L*1024*1024*1024
+private val allowed=Regex("[a-f0-9]{64}")
+
+/** 64-bit preflight before restoring files. Every part and reconstructed original are then hashed. */
+internal fun PartsBook.validateForRestore() {
+    val doc = this
+    val meta=doc.manifest
+    TripArchive.validate(meta.trip)
+    val photos=meta.trip.allMedia()
+    require(doc.version==1 && meta.version==2 && meta.format=="MyTravelDiaryMedia")
+    require(photos.all { it.mimeType.startsWith("image/") || it.isVideo })
+    require(photos.size==meta.media.size && photos.size<=TripMediaFiles.MAX_MEDIA &&
+        photos.map { it.id }.toSet()==doc.pieces.keys && meta.media.map { it.id }.toSet()==doc.pieces.keys &&
+        doc.pieces.size==photos.size)
+    var sum=0L
+    for (file in meta.media){
+        require(file.bytes in 1..maxTotal && file.sha256.matches(allowed))
+        sum+=file.bytes
+        require(sum<=maxTotal)
+        val keys=doc.pieces.getValue(file.id)
+        require(keys.size.toLong()==(file.bytes+chunkSize-1)/chunkSize && keys.all { it.matches(allowed) })
+    }
+}
+
 internal data class FolderCopy(val name:String,val title:String,val photos:Int,val size:Long)
 internal class FolderArchive(private val c:Context,private val root:Uri) {
     private val cr=c.contentResolver
@@ -27,19 +52,20 @@ internal class FolderArchive(private val c:Context,private val root:Uri) {
     private val files=mutableMapOf<String,Uri>()
     private val json=Json { ignoreUnknownKeys=true }
     private val suffix=".travel-parts.json"
-    private val chunkSize=32L*1024*1024
     private val metaLimit=32L*1024*1024
-    private val maxTotal=32L*1024*1024*1024
-    private val allowed=Regex("[a-f0-9]{64}")
     private fun sha()=MessageDigest.getInstance("SHA-256")
     private fun MessageDigest.hex()=digest().joinToString(""){"%02x".format(it)}
-    private fun refresh() {
+    private suspend fun refresh() {
         files.clear()
         val uri=Documents.buildChildDocumentsUriUsingTree(root,Documents.getTreeDocumentId(root))
         checkNotNull(cr.query(uri,arrayOf(Documents.Document.COLUMN_DOCUMENT_ID,Documents.Document.COLUMN_DISPLAY_NAME),null,null,null)).use {
             while(it.moveToNext()) {
+                currentCoroutineContext().ensureActive()
                 val name=it.getString(1) ?: continue
-                if(name.startsWith("mtd-")) files[name]=Documents.buildDocumentUriUsingTree(root,it.getString(0))
+                if (name.startsWith("mtd-")) {
+                    val location = Documents.buildDocumentUriUsingTree(root,it.getString(0))
+                    check(files.put(name,location)==null) { "같은 이름의 분할 백업 파일이 여럿입니다. 전용 폴더를 확인하세요." }
+                }
             }
         }
     }
@@ -58,7 +84,7 @@ internal class FolderArchive(private val c:Context,private val root:Uri) {
     }
     private suspend fun readChecked(uri:Uri,limit:Long,expected:String,out:OutputStream?=null,whole:MessageDigest?=null):Long {
         val (bytes,digest)=checkNotNull(cr.openInputStream(uri)).use { transfer(it,out,limit+1,whole) }
-        check(bytes in 1..limit && digest==expected) { "분할 백업 파일이 손상됐습니다. 원본 폴더에서 다시 백업하세요." }
+        check(bytes in 1..limit && digest==expected) { "분할 백업 파일이 손상됐습니다. 새 전용 폴더에 다시 백업하세요." }
         return bytes
     }
     private suspend fun store(name:String,expected:String,max:Long,source:()->InputStream) {
@@ -115,12 +141,15 @@ internal class FolderArchive(private val c:Context,private val root:Uri) {
             val portable=resolved.mapMedia { it.copy(contentUriString="content://travel-backup/"+keys.getValue(it.id).path) }
             val drafts=FilmDrafts(c,trip.id).snapshot()
             val doc=PartsBook(manifest=PortableManifest(trip=portable,media=packed,movieDrafts=drafts),pieces=pieces)
+            doc.validateForRestore()
             val bytes=json.encodeToString(doc).toByteArray()
             require(bytes.size<=metaLimit)
             val key=sha().apply { update(bytes) }.hex()
             val name="mtd-$key$suffix"
             store(name,key,metaLimit){bytes.inputStream()}
-            BackupCatalog.recordZip(c,resolved,drafts,true,"분할 백업",packed)
+            currentCoroutineContext().ensureActive()
+            BackupCatalog.recordZip(c,resolved,drafts,
+                BackupReceipt(root.toString(), key, System.currentTimeMillis(), packed.size, total, name), packed)
             name
         }
     }
@@ -130,21 +159,7 @@ internal class FolderArchive(private val c:Context,private val root:Uri) {
         val buf=ByteArrayOutputStream()
         readChecked(files.getValue(name),metaLimit,digest,buf)
         val doc=json.decodeFromString<PartsBook>(buf.toString("UTF-8"))
-        val meta=doc.manifest
-        TripArchive.validate(meta.trip)
-        val photos=meta.trip.allMedia()
-        require(doc.version==1 && meta.version==2 && meta.format=="MyTravelDiaryMedia")
-        require(photos.size==meta.media.size && photos.size<=TripMediaFiles.MAX_MEDIA &&
-            photos.map { it.id }.toSet()==doc.pieces.keys && meta.media.map { it.id }.toSet()==doc.pieces.keys &&
-            doc.pieces.size==photos.size)
-        var sum=0L
-        for (file in meta.media){
-            require(file.bytes in 1..maxTotal && file.sha256.matches(allowed))
-            sum+=file.bytes
-            require(sum<=maxTotal)
-            val keys=doc.pieces.getValue(file.id)
-            require(keys.size.toLong()==(file.bytes+chunkSize-1)/chunkSize && keys.all { it.matches(allowed) })
-        }
+        doc.validateForRestore()
         return doc
     }
     suspend fun list():List<FolderCopy> = withContext(Dispatchers.IO) {
@@ -181,18 +196,18 @@ internal class FolderArchive(private val c:Context,private val root:Uri) {
     suspend fun restore(name:String,restoreId:String,progress:(Int,Int)->Unit):String=withContext(Dispatchers.IO) {
         require(UUID.fromString(restoreId).toString()==restoreId)
         val repo=TripRepositoryImpl(TravelerDatabase.getDatabase(c))
-        if(repo.getTripById(restoreId)!=null) return@withContext restoreId
         TripMediaFiles.lock.withLock {
+            if(repo.getTripById(restoreId)!=null) return@withLock restoreId
             refresh()
             val doc=book(name)
             val rootDir=TripMediaFiles.root(c)
             val filesById=doc.manifest.media.associateBy { it.id }
-            require(rootDir.usableSpace > filesById.values.sumOf { it.bytes }+32*1024*1024) { "복원 공간이 부족합니다." }
-            val stage=java.nio.file.Files.createTempDirectory(rootDir.toPath(),"parts-").toFile()
-            val target=TripMediaFiles.directory(c,restoreId)
-            var moved=false
+            val transfer=RestoreFiles(c,restoreId)
+            val stage=transfer.prepare()
+            val target=transfer.target
             var committed=false
             try {
+                require(rootDir.usableSpace > filesById.values.sumOf { it.bytes }+32*1024*1024) { "복원 공간이 부족합니다." }
                 doc.manifest.trip.allMedia().forEachIndexed { i,m ->
                     require(m.mimeType.startsWith("image/") || m.isVideo)
                     val packed=filesById.getValue(m.id)
@@ -201,8 +216,7 @@ internal class FolderArchive(private val c:Context,private val root:Uri) {
                     progress(i+1,filesById.size)
                 }
                 currentCoroutineContext().ensureActive()
-                check(!target.exists() && stage.renameTo(target))
-                moved=true
+                transfer.publish(stage)
                 val trip=PortableTripArchive.remap(doc.manifest.trip,restoreId).mapMedia {
                     it.copy(contentUriString=TripMediaFiles.uri(c,File(target,TripMediaFiles.name(it))))
                 }
@@ -214,8 +228,7 @@ internal class FolderArchive(private val c:Context,private val root:Uri) {
                 }
                 restoreId
             } finally {
-                if(!moved) stage.deleteRecursively()
-                else if(!committed) target.deleteRecursively()
+                transfer.finish(committed)
             }
         }
     }

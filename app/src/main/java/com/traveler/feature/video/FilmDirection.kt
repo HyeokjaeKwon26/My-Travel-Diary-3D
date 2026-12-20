@@ -108,8 +108,6 @@ internal class FilmDirection(private val timeline: TravelStoryTimeline, private 
     private val lighting=LightTrack(timeline)
     private val date = DateTimeFormatter.ofPattern("MMM d, uuuu", Locale.US)
     private val starts = FloatArray(timeline.episodes.size)
-    private val moments = timeline.photoMoments.sortedBy { it.displayStartStorySeconds }
-    private val momentsByEpisode = moments.groupBy { it.parentEpisodeIndex }
     private val captions = timeline.episodes.mapIndexed { index, episode ->
         when (episode) {
             is StoryEpisode.VisitEpisode -> episode.visit.placeName.orEmpty()
@@ -159,19 +157,21 @@ internal class FilmDirection(private val timeline: TravelStoryTimeline, private 
         }.joinToString("   ·   ").uppercase(Locale.US)
         val elapsed = seconds - (starts.getOrNull(index) ?: seconds)
         val fraction = state.currentTraveledDistanceMeters / max(1.0, state.totalTripDistanceMeters)
-        val group = momentsByEpisode[index].orEmpty()
-        val moment = state.activePhoto?.let { photo -> group.firstOrNull {
+        val track = timeline.byEpisode[index]
+        val group = track?.windows.orEmpty()
+        val i = track?.atOrBefore(seconds) ?: -1
+        val current = group.getOrNull(i)
+        val moment = state.activePhoto?.let { photo -> current?.takeIf {
             it.mediaId == photo.id && it.parentEpisodeIndex == index &&
                 seconds >= it.displayStartStorySeconds && seconds < it.displayEndStorySeconds
         } } ?: if (state.currentVisit != null) {
             // The scheduler reserves a 50 ms separator. Keep the outgoing print on its
             // mat for that separator instead of flashing the bare map for one frame.
-            val i = group.indexOfLast { it.displayEndStorySeconds <= seconds }
-            val prior = group.getOrNull(i)
+            val prior = current?.takeIf { it.displayEndStorySeconds <= seconds }
             val next = group.getOrNull(i+1)
             prior?.takeIf {
                 next != null && !it.photo.isVideo && !next.photo.isVideo &&
-                    next.displayStartStorySeconds - it.displayEndStorySeconds in 0f..0.08f &&
+                    next.displayStartStorySeconds - it.displayEndStorySeconds in 0f..FilmRhythm.JOIN &&
                     seconds < next.displayStartStorySeconds
             }
         } else null
@@ -183,20 +183,19 @@ internal class FilmDirection(private val timeline: TravelStoryTimeline, private 
         var crossfade = 1f
         var media = 0f
         if (moment != null) {
-            val i = group.indexOfFirst { it === moment }
             val prior = group.getOrNull(i-1)
             val next = group.getOrNull(i+1)
             val still = state.currentVisit != null && !moment.photo.isVideo
             if (still && prior != null && !prior.photo.isVideo &&
-                abs(moment.displayStartStorySeconds - prior.displayEndStorySeconds) <= .08f) {
+                abs(moment.displayStartStorySeconds - prior.displayEndStorySeconds) <= FilmRhythm.JOIN) {
                 previous = prior.photo
-                crossfade = easeFilm(mediaPhase * max(2.5f,moment.durationStorySeconds/.30f))
+                crossfade = easeFilm(mediaPhase * max(2.5f,moment.durationStorySeconds/FilmRhythm.DISSOLVE))
             }
             val contiguous = still && next != null && !next.photo.isVideo &&
-                abs(next.displayStartStorySeconds - moment.displayEndStorySeconds) <= .08f
+                abs(next.displayStartStorySeconds - moment.displayEndStorySeconds) <= FilmRhythm.JOIN
             val enter = if (previous == null) mediaPhase else 1f
             val leave = if (contiguous) 1f else 1f-mediaPhase
-            media = easeFilm(min(enter,leave) * max(2.5f,moment.durationStorySeconds/.30f))
+            media = easeFilm(min(enter,leave) * max(2.5f,moment.durationStorySeconds/FilmRhythm.DISSOLVE))
         }
         return FilmShot(light, stamp, title, detail, elapsed,
             (elapsed / max(.001f, episode?.durationStorySeconds ?: 1f)).coerceIn(0f, 1f),

@@ -4,6 +4,59 @@ import android.graphics.*
 import com.traveler.feature.map.JourneyTheme
 import kotlin.math.*
 
+/** The cartographic hierarchy is independent of feature order in the downloaded tile. */
+internal object DaylightInk {
+    // Widths are in 384 px tile coordinates. Layered strokes stay below the journey ribbon.
+    enum class Road(val core: Float, val casing: Float, val color: Int, val rim: Int) {
+        TRAIL(.74f,0f,0xffb4aa90.toInt(),0),
+        ACCESS(.95f,.55f,0xfffaf8ef.toInt(),0xffcecac0.toInt()),
+        LOCAL(1.42f,.78f,0xfffffdf6.toInt(),0xffc8c4b7.toInt()),
+        RAIL(.92f,.76f,0xffa39e94.toInt(),0xffefebe3.toInt()),
+        TERTIARY(1.86f,1.02f,0xfffff9e5.toInt(),0xffc9bea3.toInt()),
+        SECONDARY(2.14f,1.34f,0xfff5dfad.toInt(),0xfffffcf0.toInt()),
+        PRIMARY(2.58f,1.56f,0xffefcf92.toInt(),0xfffffbec.toInt()),
+        TRUNK(2.94f,1.66f,0xffedc786.toInt(),0xfffffbec.toInt()),
+        MOTORWAY(3.34f,1.84f,0xffe9bc79.toInt(),0xfffffae9.toInt())
+    }
+    fun road(kind: String): Road? = when (kind) {
+        "motorway" -> Road.MOTORWAY
+        "trunk" -> Road.TRUNK
+        "primary" -> Road.PRIMARY
+        "secondary" -> Road.SECONDARY
+        "tertiary" -> Road.TERTIARY
+        "rail","transit" -> Road.RAIL
+        "minor","residential","unclassified","living_street" -> Road.LOCAL
+        "service","busway","raceway" -> Road.ACCESS
+        "track","path","pedestrian" -> Road.TRAIL
+        else -> null
+    }
+
+    // OpenMapTiles brunnel. Tunnels are muted, bridges sit over ground features.
+    fun level(value: String): Int = when (value) { "tunnel" -> 0; "bridge" -> 2; else -> 1 }
+
+    fun cover(layer: String, kind: String): Int {
+        if (layer == "park") return 0xffa4c99b.toInt()
+        return when (kind) {
+            "wood","forest" -> 0xffa6c69d.toInt()
+            "grass","grassland","meadow","recreation_ground","golf_course","pitch" -> 0xffcce0b6.toInt()
+            "park","garden","village_green","allotments" -> 0xffb7d5a8.toInt()
+            "scrub","heath","fell" -> 0xffbdd0a4.toInt()
+            "wetland","marsh" -> 0xffadd0be.toInt()
+            "farmland","agriculture","farmyard" -> 0xffe7e2bf.toInt()
+            "orchard","vineyard" -> 0xffced8ac.toInt()
+            "sand","beach","dune" -> 0xffefdeb5.toInt()
+            "rock","bare_rock","scree","quarry" -> 0xffd4cfc2.toInt()
+            "ice","glacier","snow" -> 0xfff3f7f6.toInt()
+            "residential","neighbourhood" -> 0xffe1ded4.toInt()
+            "industrial","railway","port" -> 0xffd6d1c8.toInt()
+            "commercial","retail","construction" -> 0xffded6ca.toInt()
+            "school","university","hospital" -> 0xffe8dace.toInt()
+            "cemetery" -> 0xffc7d8bc.toInt()
+            else -> 0
+        }
+    }
+}
+
 /** Decode public geometry and a bounded set of geographic names. No house numbers,
  * business listings, raw OSM IDs or remote styles are retained. */
 internal object VectorInk {
@@ -94,7 +147,8 @@ internal object VectorInk {
         val canvas = Canvas(bitmap)
         // A coastline is a complete land/sea mask, not translucent paint over a
         // different shoreline. Keep transparent interiors on non-coastal line tiles.
-        if (layers.any { it.name=="water" && it.features.isNotEmpty() &&
+        val hybrid = theme == JourneyTheme.HYBRID
+        if (!hybrid && layers.any { it.name=="water" && it.features.isNotEmpty() &&
                 it.values.any { name -> name=="ocean" || name=="sea" || name=="lake" || name=="river" } })
             canvas.drawColor(theme.land)
         val path = Path()
@@ -121,15 +175,59 @@ internal object VectorInk {
             pen.alpha = alpha
             canvas.drawPath(path,pen)
         }
+        val daylight = !theme.styled
+        val ladders = DaylightInk.Road.entries
+        // At most one path per road class and level. Appending contours avoids a
+        // second decode and thousands of individual Canvas calls per urban tile.
+        val roads = if (daylight) arrayOfNulls<Path>(ladders.size*3) else null
+        fun drawRoads() {
+            if (roads == null) return
+            fun stroke(geometry: Path, color: Int, width: Float, alpha: Int) {
+                pen.style = Paint.Style.STROKE
+                pen.color = color
+                pen.alpha = alpha
+                pen.strokeWidth = width
+                canvas.drawPath(geometry,pen)
+            }
+            for (level in 0..2) {
+                // Shared intersections must have continuous interiors. Complete the
+                // casings at this elevation before drawing minor through major cores.
+                for (road in ladders) {
+                    val geometry = roads[level*ladders.size+road.ordinal] ?: continue
+                    if (level==2) stroke(geometry,0xff716a5a.toInt(),road.core+road.casing+1.12f,112)
+                    if (road.casing>0) stroke(geometry,road.rim,road.core+road.casing,
+                        if (level==0) 77 else if (road.ordinal<DaylightInk.Road.TERTIARY.ordinal) 148 else 240)
+                }
+                for (road in ladders) {
+                    val geometry = roads[level*ladders.size+road.ordinal] ?: continue
+                    stroke(geometry,road.color,road.core,when {
+                        level==0 -> 128
+                        road==DaylightInk.Road.TRAIL -> 160
+                        else -> 255
+                    })
+                }
+            }
+        }
+        val footprint = RectF()
         var budget = 420000
-        for (layer in layers.sortedBy { order.indexOf(it.name) }) {
+        // Mapped tree stands and grass patches remain visible inside urban districts.
+        val sorted = layers.sortedBy {
+            when {
+                daylight && it.name=="landuse" -> 0
+                daylight && it.name=="landcover" -> 1
+                else -> order.indexOf(it.name)
+            }
+        }
+        for (layer in sorted) {
             val textLayer=layer.name=="place" || layer.name.endsWith("_name")
             if (textLayer && anchors==null) continue
             val localKey=layer.keys.indexOf("name")
             val koreanKey=layer.keys.indexOf("name:ko")
+            val brunnelKey=if (daylight && layer.name=="transportation") layer.keys.indexOf("brunnel") else -1
             val scale = 384f / layer.size
             for (feature in layer.features) {
                 var kind = ""
+                var brunnel=""
                 var local=""
                 var korean=""
                 var type = 0
@@ -144,6 +242,7 @@ internal object VectorInk {
                                 val word=layer.values.getOrNull(value).orEmpty()
                                 if (key == layer.key) kind=word
                                 if (key == localKey) local=word
+                                if (key == brunnelKey) brunnel=word
                                 if (key == koreanKey) korean=word
                             }
                         }
@@ -190,9 +289,21 @@ internal object VectorInk {
                     continue
                 }
                 if (type != 2 && type != 3) continue
-                if (layer.name == "transportation" && kind in listOf("ferry","aerialway","path","track")) continue
-                path.rewind()
-                path.fillType = Path.FillType.EVEN_ODD
+                val route = if (layer.name != "transportation") null else if (roads != null) {
+                    val road = DaylightInk.road(kind) ?: continue
+                    if (type==2) {
+                        val slot = DaylightInk.level(brunnel)*ladders.size+road.ordinal
+                        roads[slot] ?: Path().also { roads[slot] = it }
+                    } else null
+                } else {
+                    if (kind=="ferry" || kind=="aerialway" || kind=="path" || kind=="track") continue
+                    null
+                }
+                val shape = route ?: path
+                if (route == null) {
+                    path.rewind()
+                    path.fillType = Path.FillType.EVEN_ODD
+                }
                 var x = 0
                 var y = 0
                 while (stream.p < stream.end) {
@@ -207,11 +318,56 @@ internal object VectorInk {
                             require(x in -layer.size..2*layer.size && y in -layer.size..2*layer.size)
                             val px = x*scale
                             val py = y*scale
-                            if (word and 7 == 1) path.moveTo(px,py) else path.lineTo(px,py)
+                            if (word and 7 == 1) shape.moveTo(px,py) else shape.lineTo(px,py)
                         }
-                        7 -> { check(count == 1); path.close() }
+                        7 -> { check(count == 1); shape.close() }
                         else -> error("geometry command")
                     }
+                }
+                if (route != null) continue
+                if (daylight) {
+                    when (layer.name) {
+                        "water" -> if (type==3) fill(theme.water,if (hybrid) 45 else 255)
+                        "waterway" -> if (type==3) fill(theme.water,if (hybrid) 45 else 255) else {
+                            val width = when (kind) {
+                                "river" -> 2.55f
+                                "canal" -> 1.7f
+                                "stream" -> 1.05f
+                                else -> .78f
+                            }
+                            line(theme.water,width,241)
+                        }
+                        "building" -> if (type==3) {
+                            // The roof and its shadow share the supplied polygon and all its
+                            // courtyards. Never stroke an artificial edge introduced by clipping.
+                            path.computeBounds(footprint,false)
+                            val clipped = footprint.left==0f || footprint.top==0f ||
+                                footprint.right==384f || footprint.bottom==384f
+                            val readable = !clipped && min(footprint.width(),footprint.height())>=2.4f
+                            if (readable) {
+                                canvas.save()
+                                canvas.translate(.66f,1.04f)
+                                fill(0xff665c50.toInt(),65)
+                                canvas.restore()
+                            }
+                            fill(when (kind) {
+                                "industrial","warehouse" -> 0xffc7c3bb.toInt()
+                                "commercial","retail" -> 0xffd5c2ae.toInt()
+                                else -> 0xffd5cabe.toInt()
+                            },255)
+                            if (readable) line(0xff908679.toInt(),.62f,150)
+                        }
+                        "transportation" -> if (type==3) fill(0xfff4f0e4.toInt(),if (hybrid) 46 else 227)
+                        else -> if (type==3) {
+                            val color = DaylightInk.cover(layer.name,kind)
+                            if (color!=0) fill(color,when {
+                                hybrid -> if (layer.name=="park") 18 else 32
+                                layer.name=="park" -> 78
+                                else -> 255
+                            })
+                        }
+                    }
+                    continue
                 }
                 when (layer.name) {
                     "water" -> fill(theme.water,255)
@@ -239,6 +395,7 @@ internal object VectorInk {
                 }
             }
         }
+        drawRoads()
         return bitmap
     }
 }

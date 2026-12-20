@@ -277,6 +277,7 @@ fun TravelMapView(
             val fallbackTheme = LocalMapTheme.current
             val savedCoasts = com.traveler.feature.map.threed.LocalFallbackChart.current
             val ecology = com.traveler.feature.map.threed.LocalEcology.current
+            val baseNames = remember(context,fallbackTheme) { MapLettering(context,fallbackTheme) }
             val artist = remember(fallbackTheme) { if (fallbackTheme.styled) MapArt(context,fallbackTheme) else null }
             // Main Vector Canvas Render View with safe insets (explicit state observation in draw scope)
             ComposeCanvas(modifier = Modifier.fillMaxSize()) {
@@ -302,6 +303,7 @@ fun TravelMapView(
                     artist?.ecology=ecology
                     renderer.chart=savedCoasts
                     renderer.art=artist
+                    renderer.publicNames=baseNames
                     renderer.render(
                         canvas = drawContext.canvas.nativeCanvas,
                         width = width,

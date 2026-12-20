@@ -42,5 +42,5 @@ internal suspend fun previewAnalysis(c:Context,id:String,precision:Boolean):Anal
 
 internal fun sightKey(region: RegionModel?, item:com.traveler.core.model.MediaItem):String {
     val point=item.location
-    return "${region?.sha}:"+TripMediaFiles.hash("sight94|${point?.latitude}|${point?.longitude}|${item.locationConfidence}")
+    return "${region?.sha}:"+TripMediaFiles.hash("sight12b|${point?.latitude}|${point?.longitude}|${item.locationConfidence}")
 }

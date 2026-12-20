@@ -72,7 +72,30 @@ internal data class ProjectedStop(val stop: DiaryStop, val center: Offset)
 internal data class StartJourney(val at: DiaryStop? = null)
 internal val LocalDiaryJourney = staticCompositionLocalOf<DiaryJourney?> { null }
 
+internal data class PinViewport(val width: Float, val height: Float, val selected: Int?)
+
 internal class DiaryJourney(trip: Trip, private val position: ReadingPosition) {
+    var viewport by mutableStateOf<PinViewport?>(null)
+
+    fun obstacles(width: Int, height: Int): List<DiaryBox> {
+        val frame = viewport ?: return emptyList()
+        if (frame.width <= 0 || frame.height <= 0) return emptyList()
+        val sx = width / frame.width
+        val sy = height / frame.height
+        val groups = clusterPins(projected.value, frame.selected, frame.width, frame.height)
+        if (groups.isEmpty()) return emptyList()
+        return buildList {
+            for (group in groups) {
+                val anchor = group.members.first().center
+                add(pinObstacle(group.center.x,group.center.y,anchor.x*frame.width,anchor.y*frame.height,sx,sy))
+            }
+            // The diary controls are Compose siblings, drawn over the map like the pins.
+            add(DiaryBox(0f,0f,144*sx,54*sy))
+            add(DiaryBox(width-142*sx,height-64*sy,width.toFloat(),height.toFloat()))
+            add(DiaryBox(0f,height-56*sy,56*sx,height.toFloat()))
+        }
+    }
+
     private val id = trip.id
     val stops = diaryStops(trip)
     private val rows = stops.associateBy { it.row }
@@ -122,6 +145,7 @@ internal fun DiaryPins(journey: DiaryJourney) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val w = maxWidth.value
         val h = maxHeight.value
+        SideEffect { journey.viewport = PinViewport(w,h,active) }
         val groups = remember(points, active, w, h) { clusterPins(points, active, w, h) }
         Canvas(Modifier.fillMaxSize()) {
             for (group in groups) {

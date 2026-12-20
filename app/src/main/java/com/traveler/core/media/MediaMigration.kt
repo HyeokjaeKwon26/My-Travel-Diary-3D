@@ -51,7 +51,19 @@ object MediaMigration {
     /** User explicitly selected and confirmed this exact file; preserve all trip metadata and IDs. */
     suspend fun connect(context: Context, trip: Trip, media: MediaItem, selected: Uri) = withContext(Dispatchers.IO) {
         TripMediaFiles.lock.withLock {
-            require(trip.allMedia().any { it.id == media.id })
+            require(trip.allMedia().any { it.id == media.id && it.mimeType == media.mimeType })
+            val db = com.traveler.core.database.TravelerDatabase.getDatabase(context)
+            val saved = db.tripDao().getTripById(trip.id)
+            // A standalone migration may reconnect an in-memory journey before it is saved.
+            suspend fun verify() {
+                val row = db.tripMediaDao().media(trip.id, media.id)
+                check(db.tripDao().getTripById(trip.id)?.createdAtEpochMs == saved?.createdAtEpochMs &&
+                    trip.id !in TripTrash.ids(context) &&
+                    (saved == null || (row != null && row.contentUriString == media.contentUriString && row.mimeType == media.mimeType))) {
+                    "여행 또는 사진이 바뀌었습니다. 사진 연결을 다시 확인하세요."
+                }
+            }
+            verify()
             val actual = context.contentResolver.getType(selected)
             require(actual == media.mimeType || (actual == "image/jpg" && media.mimeType == "image/jpeg")) {
                 "원본과 같은 형식의 사진·동영상을 선택하세요. (원본: ${media.mimeType})"
@@ -64,11 +76,13 @@ object MediaMigration {
             try {
                 val count = (context.contentResolver.openInputStream(selected) ?: error("선택한 파일을 읽을 수 없습니다.")).use { input ->
                     pending.outputStream().use { output -> TripMediaFiles.copy(input, output,
-                        minOf(TripMediaFiles.MAX_FILE_BYTES, TripMediaFiles.MAX_TOTAL_BYTES - total), directory) }
+                        minOf(TripMediaFiles.LOCAL_FILE_BYTES, TripMediaFiles.LOCAL_TOTAL_BYTES - total), directory) }
                 }
                 require(count > 0) { "빈 파일은 연결할 수 없습니다." }
-                currentCoroutineContext().ensureActive()
-                check(pending.renameTo(target)) { "사진을 보관하지 못했습니다." }
+                // Copy first, then wait for any analysis to finish. No Room transaction spans either operation.
+                tripMemoryStore(context, trip.id).reconnect(trip.id, media.id, ::verify) {
+                    check(pending.renameTo(target)) { "사진을 보관하지 못했습니다." }
+                }
             } finally { pending.delete() }
         }
     }

@@ -63,6 +63,8 @@ internal class PlaceStories {
                    else WorldPlaces.nearby(point,6000.0)
         val best=if(subject == null) null else {
             sights.firstOrNull { it.matches(subject) }
+                ?: if (f.geographicHint && photo.locationConfidence==LocationConfidenceLevel.GPS_EXACT)
+                    WorldPlaces.buildings(point,180.0).firstOrNull { it.matches(subject) } else null
         }
         // A prediction is never used as a new GPS fix or visit name.
         if (best!=null) return Scene(role,subject,true,best.name)

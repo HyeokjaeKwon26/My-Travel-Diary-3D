@@ -187,15 +187,16 @@ fun ExportVideoDialog(
         }
     }
     val cut = timings?.get(selectedProfile)
+    val lengthWarning = cut?.takeIf { it.error == null }?.let { filmLengthWarning(it.seconds) }
     val budget by key(cut, resolution, fps, includeMusic, exportState == VideoExportState.Idle) {
         produceState<FilmBudget?>(null) {
-            if (cut != null && exportState == VideoExportState.Idle)
+            if (cut != null && lengthWarning == null && exportState == VideoExportState.Idle)
                 value = withContext(Dispatchers.IO) { FilmBudget.read(context,resolution,fps,includeMusic,cut.seconds) }
         }
     }
     val missing by key(cut?.sources) {
         produceState<Int?>(null) {
-            if (cut != null) value = withContext(Dispatchers.IO) { FilmBudget.unavailable(context,cut.sources) }
+            if (cut != null && lengthWarning == null) value = withContext(Dispatchers.IO) { FilmBudget.unavailable(context,cut.sources) }
         }
     }
     val preset = remember { context.getSharedPreferences("movie-style",0) }
@@ -322,6 +323,7 @@ fun ExportVideoDialog(
                                                 }) { Text("불러오기") }
                                             }
                                             if (cut?.error != null) Text(cut.error, color = MaterialTheme.colorScheme.error)
+                                            if (lengthWarning != null) Text(lengthWarning, color = MaterialTheme.colorScheme.error)
                                             Panel {
                                                 ThemePicker(movieTheme, true) {
                                                     movieTheme = it
@@ -379,7 +381,7 @@ fun ExportVideoDialog(
                                                 StudioSwitch("위에서 내려다보기", "카메라가 회전하지 않고 위에서 경로를 따라갑니다. 길이 겹치는 시내나 급커브에서 유용합니다.", aerial) { aerial = it }
                                             StudioSwitch("지도 모션 블러", "이동 중인 지도를 두 번 그려 빠른 움직임을 부드럽게 합니다. 사진과 자막은 선명하게 유지합니다. 제작 시간이 늘어납니다.", cinematic) { cinematic = it }
                                                     StudioSwitch("배경 음악", "여정에 맞춰 음악을 넣습니다.", includeMusic) { includeMusic = it }
-                                            if (includeMusic) StudioSwitch("음악에 맞춰 사진 전환", "배경 음악에서 강한 소리가 나는 지점에 맞춰 사진 길이를 최대 0.18초 조정합니다. 직접 정한 길이는 유지합니다.", followMusic) { followMusic = it }
+                                            if (includeMusic) StudioSwitch("음악에 맞춰 사진 전환", "사진이 겹쳐 바뀌는 순간을 음악의 강한 소리에 맞춥니다. 자동으로 정한 사진 길이만 최대 0.18초 조정합니다.", followMusic) { followMusic = it }
                                                 HorizontalDivider(color = Atlas.rule)
                                                 StudioSwitch("집·직장과 주소 가리기", "영상에서 이름을 가립니다. 이동 경로와 사진은 표시됩니다.", generalizeHomeAddress) { generalizeHomeAddress = it }
                                                 if (generalizeHomeAddress) {
@@ -437,7 +439,7 @@ fun ExportVideoDialog(
                         Button(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)
                             .fillMaxWidth().heightIn(min = 50.dp)
                             .testTag("studio.action"), shape = RoundedCornerShape(16.dp),
-                            enabled = state != VideoExportState.Idle || (cut != null && cut.error == null && missing == 0 && budget?.short == false && resolution in options),
+                            enabled = state != VideoExportState.Idle || (cut != null && cut.error == null && lengthWarning == null && missing == 0 && budget?.short == false && resolution in options),
                             onClick = {
                                 when (state) {
                                     VideoExportState.Idle -> create()

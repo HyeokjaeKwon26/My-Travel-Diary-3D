@@ -62,6 +62,35 @@ class TripMemoryStore(
 
     internal fun snapshot(id: String) = readSnapshot(file(id))
 
+    /** Reconnecting changes the resolved bytes, not the original gallery URI stored in Room.
+     * Invalidate before publishing the file. If interrupted, the next open can only do extra work.
+     * A mismatched entry forces analysis even if a UI caller retained old visualFeatures. */
+    internal suspend fun reconnect(id: String, mediaId: String, verify: suspend () -> Unit,
+                                   install: () -> Unit) = writer(id).withLock {
+        val target = file(id)
+        val previous = if (target.exists()) checkNotNull(readSnapshot(target)) {
+            "저장된 사진 분석 기록을 읽을 수 없습니다. 다시 시도하세요."
+        } else null
+        val temp = previous?.let { File.createTempFile("reconnect-", ".tmp", directory) }
+        try {
+            if (previous != null && temp != null) {
+                val changed = previous.copy(inputKey = "", selections = emptyMap(),
+                    photos = previous.photos + (mediaId to SavedPhotoFeatures("", null)))
+                temp.writeText(json.encodeToString(changed))
+            }
+            verify()
+            currentCoroutineContext().ensureActive()
+            if (temp != null) Files.move(temp.toPath(), target.toPath(),
+                StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            try {
+                install()
+            } finally {
+                PhotoHistory.clear(directory, id)
+                com.traveler.feature.home.LibraryIndex.changed(id)
+            }
+        } finally { temp?.delete() }
+    }
+
     internal suspend fun publish(id: String, value: TripMemorySnapshot, db: TravelerDatabase,
                                  transaction: suspend (() -> Unit) -> Unit) = writer(id).withLock {
         directory.mkdirs()
@@ -116,7 +145,7 @@ class TripMemoryStore(
             val inputModel = trip.memoryRenderModel()
             val taste = preferences().toSortedMap()
             val input = buildList {
-                add("world-story-105")
+                add("world-story-12b")
                 if (taste.isNotEmpty()) add(taste.toString())
                 add(trip.startDateIso); add(trip.endDateIso)
                 inputModel.visits.sortedBy { it.id }.forEach { v ->

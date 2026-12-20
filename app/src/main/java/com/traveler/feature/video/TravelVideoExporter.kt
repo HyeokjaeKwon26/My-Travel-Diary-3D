@@ -110,6 +110,7 @@ object TravelVideoExporter {
         val safeModel = if (generalizeHomeAddress) com.traveler.feature.video.ExportPrivacy.generalize(renderModel) else renderModel
         val safeTrip = titleForExport(trip, generalizeHomeAddress)
         val timeline = buildExportTimeline(safeTrip, safeModel, profile, includeMusic && followMusic)
+        filmLengthWarning(timeline.totalStoryDurationSeconds)?.let { error(it) }
         if (renderModel.hasExplicitCut) {
             val expected = requireNotNull(renderModel.photoSelections).getValue(profile.name).map { it.mediaId }.toSet()
             check(timeline.photoMoments.map { it.mediaId }.toSet() == expected) {
@@ -137,7 +138,7 @@ object TravelVideoExporter {
             streetCacheDirectory = frozenMaps,
             tripStartDateIso = trip.startDateIso, mapTheme = mapTheme
         ).also { it.environment=environment; it.cinematic = cinematic; it.aerial = aerial }
-        val verification = FilmVerification.from(timeline)
+        val verification = FilmVerification.from(timeline,spec.fps)
         renderer.verification = verification
         val tempDir = getExportTempDir(context)
         val sanitizedTitle = trip.title.replace(Regex("[^a-zA-Z0-9_-]"), "_")

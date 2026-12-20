@@ -103,8 +103,17 @@ class SceneGeometry(val model: TravelMapRenderModel, val timeline: TravelStoryTi
                 ep.segment.geometryProvenance.name.contains("INTERPOLAT") ||
                 (ep.segment.simplifiedPoints.size < 2 && ep.segment.rawPoints.size < 2))
     }
+    private val routeNumbers=IntArray(timeline.episodes.size) { -1 }.also { index ->
+        routes.forEachIndexed { i,route -> index[route.episodeIndex]=i }
+    }
+    internal fun routeIndex(state: TravelPlaybackState?): Int {
+        val segment=state?.currentSegment ?: return -1
+        val slot=routeNumbers.getOrNull(state.episodeIndex) ?: return -1
+        return if (slot>=0 && routes[slot].id==segment.id) slot else -1
+    }
+
     private fun bracket(state: TravelPlaybackState): Pair<SceneRoute, Pair<Int, Double>>? {
-        val route = routes.firstOrNull { it.episodeIndex == state.episodeIndex && it.id == state.currentSegment?.id } ?: return null
+        val route = routes.getOrNull(routeIndex(state)) ?: return null
         if (route.xyz.size < 2) return null
         val f = ((state.storyTimeMs-route.startMs).toDouble()/max(1,route.endMs-route.startMs)).coerceIn(0.0,1.0)
         val target = (state.routeFraction ?: (f*f*(3-2*f))) * route.distances.last()

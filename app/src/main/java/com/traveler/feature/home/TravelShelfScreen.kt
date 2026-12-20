@@ -63,10 +63,14 @@ internal fun TravelShelfScreen(viewModel: HomeViewModel, trips: List<Trip>,
     }
     val grid = rememberLazyGridState()
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
-    val results by produceState(emptyList<ShelfDay>(), index, query, year, filter) {
+    val today = remember { java.time.LocalDate.now() }
+    val interpretation = remember(query,today) { MemoryQuery(query,today).interpretation.distinct() }
+    val results by produceState(emptyList<ShelfDay>(), index, query, year, filter, today) {
         val catalog = index
-        value = withContext(Dispatchers.Default) { catalog?.search(query, year, filter).orEmpty() }
+        value = withContext(Dispatchers.Default) { catalog?.search(query, year, filter,today).orEmpty() }
     }
+    LaunchedEffect(query,year,filter) { grid.scrollToItem(0) }
+    val memories = remember(index,today) { index?.rediscover(today).orEmpty() }
     val selected = remember(draft.ids, index) { draft.ids.mapNotNull { index?.byId?.get(it) } }
     val current = draft.copy(ids = selected.map { it.id })
     val limit = PhotoExhibition.MAX_CHAPTERS
@@ -137,8 +141,27 @@ internal fun TravelShelfScreen(viewModel: HomeViewModel, trips: List<Trip>,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                     leadingIcon = { Icon(Icons.Default.Search, null) },
                     trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Default.Close, "검색어 지우기") } },
-                    placeholder = { Text("장소 · 날짜 · 글 · 파일명 · 인물 · 음식", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    placeholder = { Text("작년 여름 바다 · 장소 · 글 · 파일명", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     shape = RoundedCornerShape(16.dp))
+                if (query.isEmpty() && year==null && filter==ShelfFilter.ALL && memories.isNotEmpty()) {
+                    LazyRow(contentPadding=PaddingValues(horizontal=16.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        items(memories, key={it.id}) { day ->
+                            Row(Modifier.width(258.dp).clip(RoundedCornerShape(14.dp)).background(fern.copy(alpha=.09f))
+                                .clickable { open(day.tripId, day.chapter.key) }.padding(9.dp),
+                                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                                day.chapter.spread.firstOrNull()?.let { BookImage(it, Modifier.size(54.dp).clip(RoundedCornerShape(8.dp)), true) }
+                                Column {
+                                    Text("지난 이맘때  ·  ${day.chapter.dateLabel}", color=fern,style=MaterialTheme.typography.labelSmall)
+                                    Text(day.chapter.heading, maxLines=1,overflow=TextOverflow.Ellipsis, fontWeight=FontWeight.SemiBold)
+                                    Text(day.tripTitle, maxLines=1, overflow=TextOverflow.Ellipsis, style=MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
+                } else if (interpretation.isNotEmpty()) {
+                    Text(interpretation.joinToString(" · "),color=fern,style=MaterialTheme.typography.labelMedium,
+                        modifier=Modifier.padding(horizontal=18.dp),maxLines=1,overflow=TextOverflow.Ellipsis)
+                }
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     item {

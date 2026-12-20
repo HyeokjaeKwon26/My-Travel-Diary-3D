@@ -5,6 +5,9 @@ import com.traveler.feature.video.FilmDrafts
 import com.traveler.feature.video.FilmEdit
 import android.net.Uri
 import com.traveler.core.model.*
+import com.traveler.core.media.TripMediaFiles
+import com.traveler.core.media.fastDigestHex
+import kotlinx.coroutines.sync.withLock
 import com.traveler.core.common.geo.GeoPoint
 import com.traveler.core.database.TravelerDatabase
 import com.traveler.data.repository.TripRepositoryImpl
@@ -31,17 +34,32 @@ object TripArchive {
         (context.contentResolver.openOutputStream(uri,"wt") ?: error("Cannot write backup")).use { it.write(bytes) }
         com.traveler.core.media.BackupCatalog.recordJson(context,trip.id)
     }
-    suspend fun restore(context:Context,uri:Uri,restoreId:String = UUID.randomUUID().toString(),progress:(Int)->Unit = {}):String=withContext(Dispatchers.IO) {
+    suspend fun restore(context:Context,uri:Uri,restoreId:String = UUID.randomUUID().toString(),progress:(Int)->Unit = {}):String =
+        restoreChecked(context, uri, restoreId, null, progress)
+
+    internal suspend fun restoreChecked(context: Context, uri: Uri, restoreId: String, expectedDigest: String?,
+                                        progress: (Int) -> Unit = {}): String = withContext(Dispatchers.IO) {
         require(runCatching { UUID.fromString(restoreId).toString() == restoreId }.getOrDefault(false))
         if (TripRepositoryImpl(TravelerDatabase.getDatabase(context)).getTripById(restoreId) != null) return@withContext restoreId
         val zipped = (context.contentResolver.openInputStream(uri) ?: error("Cannot open backup")).use {
             it.read() == 0x50 && it.read() == 0x4b
         }
-        if (zipped) return@withContext com.traveler.core.media.PortableTripArchive.restore(context, uri, ::validate, restoreId, progress)
+        if (zipped) return@withContext com.traveler.core.media.PortableTripArchive.restoreChecked(context, uri, ::validate, restoreId, expectedDigest, progress)
         val bytes=(context.contentResolver.openInputStream(uri) ?: error("Cannot open backup")).use { input ->
             val out=java.io.ByteArrayOutputStream();val buffer=ByteArray(8192)
-            while(true) { val n=input.read(buffer);if(n<0) break;require(out.size()+n<=MAX) { "Backup exceeds 32 MB" };out.write(buffer,0,n) }
+            while(true) {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                val n=input.read(buffer)
+                if(n<0) break
+                require(out.size()+n<=MAX) { "Backup exceeds 32 MB" }
+                out.write(buffer,0,n)
+            }
             out.toByteArray()
+        }
+        if (expectedDigest != null) {
+            check(java.security.MessageDigest.getInstance("SHA-256").digest(bytes).fastDigestHex() == expectedDigest) {
+                "선택 후 백업 파일이 바뀌었습니다. 다시 선택하세요."
+            }
         }
         val archive=Json.decodeFromString<JourneyArchive>(bytes.toString(Charsets.UTF_8))
         require(archive.format in setOf("MyTravelDiary", "MyTravelDiary3D") && archive.version==1) { "Unsupported backup format" }
@@ -49,9 +67,13 @@ object TripArchive {
         // A new id prevents an imported backup from replacing a saved journey.
         val trip=com.traveler.core.media.PortableTripArchive.remap(archive.trip, restoreId)
         kotlinx.coroutines.currentCoroutineContext().ensureActive()
-        withContext(kotlinx.coroutines.NonCancellable) {
-            FilmDrafts(context, restoreId).restoreWith(archive.movieDrafts) {
-                TripRepositoryImpl(TravelerDatabase.getDatabase(context)).saveTrip(trip)
+        TripMediaFiles.lock.withLock {
+            val repo = TripRepositoryImpl(TravelerDatabase.getDatabase(context))
+            if (repo.getTripById(restoreId) != null) return@withLock
+            withContext(kotlinx.coroutines.NonCancellable) {
+                FilmDrafts(context, restoreId).restoreWith(archive.movieDrafts) {
+                    repo.saveTrip(trip)
+                }
             }
         }
         trip.id

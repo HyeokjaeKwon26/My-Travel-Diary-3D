@@ -295,7 +295,7 @@ fun TravelDiaryScreen(
                                     DiaryIndex(trip) { targetRow = it }
                                     TripSummaryHeader(trip)
                                     PlaceJournal(trip,viewModel::refreshMemories,viewModel::openPhotoDetail) { day, lang -> editingDay=day; draftLanguage=lang }
-                                    DiaryPhotoReview(trip, viewModel::openPhotoDetail)
+                                    DiaryPhotoReview(trip, { viewModel.loadTrip(trip.id) }, viewModel::openPhotoDetail)
                                     PhotoCurationPanel(trip) { viewModel.openPhotoDetail(it) }
                                     if (currentBook != null && currentBook.chapters.isNotEmpty()) {
                                         PhotoBookButton(currentBook) { bookOpen = true }

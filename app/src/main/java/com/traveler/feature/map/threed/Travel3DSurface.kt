@@ -62,6 +62,8 @@ fun Travel3DSurface(scene: SceneGeometry, state: TravelPlaybackState?, calm: Boo
     }
     val frameRequest=remember(surface) { FrameRequest(surface) { bridge.quality.frameIntervalMs } }
     DisposableEffect(frameRequest) { onDispose { frameRequest.cancel() } }
+    // The GL layer is drawn on demand. Redraw on selection or a change in Compose size.
+    androidx.compose.runtime.LaunchedEffect(frameRequest, diary?.viewport) { frameRequest.request() }
     key(surface) {
         AndroidView(factory={surface},modifier=modifier,update={
             bridge.ecology=ecology
