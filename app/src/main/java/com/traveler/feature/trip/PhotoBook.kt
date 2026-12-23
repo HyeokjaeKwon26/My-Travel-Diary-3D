@@ -1,11 +1,14 @@
 package com.traveler.feature.trip
 
 import com.traveler.core.common.geo.OfflineCityResolver
+import com.traveler.feature.video.ExportPrivacy
+import com.traveler.feature.atlas.PhotoShield
 import com.traveler.core.media.RepresentativeMediaSelector
 import com.traveler.core.model.MediaItem
 import com.traveler.core.model.ChapterEdit
 import com.traveler.core.model.Trip
 import com.traveler.core.model.resolvedSubtitle
+import com.traveler.core.model.displayRoute
 import com.traveler.core.model.TripDayItem
 import com.traveler.core.model.Visit
 import java.util.Locale
@@ -20,7 +23,8 @@ internal data class BookChapter(
     val distanceMeters: Double?,
     val media: List<MediaItem>,
     val spread: List<MediaItem>,
-    val edit: ChapterEdit = ChapterEdit()
+    val edit: ChapterEdit = ChapterEdit(),
+    val exportPlaces: List<String> = places.filter { ExportPrivacy.label(it) != "Private place" }
 ) {
     val dateLabel get() = if (dayNumber == null) "날짜 미확인" else key
     val heading get() = edit.title.ifBlank { places.firstOrNull() ?: dayNumber?.let { "여행 ${it}일째" } ?: "날짜 미확인" }
@@ -43,16 +47,18 @@ internal class PhotoBook(val trip: Trip, val chapters: List<BookChapter>) {
     val subtitle = trip.resolvedSubtitle()
     val cover = coverFor(chapters)
 
-    fun coverFor(selection: List<BookChapter>): MediaItem? {
+    fun coverFor(selection: List<BookChapter>, selectedOnly:Boolean = false): MediaItem? {
         val explicit = trip.bookEdits.coverId
-        if (explicit != null) chapters.forEach { chapter -> chapter.media.firstOrNull { it.id == explicit }?.let { return it } }
+        if (explicit != null) (if (selectedOnly) selection else chapters).forEach { chapter -> chapter.media.firstOrNull { it.id == explicit }?.let { return it } }
         return selection.mapNotNull { it.spread.firstOrNull() }.maxByOrNull(RepresentativeMediaSelector::scorePhoto)
     }
 
     companion object {
-        fun from(trip: Trip): PhotoBook {
+        fun from(source: Trip): PhotoBook {
+            val trip = source.displayRoute()
             val seen = hashSetOf<String>()
             val names = mutableMapOf<String, String?>()
+            val shield = PhotoShield(trip)
             val chapters = buildList {
                 // One trip header, followed by each day header and its diary rows.
                 var row = 1
@@ -87,7 +93,9 @@ internal class PhotoBook(val trip: Trip, val chapters: List<BookChapter>) {
                             names[visit.id]
                         }.distinct()
                         add(BookChapter(day.dateIso, day.dayIndex, row, places, visits.size,
-                            day.totalDistanceMeters, unique, spread(unique, edit), edit))
+                            day.totalDistanceMeters, unique, spread(unique, edit), edit,
+                            visits.values.filter { !shield.hidden(it) && (it.placeName.isNullOrBlank() || BookRoute.publishable(it)) && ExportPrivacy.label(it) != "Private place" }
+                                .mapNotNull { names[it.id] }.distinct().filter { ExportPrivacy.label(it) != "Private place" }))
                     }
                     row += 1 + day.items.size
                 }

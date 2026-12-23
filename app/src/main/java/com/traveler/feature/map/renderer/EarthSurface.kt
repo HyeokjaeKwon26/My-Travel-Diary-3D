@@ -1,6 +1,11 @@
 package com.traveler.feature.map.renderer
 
 import android.content.Context
+import com.traveler.core.common.geo.WebMercator
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import android.graphics.*
 import android.util.LruCache
 import com.traveler.feature.map.JourneyTheme
@@ -101,11 +106,30 @@ internal class EarthSurface(context:Context,val style:JourneyTheme) {
             override fun sizeOf(key:Int,value:Bitmap)=value.allocationByteCount
         }
         fun trim()=cache.evictAll()
+
+        // A private shader instance keeps the live camera untouched. At most four 256px tiles
+        // enter the existing capped cache. No request, location or activity outlives the effect.
+        suspend fun prime(context:Context,model:TravelMapRenderModel,theme:JourneyTheme) {
+            if (theme.styled) return
+            val origin = model.segments.firstOrNull()?.startPoint ?: model.visits.firstOrNull()?.location ?: return
+            withContext(Dispatchers.IO) {
+                val point = WebMercator.project(origin)
+                val scratch = EarthSurface(context.applicationContext,theme)
+                currentCoroutineContext().ensureActive()
+                scratch.shader(128,128,point.x-.001,point.y-.001,64000.0,64000.0)
+                currentCoroutineContext().ensureActive()
+                scratch.survey.prime()
+            }
+        }
         @Volatile private var offsets:LongArray?=null
         private fun directory(assets:android.content.res.AssetManager)=offsets ?: synchronized(this) {
             offsets ?: DataInputStream(assets.open(FILE).buffered()).use { input ->
                 if(input.readInt()!=0x45415231) throw IOException("Unknown map texture")
-                LongArray(10922) { input.readLong() }
+                val entries = LongArray(10922)
+                val buffer = ByteArray(entries.size * 8)
+                input.readFully(buffer)
+                ByteBuffer.wrap(buffer).asLongBuffer().get(entries)
+                entries
             }.also { offsets=it }
         }
     }

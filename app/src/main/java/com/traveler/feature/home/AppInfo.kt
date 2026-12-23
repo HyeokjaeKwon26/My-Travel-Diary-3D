@@ -54,8 +54,9 @@ internal fun AppInfoTitle(onCheckUpdate: () -> Unit) {
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Surface(shape = RoundedCornerShape(14.dp), color = Atlas.deep) {
-                                    Image(painterResource(R.drawable.ic_launcher_foreground),
-                                        contentDescription = null, modifier = Modifier.size(50.dp))
+                                    // The launcher wraps this PNG in an inset drawable, which Compose cannot decode.
+                                    Image(painterResource(R.drawable.launcher_folded_map),
+                                        contentDescription = null, modifier = Modifier.size(50.dp).padding(5.dp))
                                 }
                                 Column {
                                     Text(appName, style = MaterialTheme.typography.titleLarge,

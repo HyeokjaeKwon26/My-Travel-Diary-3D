@@ -1,5 +1,7 @@
 package com.traveler.feature.atlas
 
+import com.traveler.core.model.displayRoute
+
 import android.content.Context
 import com.traveler.core.common.geo.GeoPoint
 import com.traveler.core.common.geo.GeodesicUtils
@@ -98,7 +100,8 @@ internal data class TravelArchive(val days: List<AtlasDay>, val failed: Int = 0)
             }.getOrDefault(if (i < n/2) segment.startPoint else segment.endPoint) }
         }
 
-        fun index(trip: Trip, taste: Map<String,Int>, resolve: (MediaItem) -> MediaItem = { it }): List<AtlasDay> {
+        fun index(source: Trip, taste: Map<String,Int>, resolve: (MediaItem) -> MediaItem = { it }): List<AtlasDay> {
+            val trip = source.displayRoute()
             val byDate = trip.days.associateBy { it.dateIso }
             val shield = PhotoShield(trip)
             return PhotoBook.from(trip).chapters.map { chapter ->

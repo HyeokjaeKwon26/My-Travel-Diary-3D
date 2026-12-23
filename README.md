@@ -1,22 +1,46 @@
 # My Travel Diary 3D
 
-**한국어** · [English](README.en.md) · Android 8.0 이상 · **12.0.1**
+**한국어** · [English](README.en.md) · Android 8.0 이상 · **13.0.0**
 
 휴대폰 사진이나 Google 지도 타임라인으로 여행 일기를 만드세요. 입체 지형 위에서 지나온 길을 다시 따라가고, 여러 여행에서 고른 사진을 한 권의 화보나 음악이 흐르는 영상으로 남길 수 있습니다.
 
-**[범용 APK 다운로드](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v12.0.1/My-Travel-Diary-3D-12.0.1-universal.apk)** · [ARM64용 APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v12.0.1/My-Travel-Diary-3D-12.0.1-arm64-v8a.apk) · [12.0.1 변경 사항](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v12.0.1) · [설치와 사용법](docs/INSTALLATION_3D.md) · [문제 신고](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
+**[범용 APK 다운로드](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v13.0.0/My-Travel-Diary-3D-13.0.0-universal.apk)** · [ARM64용 APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v13.0.0/My-Travel-Diary-3D-13.0.0-arm64-v8a.apk) · [13.0.0 변경 사항](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v13.0.0) · [설치와 사용법](docs/INSTALLATION_3D.md) · [문제 신고](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
 
 기종을 모르면 범용 APK를 선택하세요. 이미 3D를 사용 중이라면 앱을 지우지 말고 설치 화면에서 **업데이트**를 누르세요.
 
-**12.0.1** · 홈 화면에서 살구색 배경에 산과 강이 솟아오른 입체 지도로 3D 앱을 찾을 수 있습니다. [2D와 3D 아이콘 비교](docs/screenshots/12.0.1/launcher.png)
+<img src="docs/screenshots/13.0.0/playback.png" width="950" alt="Grand Canyon · 3D 13.0.0" />
 
-**12.0.0** · 기본 지도에서 산맥과 강, 도로를 따라가 보세요. 여정 재생과 영상 제작에서 자연 지형, 위성 지도, 위성 + 도로, 시네마를 각각 고를 수 있습니다. [지도 자료와 해상도](docs/earth-surface.md)
+*Android 16에서 3D 13.0.0으로 그랜드 캐니언 예시 여행을 재생한 화면입니다.* [지도 자료와 해상도](docs/earth-surface.md)
 
-<img src="docs/screenshots/12.0.0/playback.png" width="950" alt="My Travel Diary 3D에서 그랜드 캐니언 예시 경로를 재생하는 화면" />
+## 13.0.0에서 달라진 점
 
-*Android 에뮬레이터에서 3D 12.0.0의 기본 지도로 그랜드 캐니언 예시 여행을 재생한 화면입니다. [보스턴·나이아가라 여행 일기](docs/screenshots/12.0.0/diary.png) · [검증 기록](docs/validation/12.0.0/README.md). 아래 사용 예시는 10.0.0 화면입니다.*
+- **여정 다듬기**에서 방문지를 숨기거나 같은 날의 앞 방문지와 합치세요. 변경 결과를 보고 적용할 수 있습니다. 사진은 그대로 보관하며 **원본 경로로 되돌리기**로 편집을 취소할 수 있습니다.
+- **오프라인 준비**에서 휴대폰에 저장된 항목을 확인하세요. **한 번에 준비**를 누르면 보관할 수 있는 사진과 지역 자료를 모읍니다. 경로 상세 지도는 따로 저장하세요.
+- **사진책과 사진전**에서 방문 장소명과 지도를 켜면 위치를 반올림한 뒤 방문 순서대로 연결한 요약 지도가 들어갑니다. 앱이 감지한 사적 장소는 제외합니다. 공유하기 전에 사진과 글에 담긴 개인정보도 확인하세요.
 
-## 10.0.0에서 사진을 다시 고르는 법
+<table>
+<tr><th width="33%">방문지 합치기</th><th width="33%">오프라인 준비</th><th width="33%">사진책의 요약 지도</th></tr>
+<tr><td valign="top"><img src="docs/validation/13.0.0/editor.png" width="300" alt="방문지 합치기" /></td><td valign="top"><img src="docs/validation/13.0.0/offline.png" width="300" alt="오프라인 준비" /></td><td valign="top"><img src="docs/validation/13.0.0/route.png" width="300" alt="사진책의 요약 지도" /></td></tr>
+</table>
+
+앱 정보 창에서 아이콘을 불러올 때 앱이 종료되던 문제도 고쳤습니다.
+
+### 12.0.1과 비교한 재생 시간
+
+| 첫 프레임 | 전체 프레임 중앙값 | 느린 쪽 5%의 경계값 |
+| --- | --- | --- |
+| 643.58 → 573.04 ms | 7.78 → 4.86 ms | 33.83 → 11.18 ms |
+
+Android 16 에뮬레이터에서 버전별로 6회씩 번갈아 실행해 1·4·8배속을 합쳐 각각 648프레임을 측정했습니다. 첫 프레임은 여섯 번의 중앙값이며, 측정 시간에는 화면을 읽는 과정도 포함합니다. 휴대폰에서는 기종에 따라 달라집니다. [검증 방법과 결과](docs/validation/13.0.0/README.md) · [측정값](docs/validation/13.0.0/metrics.json)
+
+PC 부하가 달라진 추가 4회에서는 중앙값이 15.87 → 8.56 ms, P95가 83.31 → 42.38 ms였습니다. [추가 실행 표본](docs/validation/13.0.0/frames/confirm3-2-B.csv)
+
+<table>
+<tr><th width="33%">여행 서재</th><th width="33%">새 여행</th><th width="33%">여행 일기</th></tr>
+<tr><td valign="top"><img src="docs/screenshots/13.0.0/home.png" width="300" alt="여행 서재" /></td><td valign="top"><img src="docs/screenshots/13.0.0/import.png" width="300" alt="새 여행" /></td><td valign="top"><img src="docs/screenshots/13.0.0/diary.png" width="300" alt="여행 일기" /></td></tr>
+</table>
+
+## 사진을 다시 고르는 법
 
 일기의 **사진 다시 고르기**를 열면 기존 분석을 쓸 수 있는 사진과 명소만 더 확인할 사진이 몇 장인지 미리 볼 수 있습니다.
 
@@ -32,11 +56,6 @@
 
 인물이나 명소를 더 자세히 확인하려면 **작업 → 여행별 일반 재분석 · 전체 재구성**에서 여행을 고르고 **정밀 분석**을 켜세요. 간편 검사로 넘어간 사진도 다시 살펴봅니다. 기존 여행을 새로 만들 필요는 없습니다.
 
-<table>
-<tr><th>여행 서재</th><th>여행 일기</th><th>정밀 분석</th></tr>
-<tr><td width="33%"><img src="docs/screenshots/10.0.0/home.png" width="300" alt="여행 서재" /></td><td width="33%"><img src="docs/screenshots/10.0.0/journal.png" width="300" alt="여행 일기" /></td><td width="33%"><img src="docs/screenshots/10.0.0/precision.png" width="300" alt="정밀 분석" /></td></tr>
-</table>
-
 같은 장소에서 연속으로 찍은 사진은 분석용 이미지까지 같을 때만 결과를 공유합니다. 표정이나 구도가 달라지면 따로 검사합니다. 중간에 멈췄다면 **작업 → 완료된 항목 유지하고 다시 시작**을 누르세요. 전체 여행을 분석하다 멈춘 경우에는 서재의 **이어하기**를 선택하세요.
 
 [9.0.0과 비교한 분석 시간·사진 선정·명소 인식 결과](docs/VERIFICATION_10_0.md)
@@ -45,10 +64,7 @@
 
 **새 여행**에서 사진 또는 타임라인을 선택하세요. 사진만 가져오면 촬영일로 묶고 GPS가 있는 지점을 이은 추정 경로를 만듭니다. 시차 정보가 없는 사진은 촬영지의 시간대를 적용할 수 있습니다. 화면 아래 예시 여행으로 먼저 체험해 보세요.
 
-<table>
-<tr><th>여행 만들기</th><th>사진 다시 고르기</th><th>작업 기록</th></tr>
-<tr><td width="33%"><img src="docs/screenshots/10.0.0/import.png" width="300" alt="여행 만들기" /></td><td width="33%"><img src="docs/screenshots/10.0.0/modes.png" width="300" alt="사진 다시 고르기" /></td><td width="33%"><img src="docs/screenshots/10.0.0/tasks.png" width="300" alt="작업 기록" /></td></tr>
-</table>
+<img src="docs/screenshots/13.0.0/names.png" width="300" alt="여행 제목과 부제 추천" />
 
 ## 기존 여행에서 빠진 사진 찾기
 
@@ -69,19 +85,11 @@
 
 3D에서는 지형을 그리는 해상도가 달라져도 재생 화면의 크기는 유지됩니다. 영상 설정의 **지도 준비 상태**에서 구간마다 최대 다섯 지점의 상세 자료를 확인할 수 있습니다.
 
-<table>
-<tr><th>지도 설정</th><th>지도 테마</th><th>영상 만들기</th></tr>
-<tr><td width="33%"><img src="docs/screenshots/10.0.0/settings.png" width="300" alt="지도 설정" /></td><td width="33%"><img src="docs/screenshots/10.0.0/themes.png" width="300" alt="지도 테마" /></td><td width="33%"><img src="docs/screenshots/10.0.0/export.png" width="300" alt="영상 만들기" /></td></tr>
-</table>
+<img src="docs/screenshots/13.0.0/movie.png" width="300" alt="영상 제작 설정" />
 
 **장면 편집 → 여행 검토**에서 금색 점을 눌러 확인할 장면으로 이동하세요. **추천 시간으로 미리보기**를 누르면 직접 정한 사진 길이는 유지한 채 나머지 사진의 전환을 확인할 수 있습니다. **사진책에도 반영**을 켜면 자동으로 구성한 날짜에만 하루 최대 3장을 저장합니다.
 
 **음악에 맞춰 사진 전환**을 켜면 기본 음악에서 소리가 강해지는 지점에 맞춰 사진 길이를 최대 0.18초 조정합니다. 동영상 클립과 직접 지정한 사진 길이는 유지합니다.
-
-<table>
-<tr><th>장면 편집</th><th>여행 검토</th><th>공개 전 위치 보호</th></tr>
-<tr><td width="33%"><img src="docs/screenshots/10.0.0/editor.png" width="300" alt="장면 편집" /></td><td width="33%"><img src="docs/screenshots/10.0.0/review.png" width="300" alt="여행 검토" /></td><td width="33%"><img src="docs/screenshots/10.0.0/public.png" width="300" alt="공개 전 위치 보호" /></td></tr>
-</table>
 
 **보호 구역 설정 · 위치 없는 사진 상영본**을 열어 공개할 사진을 검토하세요. **공개 전 위치 보호**는 출발지, 도착지, 집·직장과 직접 고른 장소 주변을 제외합니다. 반경은 500m, 1km, 2km 중에서 선택하세요. GPS가 불확실한 사진과 동영상은 빠집니다. 공개용 사진 화보와 영상에는 지도나 장소명이 들어가지 않습니다. 사진 속 얼굴과 간판은 직접 확인하세요.
 
@@ -93,11 +101,6 @@
 2. **지도 받기**를 누르면 여행에 필요한 [해안선·호수·하천](https://github.com/HyeokjaeKwon26/My-Travel-Diary-Maps/releases/tag/charts-v1.0.0)을 저장합니다. **준비 완료** 표시는 이 자료에 해당합니다.
 3. 도로와 건물까지 보려면 **경로 상세 지도 저장**을 누르세요. 안내를 읽고 **동의하고 상세 지도 받기**를 선택하면 방문지와 주요 이동 구간을 따로 저장합니다.
 
-<table>
-<tr><th>오프라인 지도</th><th>경로 상세 지도</th><th>오프라인 재생</th></tr>
-<tr><td width="33%"><img src="docs/screenshots/10.0.0/coast.png" width="300" alt="오프라인 지도" /></td><td width="33%"><img src="docs/screenshots/10.0.0/pack.png" width="300" alt="경로 상세 지도" /></td><td width="33%"><img src="docs/screenshots/10.0.0/coastalplaying.png" width="300" alt="오프라인 재생" /></td></tr>
-</table>
-
 기본 지도와 다섯 테마는 재생과 영상 제작에 같은 지도 자료를 씁니다. 한 여행에 최대 96개 타일을 고르므로 긴 경로에는 상세 지도가 없는 곳도 있습니다. 앱 전체에 저장할 수 있는 경로 상세 지도는 128MiB입니다.
 
 경로 상세 지도를 받을 때 [OpenFreeMap](https://openfreemap.org/)에 IP 주소와 타일 좌표가 전달됩니다. 좌표 조합으로 이동 경로를 추정할 수 있습니다. **인터넷 상세 지도**는 일시정지한 화면 주변을 불러오는 별도 설정입니다.
@@ -106,26 +109,11 @@
 
 **나의 세계 지도 → 연도 → 연간 하이라이트**를 여세요. 여행이나 달이 바뀌는 곳에 새 장이 시작됩니다. 첫 네 장까지는 한 장의 포스터로도 만들 수 있습니다. 사진 순서를 바꿔 표지를 고르고, 가장자리가 어떻게 잘리는지 확인한 뒤 PNG로 저장하세요.
 
-<table>
-<tr><th>나의 세계 지도</th><th>사진과 장 순서</th><th>포스터 미리보기</th></tr>
-<tr><td width="33%"><img src="docs/screenshots/10.0.0/globe.png" width="300" alt="나의 세계 지도" /></td><td width="33%"><img src="docs/screenshots/10.0.0/album.png" width="300" alt="사진과 장 순서" /></td><td width="33%"><img src="docs/screenshots/10.0.0/poster.png" width="300" alt="포스터 미리보기" /></td></tr>
-</table>
-
 **여행 회고 쓰기**는 기기에서 분석한 사진 주제와 여행 기록을 참고해 초안을 만듭니다. 사진 중심과 월별 기록을 오가며 글을 고치고 저장하세요. 분류 결과는 틀릴 수 있습니다. 글을 만들기 위해 사진을 외부 AI 서비스에 보내지 않습니다.
-
-<table>
-<tr><th>연간 여행 통계</th><th>사진 중심 회고</th><th>월별 기록</th></tr>
-<tr><td width="33%"><img src="docs/screenshots/10.0.0/year.png" width="300" alt="연간 여행 통계" /></td><td width="33%"><img src="docs/screenshots/10.0.0/memoir.png" width="300" alt="사진 중심 회고" /></td><td width="33%"><img src="docs/screenshots/10.0.0/months.png" width="300" alt="월별 기록" /></td></tr>
-</table>
 
 ## 백업과 저장 공간
 
 **백업**에서 저장 시 검증한 날짜와 변경 여부를 확인하세요. 큰 여행은 전용 폴더에 분할 백업할 수 있습니다. 검증한 원본 조각은 다시 저장하지 않습니다. 복원할 때는 목록과 조각이 있는 폴더 전체가 필요합니다. 백업은 암호화되지 않으며 위치 정보와 원본 사진을 포함할 수 있습니다.
-
-<table>
-<tr><th>백업과 복원</th><th>분할 백업</th><th>완성 영상과 저장 공간</th></tr>
-<tr><td width="33%"><img src="docs/screenshots/10.0.0/backup.png" width="300" alt="백업과 복원" /></td><td width="33%"><img src="docs/screenshots/10.0.0/folder.png" width="300" alt="분할 백업" /></td><td width="33%"><img src="docs/screenshots/10.0.0/storage.png" width="300" alt="완성 영상과 저장 공간" /></td></tr>
-</table>
 
 ## 설치와 업데이트
 
@@ -133,7 +121,7 @@
 
 **앱 실행 시 업데이트 확인**이 켜져 있으면 온라인에서 앱을 열 때 새 버전을 확인합니다. 알림이 보이지 않으면 서재 상단의 **업데이트 확인**을 누르세요. **업데이트 다운로드 → 설치**를 누르고 Android에서 승인하면 됩니다.
 
-<img src="docs/screenshots/10.0.0/about.png" width="300" alt="앱 정보와 빌드 번호" />
+<img src="docs/screenshots/13.0.0/about.png" width="300" alt="앱 정보에서 확인한 13.0.0과 빌드 번호 99" />
 
 ## 만든이와 프로젝트
 

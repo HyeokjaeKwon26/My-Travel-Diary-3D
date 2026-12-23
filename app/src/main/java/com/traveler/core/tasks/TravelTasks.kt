@@ -79,6 +79,9 @@ object TravelTasks {
             require(task.trips.isNotEmpty()) { "분석할 여행이 없습니다." }
             require(mutable.value.none { it.blocksAnalysis(task) }) { "이미 여행 사진을 분석 중입니다." }
         }
+        if (task.kind=="OFFLINE") require(mutable.value.none { it.active && it.kind==task.kind && it.trips==task.trips }) {
+            "이미 이 여행을 준비하고 있습니다."
+        }
         require(mutable.value.none { it.active && it.operationId == task.operationId }) { "이미 재시작 중인 작업입니다." }
         require(mutable.value.count { it.active } < 10) { "진행 중인 작업을 마친 뒤 다시 시도하세요." }
         val next = (listOf(task) + mutable.value).let { list -> list.filter { it.active } + list.filterNot { it.active }.take(30) }.sortedByDescending { it.created }

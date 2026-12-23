@@ -10,6 +10,45 @@ import org.json.JSONObject
 internal class SurveyRelief(private val assets:AssetManager) {
     private val paint=Paint(Paint.FILTER_BITMAP_FLAG)
     private val rect=RectF()
+    private data class Shading(val left:Double, val right:Double, val top:Double, val bottom:Double,
+                               val bitmap:Lazy<Bitmap>) {
+        val image by bitmap
+    }
+
+    private fun packed(name:String):Shading {
+        java.io.DataInputStream(assets.open("terrain/"+name+".survey").buffered()).use { input ->
+            check(input.readInt()==0x53445231)
+            val l=input.readDouble(); val r=input.readDouble()
+            val t=input.readDouble(); val b=input.readDouble()
+            val w=input.readInt(); val h=input.readInt()
+            check(w in 1..2048 && h in 1..2048 && l<r && t<b)
+            val pixels=IntArray(w*h)
+            val block=ByteArray(16384)
+            val integers=java.nio.ByteBuffer.wrap(block).asIntBuffer()
+            var at=0
+            while (at<pixels.size) {
+                val count=minOf(integers.capacity(),pixels.size-at)
+                input.readFully(block,0,count*4)
+                integers.rewind()
+                integers.get(pixels,at,count)
+                at+=count
+            }
+            return Shading(l,r,t,b,lazyOf(Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888)))
+        }
+    }
+
+    private fun raw(name:String):Shading {
+        val grid=Grid(assets.open("terrain/"+name+".terrain.json").bufferedReader().use { JSONObject(it.readText()) })
+        return Shading(grid.left,grid.right,grid.top,grid.bottom,lazy { grid.image })
+    }
+
+    internal fun identical(name:String):Boolean {
+        val a=packed(name)
+        val b=raw(name)
+        return abs(a.top-b.top)<1e-10 && abs(a.bottom-b.bottom)<1e-10 && a.left==b.left &&
+            a.right==b.right && a.image.sameAs(b.image)
+    }
+
     private class Grid(source:JSONObject) {
         val left=(source.getDouble("west")+180)/360
         val right=(source.getDouble("east")+180)/360
@@ -53,11 +92,13 @@ internal class SurveyRelief(private val assets:AssetManager) {
             return Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888)
         }
     }
-    private fun load():List<Grid> = shared ?: synchronized(SurveyRelief::class.java) {
+    private fun load():List<Shading> = shared ?: synchronized(SurveyRelief::class.java) {
         shared ?: assets.list("terrain").orEmpty().filter { it.endsWith(".terrain.json") }.map {
-            Grid(assets.open("terrain/"+it).bufferedReader().use { src -> JSONObject(src.readText()) })
+            val name=it.removeSuffix(".terrain.json")
+            try { packed(name) } catch (_: Exception) { raw(name) }
         }.also { shared=it }
     }
+    fun prime() { load() }
     fun draw(canvas:Canvas,x:Double,y:Double,sx:Double,sy:Double,imagery:Boolean) {
         if (sx<64000.0) return
         val weight=((sx-64000.0)/150000.0).coerceIn(0.0,1.0)
@@ -70,5 +111,5 @@ internal class SurveyRelief(private val assets:AssetManager) {
             canvas.drawBitmap(grid.image,null,rect,paint)
         }
     }
-    companion object { @Volatile private var shared:List<Grid>?=null }
+    companion object { @Volatile private var shared:List<Shading>?=null }
 }

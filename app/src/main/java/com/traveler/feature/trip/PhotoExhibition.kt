@@ -46,11 +46,11 @@ internal object PhotoExhibition {
                 val label = if (collection) "CHAPTER " + (i + 1).toString().padStart(2, '0')
                     else ch.dayNumber?.let { "DAY " + it.toString().padStart(2, '0') } ?: "기록"
                 val title = ch.edit.title.takeIf { options.writing && it.isNotBlank() }
-                    ?: ch.places.firstOrNull()?.takeIf { options.places }
+                    ?: ch.exportPlaces.firstOrNull()?.takeIf { options.places }
                     ?: if (collection) "여행의 순간 ${i + 1}" else ch.dayNumber?.let { "여행 ${it}일째" } ?: "날짜 미확인"
                 val details = buildList {
                     if (options.dates && ch.dayNumber != null) add(ch.dateLabel)
-                    if (options.places) addAll(ch.places.filter { it != title })
+                    if (options.places) addAll(ch.exportPlaces.filter { it != title })
                 }.joinToString("  ·  ")
                 val pictures = ch.spread
                 for (slot in 0 until maxOf(1, pictures.size)) {
@@ -63,7 +63,7 @@ internal object PhotoExhibition {
         .replace("\"", "&quot;").replace("'", "&#39;")
 
     // All exhibitions carry the same offline track, including collections and saved HTML.
-    suspend fun render(context: Context, frames: List<ExhibitionFrame>, progress: (Int) -> Unit): File {
+    suspend fun render(context: Context, frames: List<ExhibitionFrame>, overview:com.traveler.feature.map.renderer.TravelMapRenderModel?=null, progress: (Int) -> Unit): File {
         val root = File(context.cacheDir, "exports/exhibitions").apply { mkdirs() }
         val expiry = System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000
         root.listFiles()?.filter { it.isDirectory && it.lastModified() < expiry }?.forEach { it.deleteRecursively() }
@@ -97,6 +97,16 @@ internal object PhotoExhibition {
                     if (frame.note.isNotBlank()) put("<p class=\"note\">${htmlText(frame.note)}</p>")
                     if (frame.caption.isNotBlank()) put("<p class=\"caption\">${htmlText(frame.caption)}</p>")
                     put("</div></article>\n")
+                    if (index==0 && overview!=null) {
+                        val image=BookRoute.image(context,overview)
+                        try {
+                            put("<article data-chapter=\"0\" id=\"route-overview\"><div class=\"image\"><img alt=\"여정 요약\" src=\"data:image/png;base64,")
+                            Base64OutputStream(out, Base64.NO_WRAP or Base64.NO_CLOSE).use { encoder ->
+                                check(image.compress(android.graphics.Bitmap.CompressFormat.PNG,100,encoder))
+                            }
+                            put("\" /></div><div class=\"copy\"><span class=\"label\">여정 요약</span><h2>여행의 발자취</h2></div></article>\n")
+                        } finally { image.recycle() }
+                    }
                 }
                 currentCoroutineContext().ensureActive()
                 put("<audio id=\"score\" loop preload=\"none\" src=\"data:audio/mp4;base64,")

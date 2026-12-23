@@ -39,15 +39,6 @@ class TravelVideoEncoder private constructor(
         isCancelled.set(true)
     }
 
-    private data class QueuedSample(
-        val isAudio: Boolean,
-        val data: ByteArray,
-        val offset: Int,
-        val size: Int,
-        val presentationTimeUs: Long,
-        val flags: Int
-    )
-
     suspend fun encodeToMp4(
         outputFile: File,
         width: Int = 1080,
@@ -74,7 +65,7 @@ class TravelVideoEncoder private constructor(
         var videoTrackIndex = -1
         var audioTrackIndex = -1
 
-        val pendingSamples = mutableListOf<QueuedSample>()
+        val pendingSamples = PendingFrames()
 
         try {
             val encodingJob = coroutineContext
@@ -132,15 +123,21 @@ class TravelVideoEncoder private constructor(
                 if (isReady && !isMuxerStarted) {
                     muxer.start()
                     isMuxerStarted = true
-                    for (s in pendingSamples) {
-                        val track = if (s.isAudio) audioTrackIndex else videoTrackIndex
-                        val bInfo = MediaCodec.BufferInfo().apply {
-                            set(0, s.size, s.presentationTimeUs, s.flags)
-                        }
-                        val buf = ByteBuffer.wrap(s.data, s.offset, s.size)
-                        muxer.writeSampleData(track, buf, bInfo)
+                    pendingSamples.flush { audio, data, time, flags ->
+                        val info = MediaCodec.BufferInfo().apply { set(0, data.size, time, flags) }
+                        muxer.writeSampleData(if (audio) audioTrackIndex else videoTrackIndex, ByteBuffer.wrap(data), info)
                     }
-                    pendingSamples.clear()
+                }
+            }
+
+            // Identical path during normal encoding and EOS, regardless of codec format order.
+            fun submit(audio: Boolean, data: ByteBuffer, info: MediaCodec.BufferInfo) {
+                data.limit(info.offset + info.size)
+                data.position(info.offset)
+                if (isMuxerStarted) {
+                    muxer.writeSampleData(if (audio) audioTrackIndex else videoTrackIndex, data, info)
+                } else {
+                    pendingSamples.add(audio, data, info.presentationTimeUs, info.flags)
                 }
             }
 
@@ -156,25 +153,7 @@ class TravelVideoEncoder private constructor(
                     } else if (aOutIdx >= 0) {
                         val encodedData = enc.getOutputBuffer(aOutIdx)
                         if (encodedData != null && (aBufferInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0 && aBufferInfo.size != 0) {
-                            if (isMuxerStarted) {
-                                encodedData.position(aBufferInfo.offset)
-                                encodedData.limit(aBufferInfo.offset + aBufferInfo.size)
-                                muxer.writeSampleData(audioTrackIndex, encodedData, aBufferInfo)
-                            } else {
-                                val bytes = ByteArray(aBufferInfo.size)
-                                encodedData.position(aBufferInfo.offset)
-                                encodedData.get(bytes)
-                                pendingSamples.add(
-                                    QueuedSample(
-                                        isAudio = true,
-                                        data = bytes,
-                                        offset = 0,
-                                        size = bytes.size,
-                                        presentationTimeUs = aBufferInfo.presentationTimeUs,
-                                        flags = aBufferInfo.flags
-                                    )
-                                )
-                            }
+                            submit(true, encodedData, aBufferInfo)
                         }
                         if(aBufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) audioOutputEnded=true
                         enc.releaseOutputBuffer(aOutIdx, false)
@@ -254,25 +233,7 @@ class TravelVideoEncoder private constructor(
                     } else if (vOutIdx >= 0) {
                         val encodedData = videoEncoder.getOutputBuffer(vOutIdx)
                         if (encodedData != null && (vBufferInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0 && vBufferInfo.size != 0) {
-                            if (isMuxerStarted) {
-                                encodedData.position(vBufferInfo.offset)
-                                encodedData.limit(vBufferInfo.offset + vBufferInfo.size)
-                                muxer.writeSampleData(videoTrackIndex, encodedData, vBufferInfo)
-                            } else {
-                                val bytes = ByteArray(vBufferInfo.size)
-                                encodedData.position(vBufferInfo.offset)
-                                encodedData.get(bytes)
-                                pendingSamples.add(
-                                    QueuedSample(
-                                        isAudio = false,
-                                        data = bytes,
-                                        offset = 0,
-                                        size = bytes.size,
-                                        presentationTimeUs = vBufferInfo.presentationTimeUs,
-                                        flags = vBufferInfo.flags
-                                    )
-                                )
-                            }
+                            submit(false, encodedData, vBufferInfo)
                         }
                         videoEncoder.releaseOutputBuffer(vOutIdx, false)
                     }
@@ -297,11 +258,7 @@ class TravelVideoEncoder private constructor(
                     }
                     val encodedData = videoEncoder.getOutputBuffer(outIndex)
                     if (encodedData != null && (vBufferInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0 && vBufferInfo.size != 0) {
-                        if (isMuxerStarted) {
-                            encodedData.position(vBufferInfo.offset)
-                            encodedData.limit(vBufferInfo.offset + vBufferInfo.size)
-                            muxer.writeSampleData(videoTrackIndex, encodedData, vBufferInfo)
-                        }
+                        submit(false, encodedData, vBufferInfo)
                     }
                     videoEncoder.releaseOutputBuffer(outIndex, false)
                 } else if (outIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED && videoTrackIndex<0) {
@@ -324,11 +281,7 @@ class TravelVideoEncoder private constructor(
                         }
                         val encodedData = audioEncoder.getOutputBuffer(outIndex)
                         if (encodedData != null && (aBufferInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0 && aBufferInfo.size != 0) {
-                            if (isMuxerStarted) {
-                                encodedData.position(aBufferInfo.offset)
-                                encodedData.limit(aBufferInfo.offset + aBufferInfo.size)
-                                muxer.writeSampleData(audioTrackIndex, encodedData, aBufferInfo)
-                            }
+                            submit(true, encodedData, aBufferInfo)
                         }
                         audioEncoder.releaseOutputBuffer(outIndex, false)
                     } else if(outIndex==MediaCodec.INFO_OUTPUT_FORMAT_CHANGED && audioTrackIndex<0) {

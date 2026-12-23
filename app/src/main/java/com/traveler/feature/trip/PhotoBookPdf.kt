@@ -29,7 +29,7 @@ internal object PhotoBookPdf {
     private val accent = Color.rgb(173, 88, 54)
 
     suspend fun write(context: Context, book: PhotoBook, chapters: List<BookChapter>, places: Boolean,
-                      destination: Uri, writing: Boolean = true, progress: (Int, Int) -> Unit) {
+                      destination: Uri, writing: Boolean = true, route:Boolean = false, progress: (Int, Int) -> Unit) {
         require(chapters.size in 1..CHAPTERS_PER_VOLUME) { "저장할 장을 다시 선택하세요." }
         val temp = File.createTempFile("photobook-", ".pdf", context.cacheDir)
         try {
@@ -40,7 +40,9 @@ internal object PhotoBookPdf {
                     val parts = text?.let(::splitNote).orEmpty()
                     listOf(ch to parts.firstOrNull()) + parts.drop(1).map { ch to it }
                 }
-                val total = pages.size + 1
+                val map=BookRoute.plan(book.trip,chapters.map { it.key }.toSet(),places,route)
+                val offset=if (map==null) 1 else 2
+                val total = pages.size + offset
                 for (index in 0 until total) {
                     currentCoroutineContext().ensureActive()
                     progress(index, total)
@@ -49,9 +51,17 @@ internal object PhotoBookPdf {
                         val c = page.canvas
                         c.drawColor(paper)
                         if (index == 0) cover(context, c, book, chapters, places, writing)
-                        else {
-                            val (ch, note) = pages[index - 1]
-                            if (index > 1 && pages[index - 2].first.key == ch.key) {
+                        else if (index==1 && map!=null) {
+                            label(c, "여행의 발자취", 36, 64, 520, 34, ink, serif=true)
+                            label(c, "방문지 "+map.visits.size+"곳  ·  이동 순서", 36, 126, 520, 15, accent)
+                            val image = BookRoute.image(context,map)
+                            try { c.drawBitmap(image,null,Rect(36,184,559,547),Paint(Paint.FILTER_BITMAP_FLAG)) }
+                            finally { image.recycle() }
+                            label(c, map.visits.joinToString("   →   ") { it.placeName.orEmpty() },
+                                36,582,523,17,ink,6,serif=true)
+                        } else {
+                            val (ch, note) = pages[index - offset]
+                            if (index > offset && pages[index - offset - 1].first.key == ch.key) {
                                 label(c, ch.dateLabel, 36, 40, 523, 16, accent, bold = true)
                                 label(c, note.orEmpty(), 36, 110, 523, 16, ink, 26, serif = true)
                             } else chapter(context, c, ch, places, writing, note)
@@ -75,11 +85,13 @@ internal object PhotoBookPdf {
     private fun cover(ctx: Context, c: Canvas, book: PhotoBook, chapters: List<BookChapter>, places: Boolean, writing: Boolean) {
         label(c, "여행 사진책", 36, 30, 260, 16, muted, bold = true)
         label(c, "${book.trip.startDateIso}   —   ${book.trip.endDateIso}", 36, 65, 520, 15, accent)
-        label(c, book.title, 34, 103, 525, 40, ink, 2, serif = true)
-        val subtitle = if (places) book.subtitle else book.trip.resolvedSubtitle(includePlaces = false)
+        label(c, if (writing) book.title else "여행 사진책", 34, 103, 525, 40, ink, 2, serif = true)
+        val subtitle = if (places && !com.traveler.feature.video.ExportPrivacy.sensitive(book.subtitle) &&
+            chapters.size == book.chapters.size && chapters.all { it.places == it.exportPlaces }) book.subtitle
+            else book.trip.resolvedSubtitle(includePlaces = false)
         if ((writing || book.trip.bookEdits.tripSubtitle == null) && subtitle.isNotBlank())
             label(c, subtitle, 36, 207, 522, 15, muted)
-        val image = book.coverFor(chapters)
+        val image = book.coverFor(chapters,selectedOnly=true)
         if (image != null) photo(ctx, c, image, Rect(36, 240, 559, 666))
         else {
             c.drawRect(36f, 240f, 559f, 666f, Paint().apply { color = ink })
@@ -92,7 +104,7 @@ internal object PhotoBookPdf {
     private fun chapter(ctx: Context, c: Canvas, ch: BookChapter, places: Boolean, writing: Boolean, note: String?) {
         label(c, ch.dayNumber?.let { "DAY   %02d".format(it) } ?: "날짜 미확인", 36, 31, 250, 16, accent, bold = true)
         label(c, ch.dateLabel, 406, 32, 153, 13, muted)
-        val title = ch.edit.title.takeIf { writing && it.isNotBlank() } ?: ch.places.firstOrNull()?.takeIf { places }
+        val title = ch.edit.title.takeIf { writing && it.isNotBlank() } ?: ch.exportPlaces.firstOrNull()?.takeIf { places }
             ?: ch.dayNumber?.let { "여행 ${it}일째" } ?: "날짜 미확인"
         label(c, title, 35, 82, 524, 32, ink, 2, serif = true)
         label(c, ch.stats, 36, 191, 523, 14, muted, 2)
@@ -103,15 +115,15 @@ internal object PhotoBookPdf {
             photo(ctx, c, pictures.first(), Rect(36, top, 559, if (pictures.size == 1) 688 else 542))
             if (pictures.size >= 2) photo(ctx, c, pictures[1], Rect(36, 551, if (pictures.size == 2) 559 else 292, 688))
             if (pictures.size == 3) photo(ctx, c, pictures[2], Rect(302, 551, 559, 688))
-            if (places) label(c, ch.places.filter { it != title }.joinToString("   ·   "), 36, 702, 523, 16, ink, 3)
+            if (places) label(c, ch.exportPlaces.filter { it != title }.joinToString("   ·   "), 36, 702, 523, 16, ink, 3)
         } else {
             c.drawLine(36f, top.toFloat(), 559f, top.toFloat(), Paint().apply { color = line })
-            if (places && ch.places.isNotEmpty()) {
-                ch.places.take(6).forEachIndexed { i, name ->
+            if (places && ch.exportPlaces.isNotEmpty()) {
+                ch.exportPlaces.take(6).forEachIndexed { i, name ->
                     label(c, "%02d".format(i + 1), 36, top + 35 + i * 56, 40, 14, accent)
                     label(c, name, 91, top + 28 + i * 56, 467, 23, ink, serif = true)
                 }
-                if (ch.places.size > 6) label(c, "외 ${ch.places.size - 6}곳", 91, 720, 450, 15, muted)
+                if (ch.exportPlaces.size > 6) label(c, "외 ${ch.exportPlaces.size - 6}곳", 91, 720, 450, 15, muted)
             } else if (note == null) label(c, "이 장에 수록한 사진이 없습니다.", 36, top + 40, 520, 20, muted)
         }
     }

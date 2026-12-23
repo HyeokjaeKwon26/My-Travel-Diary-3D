@@ -261,6 +261,9 @@ class TravelMapRenderer(
         }
     }
 
+    // The offline book is rendered to Canvas, independently of the live GLES drape.
+    internal var surface: EarthSurface? = null
+    internal var networks: MapNetworks? = null
     internal var publicNames: com.traveler.feature.map.MapLettering? = null
     internal var diary: com.traveler.feature.map.DiaryJourney? = null
 
@@ -487,6 +490,12 @@ class TravelMapRenderer(
 
             art?.prepare(vpMinX-insetsLeft/scaleX, vpMinY-insetsTop/scaleY,
                 viewport.contentW/viewport.spanX, minOf(width,height).toFloat())
+            val ground = surface.takeIf { art == null }
+            val x0 = vpMinX-insetsLeft/scaleX
+            val y0 = vpMinY-insetsTop/scaleY
+            val texture = ground?.shader(width,height,x0,y0,scaleX.toDouble(),scaleY.toDouble())
+            basemapPaint.shader=texture
+            basemapPaint.isFilterBitmap=texture!=null
             // 3A. Land & Lakes Polygons
             for (poly in activeBasemap.polygons) {
                 if (!poly.intersectsViewport(vpMinX, vpMaxX, vpMinY, vpMaxY)) continue
@@ -528,6 +537,10 @@ class TravelMapRenderer(
                 viewport.contentW/viewport.spanX,viewport.contentH/viewport.spanY,
                 basemapPaint.color,lakePaint.color,art)
 
+            if (ground!=null) {
+                ground.survey.draw(canvas,x0,y0,scaleX.toDouble(),scaleY.toDouble(),ground.style.imagery)
+                networks?.draw(canvas,x0,y0,scaleX.toDouble(),scaleY.toDouble(),1f,ground.style)
+            }
             // 3B. Regional Boundaries (Country Borders & US State Lines)
             for (boundary in activeBasemap.boundaries) {
                 if (!boundary.intersectsViewport(vpMinX, vpMaxX, vpMinY, vpMaxY)) continue
@@ -784,6 +797,8 @@ class TravelMapRenderer(
             var lastShownMode: TransportMode? = null
             for (prepSeg in prepared.preparedSegments) {
                 val seg = prepSeg.segment
+                // An overview connector is not a stop. UNKNOWN would otherwise add a pin mid-route.
+                if (overviewViewport != null && seg.effectiveMode == TransportMode.UNKNOWN) continue
                 val isFlightOrTrain = seg.effectiveMode == TransportMode.AIRPLANE || seg.effectiveMode == TransportMode.TRAIN
                 val isSignificantDist = seg.distanceMeters >= 5000.0
                 val isModeChange = seg.effectiveMode != lastShownMode

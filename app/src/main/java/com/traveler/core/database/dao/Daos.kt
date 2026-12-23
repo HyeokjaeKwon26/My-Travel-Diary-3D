@@ -6,6 +6,15 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface TripDao {
+    @Query("SELECT content FROM route_edits WHERE tripId=:id")
+    suspend fun routeContent(id:String):String?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putRoute(entry:RouteEditEntity)
+
+    @Query("DELETE FROM route_edits WHERE tripId=:id")
+    suspend fun clearRoute(id:String)
+
     @Insert
     suspend fun addChange(event:JourneyChange)
 

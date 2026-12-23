@@ -13,7 +13,13 @@ def sources():
         source = CODE / "feature/video" / (name+".kt")
         if (ROOT/source).is_file():
             yield source
-    for source in ("core/update/AppUpdater.kt","core/update/UpdatePolicy.kt","feature/map/environment/RoutePack.kt",
+    for source in ("core/database/TravelerDatabase.kt", "core/database/dao/Daos.kt", "core/database/entity/Entities.kt",
+                   "feature/atlas/PhotoShield.kt", "feature/atlas/TravelArchive.kt", "feature/map/renderer/EarthSurface.kt",
+                   "feature/trip/PhotoBook.kt", "feature/trip/PhotoExhibitionScreen.kt", "core/model/RouteEdits.kt", "core/model/Trip.kt", "core/tasks/TravelTasks.kt",
+                   "feature/video/PendingFrames.kt", "feature/trip/BookRoute.kt", "feature/trip/RouteEditor.kt",
+                   "feature/trip/PhotoBookPdf.kt", "feature/trip/PhotoExhibition.kt", "feature/trip/PhotoBookScreen.kt",
+                   "feature/trip/TravelDiaryViewModel.kt", "feature/home/LibraryManagerDialog.kt",
+                   "feature/map/renderer/SurveyRelief.kt", "core/update/AppUpdater.kt","core/update/UpdatePolicy.kt","feature/map/environment/RoutePack.kt",
                    "core/common/time/GeoTimezoneEngine.kt","feature/map/MapLettering.kt",
                    "feature/home/TravelShelf.kt", "feature/home/LibraryIndex.kt", "feature/home/MemoryQuery.kt",
                    "feature/trip/DiaryPhotoReview.kt", "data/repository/TripRepositoryImpl.kt"):

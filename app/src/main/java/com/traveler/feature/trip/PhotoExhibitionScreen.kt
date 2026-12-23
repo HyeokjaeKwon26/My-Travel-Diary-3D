@@ -53,6 +53,7 @@ internal fun ExhibitionDialog(source: List<BookChapter>, index: Int, tripIds: Li
     var writing by rememberSaveable { mutableStateOf(true) }
     var dates by rememberSaveable { mutableStateOf(false) }
     var places by rememberSaveable { mutableStateOf(false) }
+    var route by rememberSaveable { mutableStateOf(false) }
     var viewing by rememberSaveable { mutableStateOf(false) }
     var cached by rememberSaveable { mutableStateOf<String?>(null) }
     var error by rememberSaveable { mutableStateOf("") }
@@ -64,6 +65,9 @@ internal fun ExhibitionDialog(source: List<BookChapter>, index: Int, tripIds: Li
     val start = index / size * size
     val end = minOf(start + size, source.size)
     val chapters = if (one) listOf(source[index]) else source.subList(start, end)
+    val overview=remember(book,chapters,places,route) {
+        book?.let { BookRoute.plan(it.trip,chapters.map { ch -> ch.key }.toSet(),places,route) }
+    }
     val options = ExhibitionOptions(writing, places, dates)
     val frames = remember(book, chapters, collectionTitle, options) {
         if (book == null) PhotoExhibition.collectionFrames(collectionTitle, chapters, options)
@@ -71,12 +75,12 @@ internal fun ExhibitionDialog(source: List<BookChapter>, index: Int, tripIds: Li
     }
     val file = cached?.let(::File)?.takeIf(File::isFile)
     fun configure() { viewing = false; cached = null; error = ""; taskId = null }
-    LaunchedEffect(viewing, frames) {
+    LaunchedEffect(viewing, frames, overview) {
         if (!viewing || file != null) return@LaunchedEffect
         try {
             progress = 0
             val prepared = withContext(Dispatchers.IO) {
-                PhotoExhibition.render(context, frames) { progress = it }
+                PhotoExhibition.render(context, frames, overview) { progress = it }
             }
             cached = prepared.absolutePath
         } catch (e: CancellationException) { throw e }
@@ -99,11 +103,15 @@ internal fun ExhibitionDialog(source: List<BookChapter>, index: Int, tripIds: Li
                     FilterChip(one, onClick = { one = true }, label = { Text("보고 있는 장만") })
                 }
                 ExhibitionOption(if (book == null) "모음집 제목·직접 쓴 글" else "사진책 제목·직접 쓴 글", writing) { writing = it }
-                ExhibitionOption("방문 장소명", places) { places = it }
+                ExhibitionOption("방문 장소명", places) { places = it; if (!it) route=false }
+                if (book!=null && places) {
+                    ExhibitionOption("대략적인 여정 지도", route) { route=it }
+                    if (route && overview==null) Text("서로 다른 공개 방문지가 두 곳 미만이라 지도는 생략됩니다.")
+                }
                 ExhibitionOption("촬영 일정 날짜", dates) { dates = it }
                 Text("자동 상영을 시작하면 ‘창가의 여행’이 흐릅니다. 저장한 HTML에도 음악이 포함됩니다.",
                     style = MaterialTheme.typography.bodySmall)
-                Text("표지 포함 ${frames.size}개 장면 · 미리본 그대로 HTML 파일 한 개에 저장합니다.",
+                Text("표지 포함 ${frames.size + (if (overview!=null) 1 else 0)}개 장면 · 미리본 그대로 HTML 파일 한 개에 저장합니다.",
                     style = MaterialTheme.typography.bodySmall)
                 if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
             }

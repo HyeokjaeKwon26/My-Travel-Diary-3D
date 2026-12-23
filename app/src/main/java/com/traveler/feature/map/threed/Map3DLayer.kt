@@ -37,6 +37,7 @@ fun Map3DLayer(model:TravelMapRenderModel,timeline:TravelStoryTimeline,state:Tra
     var motion by remember { mutableStateOf(MapMotion.restore(preferences.getString("motion",null))) }
     val offline = motion==MapMotion.OFFLINE
     val theme = com.traveler.feature.map.LocalMapTheme.current
+    LaunchedEffect(model,theme) { EarthSurface.prime(context,model,theme) }
     val charts = com.traveler.feature.map.environment.rememberCharts(model,playing,offline)
     val environment = com.traveler.feature.map.environment.rememberEnvironment(model,theme.styled,offline,playing)
     val ecology = environment.current?.frame(state)
@@ -73,7 +74,7 @@ fun Map3DLayer(model:TravelMapRenderModel,timeline:TravelStoryTimeline,state:Tra
                 delay(2000)
             }
         } catch(e:CancellationException) { throw e }
-        catch(e:Exception) { message=e.message;packs=TerrainRepository.load(context) }
+        catch(e:Exception) { message=e.message;packs=withContext(Dispatchers.IO) { TerrainRepository.load(context) } }
     }
     fun action(block:suspend ()->Unit) { scope.launch {
         try { block() } catch(e:CancellationException) { throw e }

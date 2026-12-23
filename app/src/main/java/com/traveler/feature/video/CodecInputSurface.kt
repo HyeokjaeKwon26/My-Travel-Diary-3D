@@ -251,6 +251,12 @@ class CodecInputSurface(
 
     fun release() {
         if (eglDisplay != EGL14.EGL_NO_DISPLAY) {
+            if (eglContext != EGL14.EGL_NO_CONTEXT && EGL14.eglGetCurrentContext() == eglContext) {
+                if (program != 0) GLES20.glDeleteProgram(program)
+                if (textureId != 0) GLES20.glDeleteTextures(1, intArrayOf(textureId), 0)
+            }
+            program = 0
+            textureId = 0
             EGL14.eglMakeCurrent(eglDisplay, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
             if (eglSurface != EGL14.EGL_NO_SURFACE) {
                 EGL14.eglDestroySurface(eglDisplay, eglSurface)
@@ -262,15 +268,6 @@ class CodecInputSurface(
             }
             EGL14.eglTerminate(eglDisplay)
             eglDisplay = EGL14.EGL_NO_DISPLAY
-        }
-        if (program != 0) {
-            GLES20.glDeleteProgram(program)
-            program = 0
-        }
-        if (textureId != 0) {
-            val textures = intArrayOf(textureId)
-            GLES20.glDeleteTextures(1, textures, 0)
-            textureId = 0
         }
     }
 }

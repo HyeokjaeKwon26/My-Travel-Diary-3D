@@ -99,6 +99,28 @@ class MapPlaybackRegressionTest {
         }
     }
 
+    @Test fun failedRasterRetriesOnceThenFallsBackUntilANewRequest() {
+        val request = AtlasRequest(OfflineMapDrape.Window(.3, .3, .01), emptySet(), 1L)
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        val published = java.util.concurrent.Semaphore(0)
+        val worker = MapAtlasWorker(build = {
+            if (calls.incrementAndGet() <= 3) throw java.io.IOException("unavailable")
+            MapAtlas(it, Bitmap.createBitmap(2,2,Bitmap.Config.ARGB_8888), FloatBuffer.allocate(9))
+        }, recycle = { it.bitmap.recycle() }, cleanup = {}, ready = { published.release() }, intervalMs = 0)
+        try {
+            worker.request(request)
+            assertTrue(published.tryAcquire(5, TimeUnit.SECONDS))
+            assertEquals(2, calls.get())
+            assertTrue(worker.fallback)
+            assertNull(worker.take(request.window))
+            worker.request(request.copy(revision = 2L))
+            assertTrue(published.tryAcquire(5, TimeUnit.SECONDS))
+            assertEquals(4, calls.get())
+            assertFalse(worker.fallback)
+            checkNotNull(worker.take(request.window)).bitmap.recycle()
+        } finally { worker.close() }
+    }
+
     @Test fun arrivingDuringForecastPromotesTheSameAtlasOnce() {
         val entered=CountDownLatch(1);val unblock=CountDownLatch(1)
         val done=CountDownLatch(1);val closed=CountDownLatch(1)

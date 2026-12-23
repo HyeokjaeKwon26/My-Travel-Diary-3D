@@ -132,6 +132,40 @@ class TripMemoryStore(
         })
     }
 
+    /** A cancelled job may predate a later successful in-place rebuild. Never restart AI here. */
+    internal fun currentSelection(trip: Trip): Trip? {
+        val saved = snapshot(trip.id)?.takeIf { it.version == 2 } ?: return null
+        val photos = trip.allMedia().sortedBy { it.id }
+        val input = selectionInput(trip,photos,trip.memoryRenderModel(),preferences().toSortedMap())
+        if (saved.inputKey != hash(json.encodeToString(input))) return null
+        return trip.withMemoryPhotos(photos.associate { it.id to it.copy(visualFeatures=saved.photos[it.id]?.features) })
+            .copy(memorySnapshot=saved)
+    }
+
+    private fun selectionInput(trip:Trip, originals:List<MediaItem>, inputModel:TravelMapRenderModel,
+                                taste:Map<String,Int>): List<String> {
+        // Saved metadata detects additions, removal, overrides, and changed route/visit membership.
+        // Image edits in the phone gallery are intentionally picked up only by explicit refresh.
+        val input = buildList {
+            add("world-story-12b")
+            if (trip.routeEdits != RouteEdits()) add(json.encodeToString(trip.routeEdits))
+            if (taste.isNotEmpty()) add(taste.toString())
+            add(trip.startDateIso); add(trip.endDateIso)
+            inputModel.visits.sortedBy { it.id }.forEach { v ->
+                add(listOf(v.id,v.startTimestampEpochMs,v.endTimestampEpochMs,v.location.latitude,v.location.longitude,v.placeName,v.isUserOverride).toString())
+            }
+            inputModel.segments.sortedBy { it.id }.forEach { m ->
+                add(listOf(m.id,m.startTimestampEpochMs,m.endTimestampEpochMs,m.startPoint.latitude,m.startPoint.longitude,
+                    m.endPoint.latitude,m.endPoint.longitude,m.distanceMeters,m.effectiveMode,m.startTimezoneId,m.geometryProvenance).toString())
+                add(hash(json.encodeToString(m.rawPoints)))
+                add(hash(json.encodeToString(m.simplifiedPoints)))
+            }
+            originals.forEach { p -> add(json.encodeToString(p.copy(visualFeatures=null,captureEvidence=MediaCaptureEvidence.UNKNOWN,
+                location=p.location?.let { com.traveler.core.common.geo.GeoPoint(it.latitude,it.longitude) }))) }
+        }
+        return input
+    }
+
     suspend fun prepare(trip: Trip, refresh: Boolean = false, progress: (Int, Int) -> Unit = { _, _ -> }): Trip =
         preparePass(trip,refresh,normalSession,false,progress)
 
@@ -140,26 +174,8 @@ class TripMemoryStore(
         withContext(Dispatchers.IO) { writer(trip.id).withLock {
             // Include photos waiting for a date in the feature cache, never in the film timeline.
             val originals = trip.allMedia().sortedBy { it.id }
-            // Saved metadata detects additions, removal, overrides, and changed route/visit membership.
-            // Image edits in the phone gallery are intentionally picked up only by explicit refresh.
-            val inputModel = trip.memoryRenderModel()
             val taste = preferences().toSortedMap()
-            val input = buildList {
-                add("world-story-12b")
-                if (taste.isNotEmpty()) add(taste.toString())
-                add(trip.startDateIso); add(trip.endDateIso)
-                inputModel.visits.sortedBy { it.id }.forEach { v ->
-                    add(listOf(v.id,v.startTimestampEpochMs,v.endTimestampEpochMs,v.location.latitude,v.location.longitude,v.placeName,v.isUserOverride).toString())
-                }
-                inputModel.segments.sortedBy { it.id }.forEach { m ->
-                    add(listOf(m.id,m.startTimestampEpochMs,m.endTimestampEpochMs,m.startPoint.latitude,m.startPoint.longitude,
-                        m.endPoint.latitude,m.endPoint.longitude,m.distanceMeters,m.effectiveMode,m.startTimezoneId,m.geometryProvenance).toString())
-                    add(hash(json.encodeToString(m.rawPoints)))
-                    add(hash(json.encodeToString(m.simplifiedPoints)))
-                }
-                originals.forEach { p -> add(json.encodeToString(p.copy(visualFeatures=null,captureEvidence=MediaCaptureEvidence.UNKNOWN,
-                    location=p.location?.let { com.traveler.core.common.geo.GeoPoint(it.latitude,it.longitude) }))) }
-            }
+            val input = selectionInput(trip,originals,trip.memoryRenderModel(),taste)
             val key = hash(json.encodeToString(input))
             val target = file(trip.id)
             val priorSnapshot = readSnapshot(target)
@@ -200,7 +216,7 @@ class TripMemoryStore(
                 }
             }
             val prepared = trip.withMemoryPhotos(originals.associate { p -> p.id to p.copy(visualFeatures = features[p.id]?.features) }).copy(memorySnapshot = null)
-            val model = prepared.memoryRenderModel()
+            val model = prepared.displayRoute().memoryRenderModel()
             val (visits, segments) = TravelStoryTimeline.canonicalParents(model)
             val selections = PhotoStoryEngine.selectProfiles(visits, segments, model.photos, StoryDurationProfile.entries, taste)
             val snapshot = TripMemorySnapshot(version = 2, inputKey = key, photos = features, selections = selections)

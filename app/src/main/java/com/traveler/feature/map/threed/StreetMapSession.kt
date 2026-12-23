@@ -371,5 +371,5 @@ class StreetMapSession(context:Context,private val network:Boolean=false,
         }
     }
 
-    fun close() { closed=true;active=false;permissions?.unregisterOnSharedPreferenceChangeListener(consent);geo?.allow(false);cancelConnection();diskQueue.close();scope.cancel();synchronized(lock) { if(!network) bitmaps.values.forEach { it.recycle() };bitmaps.clear();arrivals.clear() } }
+    @Synchronized fun close() { if (closed) return; closed=true;active=false;permissions?.unregisterOnSharedPreferenceChangeListener(consent);geo?.allow(false);cancelConnection();diskQueue.close();scope.cancel();synchronized(lock) { if(!network) bitmaps.values.forEach { it.recycle() };bitmaps.clear();arrivals.clear() } }
 }

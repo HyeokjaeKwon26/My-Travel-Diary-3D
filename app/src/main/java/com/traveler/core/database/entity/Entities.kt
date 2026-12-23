@@ -137,3 +137,6 @@ data class UserOverrideEntity(
     val overrideValue: String,
     val overriddenAtEpochMs: Long = System.currentTimeMillis()
 )
+
+@Entity(tableName = "route_edits")
+data class RouteEditEntity(@PrimaryKey val tripId:String, val content:String)

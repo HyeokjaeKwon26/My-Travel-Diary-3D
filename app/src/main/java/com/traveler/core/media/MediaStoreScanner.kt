@@ -12,6 +12,16 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/** Opening an original can fail after the URI was successfully constructed. */
+internal fun <T> readPermittedMetadata(original: Boolean, read: (Boolean) -> T?): T? {
+    fun attempt(requireOriginal: Boolean): T? = try {
+        read(requireOriginal)
+    } catch (cancel: kotlinx.coroutines.CancellationException) {
+        throw cancel
+    } catch (_: Exception) { null }
+    return if (original) attempt(true) ?: attempt(false) else attempt(false)
+}
+
 data class MediaScanResult(
     val candidates: List<RawMediaCandidate>,
     val diagnostics: MediaPipelineDiagnostics = MediaPipelineDiagnostics()
@@ -178,6 +188,7 @@ class AndroidMediaStoreScanner(
                             dateModifiedMs = normalizedDateModified ?: normalizedDateAdded,
                             relativePath = effectivePath,
                             bucketDisplayName = bucketName,
+                            locationAllowed = capabilities.locationMetadata == MediaAccessCapabilities.LocationMetadataAccess.AVAILABLE,
                             isVideo = prefix == "VID"
                         )
 
@@ -248,6 +259,7 @@ class AndroidMediaStoreScanner(
                                 dateModifiedMs = normalizedDateModified ?: normalizedDateAdded,
                                 relativePath = effectivePath,
                                 bucketDisplayName = bucketName,
+                                locationAllowed = capabilities.locationMetadata == MediaAccessCapabilities.LocationMetadataAccess.AVAILABLE,
                                 isVideo = prefix == "VID"
                             )
 
@@ -282,56 +294,42 @@ class AndroidMediaStoreScanner(
         dateModifiedMs: Long?,
         relativePath: String?,
         bucketDisplayName: String?,
+        locationAllowed: Boolean,
         isVideo: Boolean
     ): RawMediaCandidate {
         var exifDateTime: String? = null
         var exifOffset: String? = null
         var geoPoint: GeoPoint? = null
 
-        val uriToOpen = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            try {
-                MediaStore.setRequireOriginal(contentUri)
-            } catch (_: Exception) {
-                contentUri
-            }
-        } else {
-            contentUri
-        }
-
-        if (isVideo) {
-            val retriever = MediaMetadataRetriever()
-            try {
-                context.contentResolver.openFileDescriptor(uriToOpen, "r")?.use { pfd ->
-                    retriever.setDataSource(pfd.fileDescriptor)
-                    val locationString = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_LOCATION)
-                    if (!locationString.isNullOrBlank()) {
-                        geoPoint = parseIso6709Location(locationString)
+        val modern = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+        if (!isVideo || locationAllowed) {
+            readPermittedMetadata(modern && locationAllowed) { original ->
+                val uri = if (original && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+                    MediaStore.setRequireOriginal(contentUri) else contentUri
+                val allowGps = locationAllowed && (!modern || original)
+                if (isVideo) {
+                    if (!allowGps) return@readPermittedMetadata Unit
+                    context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                        val retriever = MediaMetadataRetriever()
+                        try {
+                            retriever.setDataSource(pfd.fileDescriptor)
+                            geoPoint = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_LOCATION)
+                                ?.let(::parseIso6709Location)
+                        } finally { retriever.release() }
+                    }
+                } else {
+                    context.contentResolver.openInputStream(uri)?.use { stream ->
+                        val exif = ExifInterface(stream)
+                        exifDateTime = exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)
+                            ?: exif.getAttribute(ExifInterface.TAG_DATETIME)
+                        exifOffset = exif.getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL)
+                            ?: exif.getAttribute(ExifInterface.TAG_OFFSET_TIME)
+                        if (allowGps) exif.latLong?.let { point ->
+                            geoPoint = GeoPoint(point[0],point[1], exif.getAltitude(0.0).takeUnless { it == 0.0 })
+                        }
                     }
                 }
-            } catch(e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (_: Exception) {
-            } finally {
-                try {
-                    retriever.release()
-                } catch(e: kotlinx.coroutines.CancellationException) { throw e }
-                catch (_: Exception) {}
             }
-        } else {
-            try {
-                context.contentResolver.openInputStream(uriToOpen)?.use { stream ->
-                    val exif = ExifInterface(stream)
-                    exifDateTime = exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)
-                        ?: exif.getAttribute(ExifInterface.TAG_DATETIME)
-                    exifOffset = exif.getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL)
-                        ?: exif.getAttribute(ExifInterface.TAG_OFFSET_TIME)
-
-                    val latLong = exif.latLong
-                    if (latLong != null && latLong.size >= 2) {
-                        val alt = exif.getAltitude(0.0)
-                        geoPoint = GeoPoint(latLong[0], latLong[1], if (alt != 0.0) alt else null)
-                    }
-                }
-            } catch (_: Exception) {}
         }
 
         val evidence = classifyCaptureEvidence(

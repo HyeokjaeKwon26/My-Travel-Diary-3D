@@ -133,6 +133,12 @@ class TravelTaskService : Service() {
                 }
                 withContext(NonCancellable) { done(task,name,"trip:$restored") }
             }
+            "OFFLINE" -> {
+                val id=task.trips.single()
+                val trip=repo.getTripById(id) ?: error("여행을 찾을 수 없습니다.")
+                com.traveler.feature.trip.OfflineKit.prepare(this,trip) { n,msg -> progress(task.id,n,msg) }
+                done(task,id,"trip:"+id)
+            }
             "KEEP", "BACKUP", "PARTS", "VERIFY" -> task.trips.forEachIndexed { index, id ->
                 if (id !in task.completed) {
                     val trip = repo.getTripById(id) ?: error("여행을 찾을 수 없습니다.")
@@ -200,13 +206,13 @@ class TravelTaskService : Service() {
                 if (id in task.completed) return
                 val trip = repo.getTripById(id) ?: error("여행을 찾을 수 없습니다.")
                 val prepared = tripMemoryStore(this, id).prepare(trip)
-                val book = com.traveler.feature.trip.PhotoBook.from(TripMediaFiles.resolve(this, prepared))
+                val book = com.traveler.feature.trip.PhotoBook.from(TripMediaFiles.resolve(this, prepared).displayRoute())
                 val byKey = book.chapters.associateBy { it.key }
                 val chapters = task.options.getValue("chapters").split(',').map {
                     byKey[it] ?: error("일지가 변경되었습니다. 저장할 장을 다시 선택하세요.")
                 }
                 com.traveler.feature.trip.PhotoBookPdf.write(this, book, chapters, task.options["places"] == "true",
-                    Uri.parse(task.destination), writing = task.options["writing"] != "false") { n, count ->
+                    Uri.parse(task.destination), writing = task.options["writing"] != "false", route = task.options["route"] == "true") { n, count ->
                     progress(task.id, n.toFloat() / count, "사진책 제작 · $n / $count")
                 }
                 withContext(NonCancellable) { done(task, id, task.destination) }
@@ -214,7 +220,7 @@ class TravelTaskService : Service() {
             "VIDEO" -> {
                 val trip = repo.getTripById(task.trips.single()) ?: error("여행을 찾을 수 없습니다.")
                 val prepared = tripMemoryStore(this, trip.id).prepare(trip)
-                val resolved = TripMediaFiles.resolve(this, prepared)
+                val resolved = TripMediaFiles.resolve(this, prepared).displayRoute()
                 val profile = StoryDurationProfile.valueOf(task.options.getValue("profile"))
                 val source = movieModel(resolved)
                 val edit = task.options["filmEdit"]?.let { FilmEdit.decode(it) }

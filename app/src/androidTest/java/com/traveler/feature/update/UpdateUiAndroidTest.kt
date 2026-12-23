@@ -16,6 +16,15 @@ import java.io.File
 
 class UpdateUiAndroidTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    @Test fun aboutOpensWithTheInstalledBuildAndCloses() {
+        compose.onNodeWithContentDescription("앱 정보").performClick()
+        val version = com.traveler.BuildConfig.VERSION_NAME
+        val code = com.traveler.BuildConfig.VERSION_CODE
+        compose.onNodeWithText("버전 $version · 빌드 $code").assertIsDisplayed()
+        compose.onNodeWithText("닫기").performScrollTo().performClick()
+        compose.onNodeWithText("버전 $version · 빌드 $code").assertDoesNotExist()
+    }
+
     @Test fun downloadAndInstallRequireSeparateActionsAndRemainReachable() {
         var downloaded = false; var installed = false
         val state = mutableStateOf(UpdateUiState(visible = true, release = UpdateRelease(applicationId = "com.traveler",

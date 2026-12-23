@@ -20,7 +20,7 @@ import kotlinx.coroutines.launch
 
 sealed interface TripDetailUiState {
     object Loading : TripDetailUiState
-    data class Success(val trip: Trip) : TripDetailUiState
+    data class Success(val trip: Trip, val displayed: Trip = trip.displayRoute()) : TripDetailUiState
     data class Error(val message: String) : TripDetailUiState
 }
 
@@ -59,12 +59,14 @@ class TravelDiaryViewModel(application: Application) : AndroidViewModel(applicat
         loadJob = viewModelScope.launch {
             _photoPreparation.value = ""
             val revision = metadataRevision
-            fun display(loaded: Trip) {
+            suspend fun display(loaded: Trip) {
+                val shown = withContext(Dispatchers.Default) { loaded.displayRoute() }
                 if (currentTripId != loaded.id) return
                 val visible = (_uiState.value as? TripDetailUiState.Success)?.trip
                 val current = if (revision != metadataRevision && visible?.id == loaded.id)
                     loaded.copy(title = visible.title, bookEdits = visible.bookEdits) else loaded
-                _uiState.value = TripDetailUiState.Success(current)
+                _uiState.value = TripDetailUiState.Success(current, if (current === loaded) shown
+                    else shown.copy(title=current.title,bookEdits=current.bookEdits))
             }
             val alreadyOpen = (_uiState.value as? TripDetailUiState.Success)?.trip?.id == tripId
             if (!alreadyOpen) _uiState.value = TripDetailUiState.Loading
@@ -74,16 +76,17 @@ class TravelDiaryViewModel(application: Application) : AndroidViewModel(applicat
                     getApplication<Application>().getSharedPreferences("library_views",0).edit().putString("lastTrip",tripId).apply()
                     val store = tripMemoryStore(getApplication(), tripId)
                     if (!refreshPhotos) {
-                        val preview = withContext(Dispatchers.IO) {
-                            TripMediaFiles.resolve(getApplication(), store.withCachedFeatures(trip))
-                        }
-                        if (!alreadyOpen) display(preview)
                         val work = TravelTasks.state.value.firstOrNull { it.photoAnalysis && tripId in it.trips }
-                        if (work?.active == true || (work?.kind == INITIAL_CURATE &&
-                                work.status in setOf("CANCELLED","INTERRUPTED","FAILED"))) {
-                            if (alreadyOpen) display(preview)
-                            return@launch
+                        val stopped = work?.kind == INITIAL_CURATE &&
+                            work.status in setOf("CANCELLED","INTERRUPTED","FAILED")
+                        if (!alreadyOpen || stopped || work?.active == true) {
+                            val preview = withContext(Dispatchers.IO) {
+                                val ready = if (stopped) store.currentSelection(trip) else null
+                                TripMediaFiles.resolve(getApplication(), ready ?: store.withCachedFeatures(trip))
+                            }
+                            display(preview)
                         }
+                        if (stopped || work?.active == true) return@launch
                     }
                     val prepared = store.prepare(trip, refreshPhotos) { done, total ->
                         _photoPreparation.value = "사진 구성 준비 중 · $done / $total"
@@ -114,6 +117,11 @@ class TravelDiaryViewModel(application: Application) : AndroidViewModel(applicat
                 knownBatch = refreshed
             }
         }
+    }
+
+    suspend fun editRoute(trip:com.traveler.core.model.Trip, edits:com.traveler.core.model.RouteEdits) {
+        repository.editRoute(trip,edits)
+        loadTrip(trip.id)
     }
 
     fun refreshMemories() { currentTripId?.let { loadTrip(it, refreshPhotos = true) } }

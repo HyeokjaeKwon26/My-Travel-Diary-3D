@@ -75,4 +75,35 @@ class TripMemoryStoreTest {
         store.delete(input.id)
         assertEquals(0,temp.root.listFiles()!!.size)
     }
+    @Test fun completedRebuildWinsOverStoppedImportOnlyForSameInputs() = runBlocking {
+        val input = trip(listOf(photo("a", 15), photo("b", 45)))
+        val done = TripMemoryStore(temp.root) { items,_,_-> items }.prepare(input,true)
+        val cache = TripMemoryStore(temp.root) { _,_,_-> error("AI must remain stopped") }
+        assertEquals(done.memorySnapshot,cache.currentSelection(input)?.memorySnapshot)
+        assertNull(cache.currentSelection(trip(listOf(photo("a", 15)))))
+        assertNull(cache.currentSelection(input.copy(endDateIso="2026-05-29")))
+    }
+
+    @Test fun deniedAndRevokedLocationPermissionsKeepReadableTime() {
+        val calls = mutableListOf<Boolean>()
+        fun read(raw: Boolean): String {
+            calls += raw
+            if (raw) throw UnsupportedOperationException()
+            return "23:50 -05:00"
+        }
+        assertEquals("23:50 -05:00",readPermittedMetadata(false,::read))
+        assertEquals(listOf(false),calls)
+        calls.clear()
+        assertEquals("23:50 -05:00",readPermittedMetadata(true,::read))
+        assertEquals(listOf(true,false),calls)
+        assertThrows(kotlinx.coroutines.CancellationException::class.java) {
+            readPermittedMetadata<Unit>(true) { throw kotlinx.coroutines.CancellationException() }
+        }
+    }
+    @Test fun purgeRequiresSameTokenAndAbsentTrip() {
+        assertTrue(TripPurge.owns("a","a",false))
+        assertFalse(TripPurge.owns("a","a",true))
+        assertFalse(TripPurge.owns("b","a",false))
+        assertFalse(TripPurge.owns(null,"a",false))
+    }
 }

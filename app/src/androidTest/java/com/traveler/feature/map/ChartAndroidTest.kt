@@ -99,6 +99,132 @@ class ChartAndroidTest {
         val bitmap=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
         val pixels=IntArray(w*h)
         val summary=File(dest,"motion.csv")
+        val primed=InstrumentationRegistry.getArguments().getString("prime")=="1"
+        val begin=System.nanoTime()
+        if (primed) kotlinx.coroutines.runBlocking {
+            com.traveler.feature.map.renderer.EarthSurface.prime(context,model,com.traveler.feature.map.JourneyTheme.ORIGINAL)
+        }
+        val prepareMs=(System.nanoTime()-begin)/1e6
+        val heapStart=Runtime.getRuntime().let { it.totalMemory()-it.freeMemory() }
+        val nativeStart=android.os.Debug.getNativeHeapAllocatedSize()
+        withPbuffer(w,h) {
+            val scene=SceneGeometry(model,timeline,emptyList())
+            val session=StreetMapSession(context,network=true,vectorOnly=true)
+            session.setActive(false)
+            val capture=InstrumentationRegistry.getArguments().getString("capture")=="1"
+            val renderer=TravelGlRenderer(context,scene,session,asyncMaps=!capture)
+            val profile=InstrumentationRegistry.getArguments().getString("profile")=="1"
+            val trace=StringBuilder()
+            var frame="init"
+            var last=System.nanoTime()
+            if (profile) renderer.probe={ label ->
+                GLES20.glFinish()
+                val now=System.nanoTime()
+                trace.appendLine("$frame,$label,${(now-last)/1e6}")
+                last=now
+            }
+            renderer.initialize()
+            renderer.probe?.invoke("init")
+            val target=PlaybackTarget()
+            val rgba=ByteBuffer.allocateDirect(w*h*4)
+            try {
+                summary.printWriter().use { out ->
+                    out.println("rate,frame,scale,distinctSamples,ms")
+                    for(rate in listOf(1,4,8)) for(i in 0 until 36) {
+                        val time=(start+i*rate/30f).coerceAtMost(timeline.totalStoryDurationSeconds-.05f)
+                        val state=timeline.evaluate(time/timeline.totalStoryDurationSeconds)
+                        val scale=listOf(1f,.85f,.65f,.5f,.75f,1f)[i/6]
+                        val then=System.nanoTime()
+                        if (profile) { frame="$rate-$i";last=then }
+                        renderer.playbackRate=rate.toFloat()
+                        target.draw(w,h,scale) { width0,height0 ->
+                            renderer.render(width0,height0,state,true,1.0,w,h)
+                        }
+                        renderer.probe?.invoke("draw")
+                        rgba.rewind()
+                        GLES20.glReadPixels(0,0,w,h,GLES20.GL_RGBA,GLES20.GL_UNSIGNED_BYTE,rgba)
+                        renderer.probe?.invoke("read")
+                        check(GLES20.glGetError()==GLES20.GL_NO_ERROR)
+                        rgba.rewind()
+                        bitmap.copyPixelsFromBuffer(rgba)
+                        bitmap.getPixels(pixels,0,w,0,0,w,h)
+                        val unique=(pixels.indices step 317).map { pixels[it] }.distinct().size
+                        out.println("$rate,$i,$scale,$unique,${(System.nanoTime()-then)/1e6}")
+                        if (i==0 && rate==1) {
+                            val delta=Runtime.getRuntime().let { it.totalMemory()-it.freeMemory() }-heapStart
+                            val nativeDelta=android.os.Debug.getNativeHeapAllocatedSize()-nativeStart
+                            File(dest,"heap.txt").writeText("primed=$primed prepareMs=$prepareMs heapDelta=$delta nativeDelta=$nativeDelta")
+                        }
+                        if (capture && i in listOf(0,7,15,21,25,35)) File(dest,"frame-$rate-$i.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG,100,it) }
+                        check(unique>3) { "Empty frame $i at $rate" }
+                    }
+                }
+            } finally {
+                bitmap.recycle()
+                if (profile) File(dest,"profile.csv").writeText(trace.toString())
+                target.release()
+                renderer.release()
+                check(GLES20.glGetError() == GLES20.GL_NO_ERROR)
+            }
+        }
+    }
+
+    @Test fun closeRecreateSeekAndRecoverFullDetail() {
+        val trip=CanyonDemo.trip()
+        val items=trip.days.single().items
+        val model=TravelMapRenderModel(items.filterIsInstance<TripDayItem.VisitItem>().map { it.visit },
+            items.filterIsInstance<TripDayItem.MovementItem>().map { it.segment })
+        val timeline=TravelStoryTimeline.build(model)
+        val start=(timeline.titleCard?.durationSeconds ?: 0f)+.1f
+        val w=480
+        val h=320
+        val initial=timeline.evaluate(start/timeline.totalStoryDurationSeconds)
+        fun pass(prime: Boolean, cancel: Boolean): ByteArray {
+            val pixels = ByteBuffer.allocateDirect(w*h*4)
+            withPbuffer(w,h) {
+                val scene=SceneGeometry(model,timeline,emptyList())
+                val session=StreetMapSession(context,network=true,vectorOnly=true)
+                session.setActive(false)
+                val renderer=TravelGlRenderer(context,scene,session,asyncMaps=true)
+                renderer.primeAtlas=prime
+                try {
+                    renderer.initialize()
+                    fun frame() {
+                        renderer.render(w,h,initial,true,1.0,w,h)
+                        pixels.rewind()
+                        GLES20.glReadPixels(0,0,w,h,GLES20.GL_RGBA,GLES20.GL_UNSIGNED_BYTE,pixels)
+                        check(GLES20.glGetError()==GLES20.GL_NO_ERROR)
+                        check((0 until w*h step 317).map { pixels.getInt(4*it) }.distinct().size>3)
+                    }
+                    frame()
+                    if (cancel) {
+                        renderer.stopAtlas()
+                    } else {
+                        val until=System.nanoTime()+15_000_000_000L
+                        while (!renderer.mapFrameReady && System.nanoTime()<until) {
+                            Thread.sleep(16)
+                            frame()
+                        }
+                        check(renderer.mapAvailable && renderer.mapFrameReady)
+                        if (!prime) for (speed in listOf(8,4,1)) {
+                            renderer.playbackRate=speed.toFloat()
+                            renderer.render(w,h,timeline.evaluate(speed/10f),true,1.0,w,h)
+                            check(GLES20.glGetError()==GLES20.GL_NO_ERROR)
+                        }
+                    }
+                } finally { renderer.release() }
+                check(GLES20.glGetError()==GLES20.GL_NO_ERROR)
+            }
+            pixels.rewind()
+            return ByteArray(pixels.capacity()).also { pixels.get(it) }
+        }
+        pass(prime=false,cancel=true)
+        val async=pass(prime=false,cancel=false)
+        val sync=pass(prime=true,cancel=false)
+        org.junit.Assert.assertArrayEquals(sync,async)
+    }
+
+    private fun withPbuffer(w: Int, h: Int, draw: () -> Unit) {
         val display=EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
         assertTrue(EGL14.eglInitialize(display,IntArray(2),0,IntArray(2),1))
         val configs=arrayOfNulls<android.opengl.EGLConfig>(1)
@@ -112,40 +238,7 @@ class ChartAndroidTest {
         val surface=EGL14.eglCreatePbufferSurface(display,configs[0],
             intArrayOf(EGL14.EGL_WIDTH,width,EGL14.EGL_HEIGHT,height,EGL14.EGL_NONE),0)
         assertTrue(EGL14.eglMakeCurrent(display,surface,surface,egl))
-        val scene=SceneGeometry(model,timeline,emptyList())
-        val session=StreetMapSession(context,network=true,vectorOnly=true)
-        session.setActive(false)
-        val renderer=TravelGlRenderer(context,scene,session,asyncMaps=true)
-        renderer.initialize()
-        val target=PlaybackTarget()
-        val rgba=ByteBuffer.allocateDirect(w*h*4)
-        try {
-            summary.printWriter().use { out ->
-                out.println("rate,frame,scale,distinctSamples,ms")
-                for(rate in listOf(1,4,8)) for(i in 0 until 36) {
-                    val time=(start+i*rate/30f).coerceAtMost(timeline.totalStoryDurationSeconds-.05f)
-                    val state=timeline.evaluate(time/timeline.totalStoryDurationSeconds)
-                    val scale=listOf(1f,.85f,.65f,.5f,.75f,1f)[i/6]
-                    val then=System.nanoTime()
-                    renderer.playbackRate=rate.toFloat()
-                    target.draw(w,h,scale) { width0,height0 ->
-                        renderer.render(width0,height0,state,true,1.0,w,h)
-                    }
-                    rgba.rewind()
-                    GLES20.glReadPixels(0,0,w,h,GLES20.GL_RGBA,GLES20.GL_UNSIGNED_BYTE,rgba)
-                    check(GLES20.glGetError()==GLES20.GL_NO_ERROR)
-                    rgba.rewind()
-                    bitmap.copyPixelsFromBuffer(rgba)
-                    bitmap.getPixels(pixels,0,w,0,0,w,h)
-                    val unique=(pixels.indices step 317).map { pixels[it] }.distinct().size
-                    out.println("$rate,$i,$scale,$unique,${(System.nanoTime()-then)/1e6}")
-                    check(unique>3) { "Empty frame $i at $rate" }
-                }
-            }
-        } finally {
-            bitmap.recycle()
-            target.release()
-            renderer.release()
+        try { draw() } finally {
             EGL14.eglMakeCurrent(display,EGL14.EGL_NO_SURFACE,EGL14.EGL_NO_SURFACE,EGL14.EGL_NO_CONTEXT)
             EGL14.eglDestroySurface(display,surface); EGL14.eglDestroyContext(display,egl); EGL14.eglTerminate(display)
         }

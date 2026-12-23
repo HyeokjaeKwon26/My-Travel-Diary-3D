@@ -235,19 +235,19 @@ import java.util.Date
             Text("휴지통에서는 기록과 앱 보관 사진을 유지합니다. 영구 삭제하면 앱 보관본도 삭제됩니다.", style = MaterialTheme.typography.bodySmall)
             all.filter { it.id in trash }.forEach { trip -> Column {
                 Text(trip.title)
-                Row { TextButton(onClick = { TripTrash.restore(context, trip.id); trash = TripTrash.ids(context) }) { Text("되살리기") }
-                    TextButton(enabled = tasks.none { it.active && trip.id in it.trips }, onClick = { deleting = trip.id }) { Text("영구 삭제") } }
+                Row { TextButton(enabled = !busy, onClick = { TripTrash.restore(context, trip.id); trash = TripTrash.ids(context) }) { Text("되살리기") }
+                    TextButton(enabled = !busy && tasks.none { it.active && trip.id in it.trips }, onClick = { deleting = trip.id }) { Text("영구 삭제") } }
             } }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (message.isNotBlank() && checks.isEmpty() && verifying == null) Text(message)
         } }, confirmButton = { TextButton(onClick = onDismiss) { Text("닫기") } })
     deleting?.let { id -> AlertDialog(onDismissRequest = { deleting = null }, title = { Text("영구 삭제할까요?") }, text = { Text("이 여행과 앱에 보관한 사진을 복구할 수 없습니다. 갤러리 원본과 외부 백업은 유지됩니다.") },
-        confirmButton = { TextButton(onClick = { deleting = null; scope.launch {
-            try { repo.deleteTrip(id); TripMediaFiles.delete(context, id); tripMemoryStore(context).delete(id)
-                com.traveler.core.media.PhotoTaste.forget(context, id)
-                com.traveler.feature.video.FilmDrafts(context, id).clear()
-                withContext(Dispatchers.IO) { BackupCatalog.forget(context, id) }
-                TripTrash.restore(context, id); trash = TripTrash.ids(context) }
-            catch (e: Exception) { message = e.message ?: "삭제하지 못했습니다." }
+        confirmButton = { TextButton(onClick = { deleting = null; busy = true
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                try {
+                    TripPurge.remove(context, id)
+                    trash = TripTrash.ids(context)
+                } catch (e: Exception) { message = e.message ?: "삭제 상태를 확인하세요." }
+                finally { busy = false }
         } }) { Text("영구 삭제") } }, dismissButton = { TextButton(onClick = { deleting = null }) { Text("취소") } }) }
 }

@@ -68,7 +68,7 @@ object BackupCatalog {
         entries.all.forEach { (key, value) ->
             if (key.startsWith("import:") && value == id) change.remove(key)
         }
-        change.apply()
+        check(change.commit()) { "정리 상태를 저장할 수 없습니다." }
     }
 
     fun recordJson(c: Context, id: String) {

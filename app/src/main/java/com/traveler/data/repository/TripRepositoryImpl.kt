@@ -87,16 +87,16 @@ class TripRepositoryImpl(
 
     private data class TripRows(val trip:TripEntity, val visits:List<VisitEntity>,
         val segments:List<MovementSegmentEntity>, val media:List<TripMediaEntity>,
-        val overrides:List<UserOverrideEntity>, val book:String?)
+        val overrides:List<UserOverrideEntity>, val book:String?, val route:String?)
 
     override suspend fun getTripById(tripId: String): Trip? = withContext(Dispatchers.IO) {
-        // A coherent version of all six reads; decoding and grouping stay outside the transaction.
+        // A coherent version of all reads; decoding and grouping stay outside the transaction.
         val rows = database.withTransaction {
             val head = database.tripDao().getTripById(tripId) ?: return@withTransaction null
             TripRows(head, database.visitDao().getVisitsForTrip(tripId),
                 database.movementSegmentDao().getSegmentsForTrip(tripId),
                 database.tripMediaDao().getMediaForTrip(tripId),
-                database.userOverrideDao().tripOverrides(tripId), database.tripDao().bookContent(tripId))
+                database.userOverrideDao().tripOverrides(tripId), database.tripDao().bookContent(tripId), database.tripDao().routeContent(tripId))
         } ?: return@withContext null
         val (tripEntity,visitEntities,segmentEntities,mediaEntities) = rows
         val durableOverrides = rows.overrides.associateBy { Pair(it.targetType, it.targetSourceId) }
@@ -207,6 +207,7 @@ class TripRepositoryImpl(
             countries = parseJsonStringList(tripEntity.countriesJson),
             days = days,
             uncertainDateMedia = uncertainDateMediaList,
+            routeEdits = rows.route?.let { runCatching { json.decodeFromString<RouteEdits>(it) }.getOrNull() } ?: RouteEdits(),
             bookEdits = rows.book?.let { json.decodeFromString<BookEdits>(it) } ?: BookEdits(),
             totalMediaCount = tripEntity.totalMediaCount,
             createdAtEpochMs = tripEntity.createdAtEpochMs,
@@ -218,6 +219,7 @@ class TripRepositoryImpl(
     }
 
     override suspend fun saveTrip(trip: Trip) = withContext(Dispatchers.IO) {
+        require(trip.sourceDays == null) { "화면용 경로로 원본을 덮어쓸 수 없습니다." }
         val tripEntity = TripEntity(
             id = trip.id,
             title = trip.title,
@@ -330,6 +332,9 @@ class TripRepositoryImpl(
         }
 
         database.withTransaction {
+            if (trip.routeEdits != RouteEdits() && database.tripDao().getTripById(trip.id) == null) {
+                database.tripDao().putRoute(RouteEditEntity(trip.id, json.encodeToString(trip.routeEdits)))
+            }
             // Only a new (including restored) trip imports a book. A media-only save can hold an older snapshot.
             if (trip.bookEdits != BookEdits() && database.tripDao().getTripById(trip.id) == null) {
                 database.tripDao().putBookContent(BookEditEntity(trip.id, json.encodeToString(trip.bookEdits)))
@@ -377,12 +382,28 @@ class TripRepositoryImpl(
         next
     }
 
+    suspend fun editRoute(source: Trip, edits: RouteEdits) {
+        val id = source.id
+        database.withTransaction {
+            val dao = database.tripDao()
+            val row = dao.getTripById(id)
+            check(row != null && row.createdAtEpochMs == source.createdAtEpochMs) { "다시 열어 변경된 여행을 확인하세요." }
+            val before = dao.routeContent(id)?.let { runCatching { json.decodeFromString<RouteEdits>(it) }.getOrNull() } ?: RouteEdits()
+            check(before == source.routeEdits) { "경로 편집 내용이 변경됐습니다. 다시 열어 주세요." }
+            if (edits == RouteEdits()) dao.clearRoute(id)
+            else dao.putRoute(RouteEditEntity(id,json.encodeToString(edits)))
+            dao.recordChange(id,if (edits == RouteEdits()) "원본 경로 복원" else "경로 표시 편집")
+        }
+        com.traveler.feature.home.LibraryIndex.changed(id)
+    }
+
     override suspend fun deleteTrip(tripId: String) = withContext(Dispatchers.IO) {
         database.withTransaction {
             database.tripDao().deleteBookContent(tripId)
             database.tripMediaDao().deleteMediaForTrip(tripId)
             database.movementSegmentDao().deleteSegmentsForTrip(tripId)
             database.visitDao().deleteVisitsForTrip(tripId)
+            database.tripDao().clearRoute(tripId)
             database.tripDao().clearChanges(tripId)
             database.tripDao().clearCommit(com.traveler.core.media.TripMediaFiles.hash(tripId))
             database.tripDao().deleteTrip(tripId)

@@ -208,6 +208,15 @@ internal object RoutePack {
             count
         }
     }
+    suspend fun clear(c:Context) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            folder(c).listFiles().orEmpty().filter { it.isFile }.forEach {
+                check(it.delete() || !it.exists()) { "사용 중인 상세 지도가 있습니다." }
+            }
+            ChartStore.revision.value++
+        }
+    }
+
     suspend fun remove(c:Context,keys:List<Key>)=withContext(Dispatchers.IO) {
         lock.withLock {
             keys.forEach { File(folder(c),it.name).delete() }

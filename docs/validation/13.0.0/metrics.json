@@ -1,0 +1,296 @@
+{
+  "version": "13.0.0",
+  "edition": "3D",
+  "build": "debug",
+  "surveyBytesInApk": 442489,
+  "unit": {
+    "tests": 563,
+    "errors": 0,
+    "failures": 0,
+    "skipped": 0
+  },
+  "android": {
+    "core.media.MediaEditIntegrityAndroidTest": 5,
+    "core.media.MediaCommitStressAndroidTest": 1,
+    "feature.trip.TripNamingAndroidTest": 3,
+    "feature.map.MapSevenAndroidTest": 3,
+    "feature.trip.GalleryAudioAndroidTest": 3,
+    "feature.map.SurveyParityTest": 1,
+    "feature.video.TravelVideoExportAndroidTest": 6,
+    "feature.trip.RouteEditorAndroidTest": 2,
+    "core.media.ReanalysisSpeedAndroidTest": 2,
+    "feature.trip.DiaryProofAndroidTest": 2,
+    "core.media.PurgeRecoveryAndroidTest": 1,
+    "core.database.RoomMigrationAndroidTest": 7,
+    "core.media.MediaMigrationAndroidTest": 5
+  },
+  "androidOK": [
+    "41"
+  ],
+  "apkBytes": 266873111,
+  "apkSHA256": "cfc12a8459ae15869c3c1a167cbac9a19e369499a46059c9c9b4ee39d3eadeb3",
+  "release": {
+    "versionName": "13.0.0",
+    "versionCode": 99,
+    "applicationId": "com.traveler.threed.next",
+    "apkBytes": 243458759,
+    "sha256": "15394fa205990461cc9868ab10cbeeb65df7a506ad0028ee62ac783933bbd16a",
+    "variants": {
+      "arm64-v8a": {
+        "apkUrl": "https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v13.0.0/My-Travel-Diary-3D-13.0.0-arm64-v8a.apk",
+        "apkBytes": 162463964,
+        "sha256": "f469939a8e73c88c5037e4cd8c0b8fa945449badb227ecb1b637875d2c148e11"
+      }
+    },
+    "sameCertificateAs12_0_1": true,
+    "jniChecked": true
+  },
+  "additionalAndroidTests": {
+    "fullscreenRotation": 1,
+    "album": 1,
+    "asyncEgl": 1,
+    "mapRegression": 8,
+    "matchedFixedFrames": 18,
+    "updateUI": 2
+  },
+  "priorStudy": {
+    "reuse": {
+      "cold": {
+        "count": 12,
+        "reused": 0,
+        "ms": 1448
+      },
+      "repeat": {
+        "count": 12,
+        "reused": 12,
+        "ms": 18
+      },
+      "one-edited": {
+        "count": 12,
+        "reused": 11,
+        "ms": 135
+      }
+    },
+    "scan": {
+      "scan": 26,
+      "saveCopy": 34,
+      "prepare": 161,
+      "reopenInspect": 10,
+      "total": 231
+    }
+  },
+  "album": [
+    {
+      "ms": 1714,
+      "inputs": 36,
+      "duplicates": 0,
+      "correct": 24,
+      "gps_aided": 9,
+      "wrong": 0,
+      "false_positive": 0,
+      "selected": [
+        15,
+        27,
+        36
+      ],
+      "stops": [
+        9,
+        9,
+        9
+      ]
+    },
+    {
+      "ms": 1115,
+      "inputs": 36,
+      "duplicates": 0,
+      "correct": 24,
+      "gps_aided": 9,
+      "wrong": 0,
+      "false_positive": 0,
+      "selected": [
+        15,
+        27,
+        36
+      ],
+      "stops": [
+        9,
+        9,
+        9
+      ]
+    },
+    {
+      "ms": 1176,
+      "inputs": 36,
+      "duplicates": 0,
+      "correct": 19,
+      "gps_aided": 4,
+      "wrong": 0,
+      "false_positive": 0,
+      "selected": [
+        15,
+        27,
+        36
+      ],
+      "stops": [
+        9,
+        9,
+        9
+      ]
+    }
+  ],
+  "matchingProfilesAgainst1201": [
+    true,
+    true,
+    true
+  ],
+  "timing": {
+    "units": "ms",
+    "sequence": "ABBAABBAABBA",
+    "A": "12.0.1",
+    "B": "13.0.0",
+    "first": "median of starts",
+    "pooled": "all 648 frames",
+    "groups": "median of each run statistic",
+    "columns": [
+      "median",
+      "p95",
+      "max"
+    ],
+    "results": {
+      "12.0.1": {
+        "runs": 6,
+        "frames": 648,
+        "empty": 0,
+        "first": 643.58,
+        "pooled": [
+          7.78,
+          33.83,
+          980.91
+        ],
+        "groups": {
+          "all": [
+            7.67,
+            32.72,
+            931.75
+          ],
+          "1x": [
+            7.17,
+            643.58,
+            931.75
+          ],
+          "4x": [
+            8.83,
+            44.42,
+            652.89
+          ],
+          "8x": [
+            7.91,
+            11.79,
+            12.8
+          ]
+        }
+      },
+      "13.0.0": {
+        "runs": 6,
+        "frames": 648,
+        "empty": 0,
+        "first": 573.04,
+        "pooled": [
+          4.86,
+          11.18,
+          597.71
+        ],
+        "groups": {
+          "all": [
+            4.66,
+            11.03,
+            573.04
+          ],
+          "1x": [
+            4.46,
+            42.27,
+            573.04
+          ],
+          "4x": [
+            6.04,
+            20.31,
+            43.7
+          ],
+          "8x": [
+            4.32,
+            7.79,
+            8.79
+          ]
+        }
+      }
+    },
+    "supplementaryABBA": {
+      "12.0.1": {
+        "runs": 2,
+        "frames": 216,
+        "empty": 0,
+        "first": 1192.6,
+        "pooled": [
+          15.87,
+          83.31,
+          3651.24
+        ],
+        "groups": {
+          "all": [
+            13.97,
+            68.21,
+            2374.74
+          ],
+          "1x": [
+            12.76,
+            1192.6,
+            2374.74
+          ],
+          "4x": [
+            17.36,
+            91.3,
+            1492.69
+          ],
+          "8x": [
+            14.64,
+            29.21,
+            36.86
+          ]
+        }
+      },
+      "13.0.0": {
+        "runs": 2,
+        "frames": 216,
+        "empty": 0,
+        "first": 817.12,
+        "pooled": [
+          8.56,
+          42.38,
+          993.32
+        ],
+        "groups": {
+          "all": [
+            8.48,
+            32.44,
+            817.12
+          ],
+          "1x": [
+            6.76,
+            61.91,
+            817.12
+          ],
+          "4x": [
+            9.33,
+            45.59,
+            76.07
+          ],
+          "8x": [
+            8.66,
+            26.47,
+            30.98
+          ]
+        }
+      }
+    }
+  }
+}

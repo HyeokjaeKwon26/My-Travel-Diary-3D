@@ -83,7 +83,9 @@ class LibraryReanalysisTest {
         assertEquals(listOf("a","b","c"),updated)
         assertEquals(5,finished.size)
         assertTrue(ratios.zipWithNext().all { it.first<=it.second })
-        assertEquals(AnalysisTotals(3,2),totals)
+        // Model preparation takes real time, including when a fake loader runs on a busy host.
+        assertTrue(totals.modelMs >= 0L)
+        assertEquals(AnalysisTotals(3,2,modelMs=totals.modelMs),totals)
     }
 
     @Test fun downloadFailureDoesNotBlockOtherRegionsAndRetrySkipsFinishedTrips() = runBlocking {

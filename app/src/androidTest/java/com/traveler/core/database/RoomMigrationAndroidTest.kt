@@ -209,4 +209,14 @@ class RoomMigrationAndroidTest {
 
         db5.close()
     }
+    @Test fun v8To9LeavesExistingDataAndNoOverlay() {
+        helper.createDatabase(TEST_DB,8).use {
+            it.execSQL("INSERT INTO trips VALUES('kept','Before','2026-01-01','2026-01-02',4.0,'[]','[]',0,123)")
+        }
+        helper.runMigrationsAndValidate(TEST_DB,9,true,TravelerDatabase.MIGRATION_8_9).use { db ->
+            db.query("SELECT title, content FROM trips LEFT JOIN route_edits ON id=tripId WHERE id='kept'").use {
+                check(it.moveToFirst() && it.getString(0)=="Before" && it.isNull(1))
+            }
+        }
+    }
 }

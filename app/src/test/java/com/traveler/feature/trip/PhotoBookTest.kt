@@ -99,6 +99,7 @@ class PhotoBookTest {
         val first = book.chapters.first()
         assertEquals(listOf(b,a), first.spread)
         assertEquals(c, book.coverFor(listOf(first)))
+        assertTrue(checkNotNull(book.coverFor(listOf(first),selectedOnly=true)) in first.media)
         assertTrue(first.matches("herons slow")); assertEquals("Our weekend", book.title)
     }
 

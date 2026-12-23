@@ -110,7 +110,7 @@ fun TravelDiaryScreen(
         topBar = {
             if (!fullscreen && !bookOpen) TopAppBar(
                 title = {
-                    val current = (uiState as? TripDetailUiState.Success)?.trip
+                    val current = (uiState as? TripDetailUiState.Success)?.displayed
                     Column(Modifier.clickable(enabled = current != null) { naming = true }) {
                         Text(current?.title ?: "여행 일기", fontWeight = FontWeight.Bold, fontSize = 18.sp,
                             maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
@@ -126,7 +126,7 @@ fun TravelDiaryScreen(
                 },
                 actions = {
                     if (uiState is TripDetailUiState.Success) {
-                        val currentTrip = (uiState as TripDetailUiState.Success).trip
+                        val currentTrip = (uiState as TripDetailUiState.Success).displayed
                         val mapped = remember(currentTrip) { currentTrip.days.any { day -> day.items.any {
                             it is TripDayItem.VisitItem || it is TripDayItem.MovementItem
                         } } }
@@ -168,7 +168,12 @@ fun TravelDiaryScreen(
                     }
                 }
                 is TripDetailUiState.Success -> {
-                    val trip = state.trip
+                    val recorded = state.trip
+                    val trip = state.displayed
+                    var editRoute by remember(recorded.id) { mutableStateOf(false) }
+                    var offlineKit by remember(recorded.id) { mutableStateOf(false) }
+                    if (editRoute) RouteEditor(recorded,{ editRoute=false }) { viewModel.editRoute(recorded,it) }
+                    if (offlineKit) OfflineDialog(recorded.id) { offlineKit=false }
                     if (naming) TripNamingDialog(trip, onClose = { naming = false }) { title, subtitle, english ->
                         viewModel.renameTrip(trip.id, title, subtitle, english)
                     }
@@ -289,9 +294,15 @@ fun TravelDiaryScreen(
                                         LinearProgressIndicator(progress = { analysis.progress },modifier = Modifier.fillMaxWidth(),
                                             color = Atlas.pine)
                                         Text(analysis.message, color = Atlas.secondary, fontSize = 12.sp)
-                                    } else if (analysis?.kind == INITIAL_CURATE && analysis.status != "DONE") {
+                                    } else if (analysis?.kind == INITIAL_CURATE && analysis.status != "DONE" && trip.memorySnapshot == null) {
                                         Text("사진 고르기가 중단됐습니다. 작업 메뉴에서 이어갈 수 있어요.", color = Atlas.secondary)
                                     } else if (photoPreparation.isNotBlank()) Text(photoPreparation, color = Atlas.secondary)
+                                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                        OutlinedButton({ editRoute=true }, Modifier.weight(1f),enabled=analysis?.active!=true) {
+                                            Text(if (recorded.routeEdits==RouteEdits()) "여정 다듬기" else "여정 편집됨")
+                                        }
+                                        FilledTonalButton({ offlineKit=true },Modifier.weight(1f)) { Text("오프라인 준비") }
+                                    }
                                     DiaryIndex(trip) { targetRow = it }
                                     TripSummaryHeader(trip)
                                     PlaceJournal(trip,viewModel::refreshMemories,viewModel::openPhotoDetail) { day, lang -> editingDay=day; draftLanguage=lang }
@@ -460,7 +471,7 @@ fun TravelDiaryScreen(
 
             // Export Travel Video Dialog (P1)
             if (isExportVideoOpen && uiState is TripDetailUiState.Success) {
-                val successTrip = (uiState as TripDetailUiState.Success).trip
+                val successTrip = (uiState as TripDetailUiState.Success).displayed
                 val renderModel = remember(successTrip) { com.traveler.feature.video.movieModel(successTrip) }
                 if (renderModel.segments.isEmpty() && renderModel.visits.isEmpty() && renderModel.photos.any { !it.isVideo }) {
                     com.traveler.feature.atlas.PrivateEdition(successTrip) { isExportVideoOpen = false }

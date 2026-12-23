@@ -24,7 +24,13 @@ data class Trip(
     @kotlinx.serialization.Transient val memorySnapshot: com.traveler.core.media.TripMemorySnapshot? = null,
     @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
-    val bookEdits: BookEdits = BookEdits()
+    val bookEdits: BookEdits = BookEdits(),
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val routeEdits: RouteEdits = RouteEdits(),
+    // Only a display copy has a source. Keep private stop evidence available after hide/merge.
+    @kotlinx.serialization.Transient internal val sourceDays: List<TripDay>? = null
+
 )
 
 @Serializable

@@ -16,9 +16,9 @@ import com.traveler.core.database.entity.*
         MovementSegmentEntity::class,
         TripMediaEntity::class,
         UserOverrideEntity::class,
-        BookEditEntity::class, MemoryCommit::class, JourneyChange::class
+        BookEditEntity::class, MemoryCommit::class, JourneyChange::class, RouteEditEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = true
 )
 abstract class TravelerDatabase : RoomDatabase() {
@@ -249,6 +249,12 @@ abstract class TravelerDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_8_9 = object : Migration(8,9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS route_edits (tripId TEXT NOT NULL PRIMARY KEY, content TEXT NOT NULL)")
+            }
+        }
+
         fun getDatabase(context: Context): TravelerDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE?.let { return@synchronized it }
@@ -257,7 +263,7 @@ abstract class TravelerDatabase : RoomDatabase() {
                     TravelerDatabase::class.java,
                     "traveler_database.db"
                 )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
                 .addCallback(object : RoomDatabase.Callback() {
                     override fun onOpen(db: SupportSQLiteDatabase) {
                         com.traveler.core.media.MediaAddition.recover(context.applicationContext, db)
@@ -266,6 +272,7 @@ abstract class TravelerDatabase : RoomDatabase() {
                             db.query("SELECT token FROM memory_commits WHERE journey=?", arrayOf(key))
                                 .use { if (it.moveToFirst()) it.getString(0) else null }
                         }
+                        com.traveler.core.media.TripPurge.recover(context.applicationContext, db)
                     }
                 })
                 .build()

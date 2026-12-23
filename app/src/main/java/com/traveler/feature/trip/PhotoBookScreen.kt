@@ -205,6 +205,7 @@ private fun PhotoBookExport(book: PhotoBook, index: Int, onClose: () -> Unit) {
     val end = minOf(first + size, book.chapters.size)
     var one by rememberSaveable { mutableStateOf(false) }
     var places by rememberSaveable { mutableStateOf(false) }
+    var route by rememberSaveable { mutableStateOf(false) }
     var writing by rememberSaveable { mutableStateOf(true) }
     var message by rememberSaveable { mutableStateOf("") }
     var taskId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -216,7 +217,7 @@ private fun PhotoBookExport(book: PhotoBook, index: Int, onClose: () -> Unit) {
             BackupCatalog.retain(context, uri, write = true)
             taskId = TravelTasks.enqueue(context, TravelTask(kind = "PHOTO_BOOK", label = "${book.trip.title} 사진책",
                 trips = listOf(book.trip.id), destination = uri.toString(),
-                options = mapOf("places" to places.toString(), "writing" to writing.toString(),
+                options = mapOf("route" to (places && route).toString(), "places" to places.toString(), "writing" to writing.toString(),
                     "chapters" to selection.joinToString(",") { it.key })))
         }.onFailure { message = it.message ?: "저장을 시작할 수 없습니다." }
     }
@@ -229,18 +230,23 @@ private fun PhotoBookExport(book: PhotoBook, index: Int, onClose: () -> Unit) {
                 FilterChip(selected = one, onClick = { one = true }, label = { Text("보고 있는 장만") })
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = places, onCheckedChange = { places = it })
+                Checkbox(checked = places, onCheckedChange = { places = it; if (!it) route=false })
                 Text("방문 장소명 포함")
             }
-            if (!places && !book.trip.bookEdits.tripSubtitle.isNullOrBlank())
-                Text("직접 쓴 부제는 장소명 포함을 켜면 실립니다.", style = MaterialTheme.typography.bodySmall)
-            if ((places && !book.trip.bookEdits.tripSubtitle.isNullOrBlank()) || selection.any { it.edit.title.isNotBlank() || it.edit.note.isNotBlank() }) {
+            if (places) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = writing, onCheckedChange = { writing = it })
-                    Text("직접 쓴 부제·장 제목·이야기 포함")
+                    Checkbox(checked=route,onCheckedChange={ route=it })
+                    Text("여정 요약 지도 추가")
                 }
+                Text("선택한 장에서 위치가 다른 공개 방문지가 두 곳 이상일 때만 대략적인 지도를 넣습니다.",style=MaterialTheme.typography.bodySmall)
             }
-            Text("표지와 ${selection.size}개 장 · 사진과 사진책 제목이 실립니다.", style = MaterialTheme.typography.bodySmall)
+            if (!places && !book.trip.bookEdits.tripSubtitle.isNullOrBlank())
+                Text("장소명 포함을 끄면 직접 쓴 부제도 제외합니다.", style = MaterialTheme.typography.bodySmall)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = writing, onCheckedChange = { writing = it })
+                Text("여행 제목과 직접 쓴 글 포함")
+            }
+            Text("선택한 ${selection.size}개 장의 사진으로 표지를 만듭니다. 공유 전에 사진과 글에 개인 정보가 없는지 확인하세요.", style = MaterialTheme.typography.bodySmall)
             if (task != null) {
                 if (task.active) LinearProgressIndicator(progress = { task.progress }, modifier = Modifier.fillMaxWidth())
                 Text(if (task.status == "DONE") "선택한 위치에 PDF를 저장했습니다." else task.message)
@@ -249,7 +255,7 @@ private fun PhotoBookExport(book: PhotoBook, index: Int, onClose: () -> Unit) {
         }
     }, confirmButton = {
         TextButton(enabled = task?.active != true, onClick = {
-            val title = book.title.filter { it.isLetterOrDigit() || it in " -_" }.take(55).trim().ifEmpty { "여행" }
+            val title = (if (writing) book.title else "여행 사진책").filter { it.isLetterOrDigit() || it in " -_" }.take(55).trim().ifEmpty { "여행" }
             picker.launch("$title-${selection.first().dateLabel}.pdf")
         }) { Text("저장 위치 선택") }
     }, dismissButton = { TextButton(onClick = onClose) { Text("닫기") } })

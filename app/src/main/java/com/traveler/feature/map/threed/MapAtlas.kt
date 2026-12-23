@@ -90,7 +90,7 @@ internal class MapAtlasPainter(context: Context, private val streets: StreetMapS
     }
 
     private fun buildBase(w: OfflineMapDrape.Window): FloatBuffer {
-        val buffer = ByteBuffer.allocateDirect(64 * 64 * 6 * 9 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
+        val buffer = ByteBuffer.allocateDirect(65 * 65 * 9 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
         // Each grid vertex belongs to as many as six triangles. Project it once.
         val nodes=FloatArray(65*65*9)
         for (r in 0..64) for (c in 0..64) {
@@ -102,10 +102,7 @@ internal class MapAtlasPainter(context: Context, private val streets: StreetMapS
             for(k in 3..6) nodes[i+k]=1f
             nodes[i+7]=(x-floor(x)).toFloat();nodes[i+8]=y.toFloat()
         }
-        fun add(r:Int,c:Int) { buffer.put(nodes,(r*65+c)*9,9) }
-        for (r in 0 until 64) for (c in 0 until 64) {
-            add(r,c); add(r+1,c); add(r,c+1); add(r,c+1); add(r+1,c); add(r+1,c+1)
-        }
+        buffer.put(nodes)
         buffer.position(0)
         return buffer
     }
@@ -128,7 +125,9 @@ internal class MapAtlasWorker(
     private var preview: MapAtlas? = null
     private var running = false
     private var closed = false
-    private var failure: Throwable? = null
+    private var retried = false
+    @Volatile var fallback = false
+        private set
 
     fun anticipate(request: AtlasRequest?) = synchronized(lock) {
         if (closed || prediction == request) return@synchronized
@@ -140,6 +139,8 @@ internal class MapAtlasWorker(
     fun request(request: AtlasRequest) = synchronized(lock) {
         if (closed || wanted == request) return@synchronized
         wanted = request; pending = request
+        retried = false
+        fallback = false
         if (request.matches(preview?.request)) {
             completed?.let(recycle)
             completed=preview;preview=null;prediction=null
@@ -152,7 +153,6 @@ internal class MapAtlasWorker(
     }
 
     fun take(window: OfflineMapDrape.Window, ecology: com.traveler.feature.map.environment.Ecology? = null): MapAtlas? = synchronized(lock) {
-        failure?.let { failure = null; throw IllegalStateException("Map preparation failed", it) }
         val result = completed ?: return@synchronized null
         completed = null
         if (result.request.window == window && result.request.ecology === ecology) result else { recycle(result); null }
@@ -176,7 +176,20 @@ internal class MapAtlasWorker(
             lastBuild = System.nanoTime()/1_000_000
             val result = try { build(request) } catch (e: Throwable) {
                 if (speculative) { synchronized(lock) { if (prediction==request) prediction=null }; continue }
-                val notify = synchronized(lock) { if (!closed) { failure = e; true } else false }
+                // Keep the last complete surface while retrying a transient raster failure.
+                // A seek owns the newer request. Never resurrect a superseded one.
+                if (e !is Exception && e !is OutOfMemoryError) throw e
+                val notify = synchronized(lock) {
+                    if (closed || wanted != request) false
+                    else if (!retried && e !is OutOfMemoryError) {
+                        retried = true
+                        pending = request
+                        false
+                    } else {
+                        fallback = true
+                        true
+                    }
+                }
                 if (notify) ready()
                 continue
             }

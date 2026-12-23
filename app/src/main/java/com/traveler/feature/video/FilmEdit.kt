@@ -45,7 +45,7 @@ internal class FilmDrafts(context: Context, private val id: String) {
     fun clear() {
         val editor = prefs.edit()
         StoryDurationProfile.entries.forEach { editor.remove(key(it)) }
-        editor.apply()
+        check(editor.commit()) { "정리 상태를 저장할 수 없습니다." }
     }
     /** Drafts carry media IDs and timing only. Never archive a URI or a second media copy. */
     fun snapshot() = StoryDurationProfile.entries.mapNotNull { profile ->

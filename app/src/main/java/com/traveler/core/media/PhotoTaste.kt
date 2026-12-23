@@ -53,7 +53,7 @@ internal object PhotoTaste {
         val hash=TripMediaFiles.hash(trip)
         val changes = prefs(c).edit()
         prefs(c).all.keys.filter { it.startsWith("vote/$hash/") || it.startsWith("hint/$hash/") || it.startsWith("topics/$hash/") }.forEach { changes.remove(it) }
-        changes.apply()
+        check(changes.commit()) { "정리 상태를 저장할 수 없습니다." }
     }
     fun weights(picks: Set<String>, votes: List<String>): Map<String, Int> {
         val counts = votes.groupingBy { it }.eachCount()
