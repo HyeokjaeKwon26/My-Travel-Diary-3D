@@ -62,6 +62,7 @@ private fun usage(c: Context): Usage {
 @Composable internal fun StorageShelf(close: () -> Unit) {
     val c = LocalContext.current
     val scope = rememberCoroutineScope()
+    val tasks by TravelTasks.state.collectAsState()
     var revision by remember { mutableIntStateOf(0) }
     var clearing by remember { mutableStateOf(false) }
     val usage by produceState<Usage?>(null,revision) { value = withContext(Dispatchers.IO) { usage(c) } }
@@ -108,12 +109,12 @@ private fun usage(c: Context): Usage {
                     }
                 }
                 Text("지도 캐시는 저장 영상에도 쓰입니다. 원본과 완성 영상은 자동으로 지우지 않습니다.",style=MaterialTheme.typography.bodySmall)
-                TextButton({ clearing=true },enabled=!busy && TravelTasks.state.value.none { it.active }) { Text("다운로드한 지도 정리") }
+                TextButton({ clearing=true },enabled=!busy && tasks.none { it.active }) { Text("다운로드한 지도 정리") }
                 if (data.films.isEmpty()) Text("아직 완성 영상이 없습니다.",Modifier.padding(top=14.dp))
             }
             items(data.films,key={it.absolutePath}) { file ->
                 val prefs = FinishedFilms.prefs(c)
-                val name = prefs.getString(file.name,null) ?: TravelTasks.state.value.firstOrNull { file.absolutePath in it.outputs }?.label ?: "여행 영상"
+                val name = prefs.getString(file.name,null) ?: tasks.firstOrNull { file.absolutePath in it.outputs }?.label ?: "여행 영상"
                 val saved = remember(revision,file) { prefs.getBoolean("saved:"+file.name,false) }
                 HorizontalDivider()
                 val image by produceState<android.graphics.Bitmap?>(null,file) {
