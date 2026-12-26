@@ -1,5 +1,7 @@
 package com.traveler.feature.home
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -37,7 +39,7 @@ fun HomeScreen(
     if (library.loading || library.failed) {
         Box(Modifier.fillMaxSize().safeDrawingPadding().padding(22.dp), contentAlignment = Alignment.Center) {
             if (library.failed) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("여행 목록을 열지 못했습니다. 저장 공간을 확인해 주세요.")
                     Button(onClick = viewModel::retryLibrary) { Text("다시 불러오기") }
                 }
@@ -57,7 +59,7 @@ fun HomeScreen(
     }
     val sort by viewModel.sort.collectAsState()
     val ascending by viewModel.ascending.collectAsState()
-    var showLibrary by remember { mutableStateOf(false) }
+    var archivePage by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<LibrarySection?>(null) }
     var shelfOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var atlasOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     if (atlasOpen) {
@@ -68,20 +70,16 @@ fun HomeScreen(
         TravelShelfScreen(viewModel, trips, close = { shelfOpen = false }, open = onOpenChapter)
         return
     }
-    if (showLibrary) LibraryManagerDialog(onNavigateToTripDetail) { showLibrary = false }
+    archivePage?.let { LibraryManagerDialog(onNavigateToTripDetail, { archivePage = null }, it) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { AppInfoTitle(onCheckUpdate = { updateViewModel.check() }) },
-                actions = { com.traveler.feature.update.UpdateButton(updateViewModel); TaskCenterButton(onNavigateToTripDetail, trips); TextButton(onClick = { showLibrary = true }) { Text("백업") } },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                )
-            )
+            LibraryBar({ updateViewModel.check() }, { archivePage = LibrarySection.BACKUP }) { compact ->
+                TaskCenterButton(onNavigateToTripDetail, trips, compact)
+            }
         },
-        bottomBar = { if (trips.isEmpty()) MigrationButton(enabled = true, onImport = { showLibrary = true }) },
+        bottomBar = { if (trips.isEmpty()) MigrationButton(enabled = true, onImport = { archivePage = LibrarySection.RESTORE }) },
         floatingActionButton = {
             if (trips.isNotEmpty()) ExtendedFloatingActionButton(
                 onClick = onNavigateToNewTrip,
@@ -98,10 +96,12 @@ fun HomeScreen(
                 .padding(paddingValues)
         ) {
             if (trips.isEmpty()) {
-                EmptyStateView(onNavigateToNewTrip)
+                val context = androidx.compose.ui.platform.LocalContext.current
+                val recover = remember(archivePage) { com.traveler.core.media.TripTrash.ids(context).isNotEmpty() }
+                EmptyStateView(if (recover) ({ archivePage = LibrarySection.TRASH }) else null, onNavigateToNewTrip)
             } else {
                 AlbumLibrary(viewModel, trips, sort, ascending, onNavigateToTripDetail, onLaunch,
-                    atlas = { atlasOpen = true }, shelf = { shelfOpen = true }, remove = { tripPendingDelete = it }, migration = { showLibrary = true })
+                    atlas = { atlasOpen = true }, shelf = { shelfOpen = true }, remove = { tripPendingDelete = it }, migration = { archivePage = LibrarySection.RESTORE })
             }
 
             // P0-01: Delete confirmation dialog for personal travel data privacy
@@ -240,11 +240,11 @@ private fun BadgeInfo(icon: String, label: String) {
 }
 
 @Composable
-private fun EmptyStateView(onNewTrip: () -> Unit) {
+internal fun EmptyStateView(onRestore: (() -> Unit)? = null, onNewTrip: () -> Unit) {
     Column(
         modifier = Modifier
-            .fillMaxSize()
-            .padding(32.dp),
+            .fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -256,18 +256,19 @@ private fun EmptyStateView(onNewTrip: () -> Unit) {
         )
         Spacer(modifier = Modifier.height(16.dp))
         Text(
-            text = "첫 여행을 기록해 보세요",
+            text = if (onRestore != null) "휴지통에 여행이 있습니다" else "첫 여행을 기록해 보세요",
             fontWeight = FontWeight.Bold,
             fontSize = 20.sp
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = "사진만 고르거나 Google 지도 타임라인을 함께 불러와 첫 여행 일기를 만들어 보세요.",
+            text = if (onRestore != null) "휴지통에서 되살리면 여행과 앱에 보관한 사진을 다시 볼 수 있습니다." else "사진만 고르거나 Google 지도 타임라인을 함께 불러와 첫 여행 일기를 만들어 보세요.",
             fontSize = 14.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
         Spacer(modifier = Modifier.height(24.dp))
+        if (onRestore != null) OutlinedButton(onRestore) { Text("휴지통 열기") }
         Button(onClick = onNewTrip) {
             Icon(Icons.Default.Add, contentDescription = "New Trip")
             Spacer(modifier = Modifier.width(8.dp))

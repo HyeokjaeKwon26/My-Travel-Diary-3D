@@ -92,6 +92,7 @@ private fun AlbumMenu(trip: Trip, cover: () -> Unit, remove: () -> Unit, film: (
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AlbumLibrary(vm: HomeViewModel, trips: List<Trip>, sort: TripSort, ascending: Boolean,
                           open: (String)->Unit, launch: (String,String)->Unit,
@@ -142,21 +143,29 @@ internal fun AlbumLibrary(vm: HomeViewModel, trips: List<Trip>, sort: TripSort, 
         },confirmButton={TextButton({options=false;scope.launch{grid.scrollToItem(0)}}){Text("${rows.size}개 보기")}},
             dismissButton={TextButton({year=null;month=null;country=null}){Text("필터 초기화")}})
     }
-    LazyVerticalGrid(columns=if(mode==LayoutMode.GRID) GridCells.Adaptive(148.dp) else GridCells.Fixed(1),
+    val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val columns = when (mode) {
+        LayoutMode.GRID -> GridCells.Adaptive(148.dp * scale.coerceAtMost(1.65f))
+        LayoutMode.FEATURE -> GridCells.Adaptive(352.dp * scale.coerceAtMost(1.4f))
+        LayoutMode.LIST -> GridCells.Fixed(1)
+    }
+    LazyVerticalGrid(columns=columns,
         state=grid,contentPadding=PaddingValues(start=16.dp,end=16.dp,bottom=100.dp),
         horizontalArrangement=Arrangement.spacedBy(10.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         item(span={GridItemSpan(maxLineSpan)},key="tools") {
             Column {
-                Row(verticalAlignment=Alignment.CenterVertically) {
-                    Text("여행 서재",Modifier.weight(1f),fontSize=21.sp,fontWeight=FontWeight.Bold,letterSpacing=(-.6).sp)
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("여행 서재",Modifier.align(Alignment.CenterVertically),fontSize=21.sp,fontWeight=FontWeight.Bold,letterSpacing=(-.6).sp)
+                    Row(verticalAlignment=Alignment.CenterVertically) {
                     TextButton(shelf,contentPadding=PaddingValues(horizontal=8.dp)) {
                         Icon(Icons.Default.Search,null,Modifier.size(18.dp));Text(" 기록 찾기",fontSize=13.sp)
                     }
                     IconButton({ options=true }) { Icon(Icons.Default.Tune,"서재 보기와 정렬") }
+                    }
                 }
                 if (recent != null && rows.size > 1) {
-                    Row(verticalAlignment=Alignment.CenterVertically) {
-                        TextButton({open(recent.id)},Modifier.weight(1f)) {
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        TextButton({open(recent.id)}) {
                             Text("최근 본 여행  ·  "+recent.title, maxLines=1,overflow=TextOverflow.Ellipsis)
                         }
                         if (position.read(recent.id)>0f) TextButton({launch(recent.id,"play")}) { Text("이어보기") }
@@ -169,7 +178,12 @@ internal fun AlbumLibrary(vm: HomeViewModel, trips: List<Trip>, sort: TripSort, 
                 if(selected.isNotEmpty()) InputChip(true,{year=null;month=null;country=null},{Text(selected)},trailingIcon={Icon(Icons.Default.Close,"필터 해제")})
             }
         }
-        if(rows.isEmpty()) item(span={GridItemSpan(maxLineSpan)}) { Text("조건에 맞는 여행이 없습니다.") }
+        if(rows.isEmpty()) item(span={GridItemSpan(maxLineSpan)}) {
+            Column {
+                Text("조건에 맞는 여행이 없습니다.")
+                TextButton({year=null;month=null;country=null}) { Text("검색 조건 지우기") }
+            }
+        }
         items(rows,key={it.id},contentType={mode}) { trip ->
             if(mode==LayoutMode.LIST) {
                 TripCard(trip,{open(trip.id)},{remove(trip)})

@@ -33,7 +33,7 @@ import com.traveler.core.update.UpdatePolicy
 import com.traveler.feature.map.Atlas
 
 @Composable
-internal fun AppInfoTitle(onCheckUpdate: () -> Unit) {
+internal fun AppInfoTitle(compact: Boolean = false, onCheckUpdate: () -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
     val appName = stringResource(R.string.app_name)
     Row(
@@ -42,8 +42,8 @@ internal fun AppInfoTitle(onCheckUpdate: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Text(appName, Modifier.weight(1f, fill = false), fontWeight = FontWeight.Bold,
-            fontSize = 18.sp, lineHeight = 21.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(if (compact) appName.substringAfterLast(' ') else appName, Modifier.weight(1f, fill = false), fontWeight = FontWeight.Bold,
+            fontSize = 18.sp, lineHeight = 21.sp, maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis)
         Icon(Icons.Outlined.Info, "앱 정보", Modifier.size(20.dp), tint = Atlas.pine)
     }
     if (open) {

@@ -3,6 +3,8 @@ package com.traveler.feature.home
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -16,11 +18,11 @@ import android.content.Intent
 import android.net.Uri
 import java.io.File
 
-@Composable fun TaskCenterButton(onOpenTrip: (String) -> Unit, trips: List<com.traveler.core.model.Trip>) {
+@Composable fun TaskCenterButton(onOpenTrip: (String) -> Unit, trips: List<com.traveler.core.model.Trip>, compact: Boolean = false) {
     val context = LocalContext.current
     remember { TravelTasks.initialize(context); true }
     val tasks by TravelTasks.state.collectAsState()
-    var open by remember { mutableStateOf(false) }
+    var open by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(context) {
         val request = (context as? android.app.Activity)?.intent
         if (request?.getBooleanExtra("showTasks", false) == true) {
@@ -29,14 +31,22 @@ import java.io.File
         }
     }
     var error by remember { mutableStateOf("") }
-    val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    TextButton(onClick = { open = true; if (android.os.Build.VERSION.SDK_INT >= 33) notifications.launch(android.Manifest.permission.POST_NOTIFICATIONS) }) { Text("작업${tasks.count { it.active }.takeIf { it > 0 }?.let { " $it" } ?: ""}") }
+    var requestAlerts by remember {
+        mutableStateOf(android.os.Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+    }
+    val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { requestAlerts = !it }
+    TaskButton(tasks.count { it.active }, compact) { open = true }
     var photos by remember { mutableStateOf(false) }
     var storage by remember { mutableStateOf(false) }
     if (storage) StorageShelf { storage=false; open=true }
     if (photos) RebuildDialog(trips,{ photos=false },onOpenTrip)
-    if (open) AlertDialog(onDismissRequest = { open = false }, title = { Text("진행 중인 작업·완료 기록") },
-        text = { Column(Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val ordered = remember(tasks) { orderTaskHistory(tasks) }
+    if (open) RecoveryDialog("작업과 완료 기록", { open = false }) {
+        item(key = "tools") { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (requestAlerts && android.os.Build.VERSION.SDK_INT >= 33) {
+                TextButton({ notifications.launch(android.Manifest.permission.POST_NOTIFICATIONS) }) { Text("작업 알림 허용") }
+            }
             if (trips.isNotEmpty() && tasks.none { it.photoAnalysis && it.active }) {
                 OutlinedButton({ open=false;photos=true },Modifier.fillMaxWidth()) {
                     Text("여행별 일반 재분석 · 전체 재구성")
@@ -44,11 +54,14 @@ import java.io.File
                 LibraryAnalysisCard(trips, manual = true)
             }
             FilledTonalButton({open=false; storage=true},Modifier.fillMaxWidth()){ Text("완성 영상과 저장 공간") }
-            if (tasks.isEmpty()) Text("진행한 작업이 없습니다.")
-            tasks.forEach { task ->
+            if (tasks.isEmpty()) Text("아직 작업이 없습니다. 백업이나 영상 제작을 시작하면 여기에서 진행 상태를 확인할 수 있습니다.")
+            if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+        } }
+        items(ordered, key = { it.id }) { task ->
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(task.label, style = MaterialTheme.typography.titleSmall); Text(task.message)
                 if (task.active) { LinearProgressIndicator(progress = { task.progress }, modifier = Modifier.fillMaxWidth()); TextButton(onClick = { TravelTasks.cancel(context, task) }) { Text(if(task.photoAnalysis) "중단하고 진행 내용 저장" else "작업 중단") } }
-                if (task.kind != "NOTICE" && task.kind != REANALYZE && task.status in setOf("FAILED", "INTERRUPTED", "CANCELLED")) TextButton(onClick = { runCatching { TravelTasks.retry(context, task) }.onFailure { error = it.message ?: "재시작하지 못했습니다." } }) { Text(if (task.kind == "VIDEO") "처음부터 다시 제작" else "완료된 항목 유지하고 다시 시작") }
+                if (canRetryTask(task, tasks)) TextButton(onClick = { runCatching { TravelTasks.retry(context, task) }.onFailure { error = it.message ?: "재시작하지 못했습니다." } }) { Text(if (task.kind == "VIDEO") "완성본 확인 후 다시 시도" else "완료된 항목 유지하고 다시 시작") }
                 task.outputs.distinct().filterNot { it.startsWith("/") && !File(it).exists() }.forEach { output -> TextButton(onClick = {
                     runCatching {
                         if (output.startsWith("trip:")) { open = false; onOpenTrip(output.removePrefix("trip:")) }
@@ -73,6 +86,19 @@ import java.io.File
                 }) } }
                 HorizontalDivider()
             }
-            if (error.isNotBlank()) Text(error)
-        } }, confirmButton = { TextButton(onClick = { open = false }) { Text("닫기") } })
+        }
+    }
+}
+
+internal fun canRetryTask(task: TravelTask, history: List<TravelTask>) =
+    task.kind != "NOTICE" && task.kind != REANALYZE && task.status in setOf("FAILED", "INTERRUPTED", "CANCELLED") &&
+        history.firstOrNull { it.operationId == task.operationId }?.id == task.id
+
+/** Preserve the original newest-first history within each group. */
+internal fun orderTaskHistory(tasks: List<TravelTask>) = tasks.sortedBy {
+    when {
+        it.active -> 0
+        it.status != "CANCELLED" && canRetryTask(it, tasks) -> 1
+        else -> 2
+    }
 }

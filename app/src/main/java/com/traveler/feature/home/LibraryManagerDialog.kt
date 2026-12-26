@@ -3,6 +3,11 @@ package com.traveler.feature.home
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.traveler.core.model.Trip
+import kotlinx.coroutines.flow.collect
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -18,10 +23,22 @@ import kotlinx.coroutines.*
 import java.text.DateFormat
 import java.util.Date
 
-@Composable fun LibraryManagerDialog(onOpenTrip: (String) -> Unit, onDismiss: () -> Unit) {
+@OptIn(ExperimentalLayoutApi::class)
+@Composable internal fun LibraryManagerDialog(onOpenTrip: (String) -> Unit, onDismiss: () -> Unit,
+    initialPage: LibrarySection = LibrarySection.RESTORE) {
+    var page by rememberSaveable { mutableStateOf(initialPage) }
+    val list = rememberLazyListState()
     val context = LocalContext.current
     val repo = remember { TripRepositoryImpl(TravelerDatabase.getDatabase(context)) }
-    val all by remember { repo.getAllTrips() }.collectAsState(emptyList())
+    var restart by remember { mutableIntStateOf(0) }
+    var failed by remember { mutableStateOf(false) }
+    val records by produceState<List<Trip>?>(null,restart) {
+        failed = false
+        try { repo.getAllTrips().collect { value = it } }
+        catch (e: CancellationException) { throw e }
+        catch (_: Exception) { failed = true }
+    }
+    val all = records.orEmpty()
     val scope = rememberCoroutineScope()
     var selected by remember { mutableStateOf(setOf<String>()) }
     var previews by remember { mutableStateOf<List<BackupPreview>>(emptyList()) }
@@ -31,7 +48,8 @@ import java.util.Date
     var trash by remember { mutableStateOf(TripTrash.ids(context)) }
     var deleting by remember { mutableStateOf<String?>(null) }
     val tasks by TravelTasks.state.collectAsState()
-    val finished = tasks.filterNot { it.active }.map { it.id }
+    val automatic by AutomaticBackup.progress.collectAsState()
+    val finished = tasks.filterNot { it.active }.map { it.id } to (automatic == null)
     var checks by remember(all, finished) { mutableStateOf<Map<String, BackupCheck>>(emptyMap()) }
     fun submit(task: TravelTask): Boolean = runCatching {
         TravelTasks.enqueue(context, task)
@@ -55,7 +73,9 @@ import java.util.Date
         }
     }
     fun listParts(tree: android.net.Uri) {
+        page = LibrarySection.RESTORE
         scope.launch {
+            list.scrollToItem(0)
             busy=true
             parts=emptyList()
             source=tree
@@ -95,42 +115,65 @@ import java.util.Date
             finally { busy = false }
         }
     }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("백업·복원·휴지통") },
-        text = { Column(Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            AutomaticBackupSettings(::listParts)
-            Text("사진 포함 백업은 선택한 폴더에 여행별 ZIP으로 저장합니다. 완료된 여행부터 백업 날짜가 기록됩니다.")
-            Row { TextButton(onClick = { selected = all.filterNot { it.id in trash }.map { it.id }.toSet() }) { Text("전체 선택") }; TextButton(onClick = { selected = emptySet() }) { Text("해제") } }
-            Text("저장 시 검증한 파일도 옮기거나 삭제하면 복원할 수 없습니다. 아래 검사는 최근 백업과 사진 원본을 다시 읽습니다. 클라우드 파일은 데이터가 사용될 수 있습니다.",
-                style=MaterialTheme.typography.bodySmall)
-            TextButton(enabled = !busy && all.isNotEmpty(), onClick = {
-                busy = true
-                checks = emptyMap()
-                verifying = scope.launch {
-                    try {
-                        val active = all.filterNot { it.id in trash }
-                        val results = linkedMapOf<String, BackupCheck>()
-                        for ((i,row) in active.withIndex()) {
-                            ensureActive()
-                            message = "원본과 최근 백업 검사 · ${i+1} / ${active.size}"
-                            results[row.id] = try {
-                                val trip = requireNotNull(repo.getTripById(row.id))
-                                BackupCatalog.inspect(context, trip)
-                            } catch (e: CancellationException) { throw e }
-                              catch (_: Exception) { BackupCheck.UNKNOWN }
-                        }
-                        ensureActive()
-                        checks = results
-                        selected = results.filterValues { it != BackupCheck.CURRENT }.keys
-                        val missing = results.values.count { it == BackupCheck.DESTINATION || it == BackupCheck.UNKNOWN }
-                        message = "백업이 필요한 여행 ${selected.size}개 선택 · 파일이나 권한 확인 필요 ${missing}개"
-                    } catch (e: CancellationException) { message = "검사 취소 · 기존 선택을 유지했습니다."; throw e }
-                    finally { busy = false; verifying = null }
+    LaunchedEffect(busy, message.isNotBlank()) {
+        if (busy || message.isNotBlank()) list.scrollToItem(0)
+    }
+    RecoveryDialog("백업·복원·휴지통", onDismiss, list) {
+        item(key = "tabs") {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                LibrarySections(page,busy) {
+                    page = it
+                    message = ""
+                    scope.launch { list.scrollToItem(0) }
                 }
-            }) { Text("미백업 · 변경 · 미검증 여행만 선택") }
-            if (verifying != null || checks.isNotEmpty()) Text(message, style = MaterialTheme.typography.bodySmall)
-            if (verifying != null) TextButton({ verifying?.cancel() }) { Text("검사 취소") }
-            all.filterNot { it.id in trash }.forEach { trip ->
-                key(trip.id) {
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (message.isNotBlank()) Text(message,style = MaterialTheme.typography.bodySmall)
+                if (verifying != null) TextButton({ verifying?.cancel() }) { Text("검사 취소") }
+            }
+        }
+        if (failed) item {
+            Text("여행 목록을 불러올 수 없습니다. 기록은 삭제되지 않았습니다.")
+            TextButton({ restart++ }) { Text("다시 시도") }
+        } else if (records == null) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        else when (page) {
+            LibrarySection.BACKUP -> {
+                item(key = "selection") { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (all.none { it.id !in trash }) {
+                        Text(if (trash.isEmpty()) "백업할 여행이 없습니다. 저장한 파일이 있다면 복원에서 불러오세요."
+                            else "모든 여행이 휴지통에 있습니다. 되살린 뒤 백업하세요.")
+                    }
+                    AutomaticBackupSettings(::listParts)
+                    Text("사진 포함 백업은 선택한 폴더에 여행별 ZIP으로 저장합니다. 완료된 여행부터 백업 날짜가 기록됩니다.")
+                    FlowRow { TextButton(onClick = { selected = all.filterNot { it.id in trash }.map { it.id }.toSet() }) { Text("전체 선택") }; TextButton(onClick = { selected = emptySet() }) { Text("해제") } }
+                    Text("저장 시 검증한 파일도 옮기거나 삭제하면 복원할 수 없습니다. 아래 검사는 최근 백업과 사진 원본을 다시 읽습니다. 클라우드 파일은 데이터가 사용될 수 있습니다.",
+                        style=MaterialTheme.typography.bodySmall)
+                    TextButton(enabled = !busy && all.isNotEmpty(), onClick = {
+                        busy = true
+                        checks = emptyMap()
+                        verifying = scope.launch {
+                            try {
+                                val active = all.filterNot { it.id in trash }
+                                val results = linkedMapOf<String, BackupCheck>()
+                                for ((i,row) in active.withIndex()) {
+                                    ensureActive()
+                                    message = "원본과 최근 백업 검사 · ${i+1} / ${active.size}"
+                                    results[row.id] = try {
+                                        val trip = requireNotNull(repo.getTripById(row.id))
+                                        BackupCatalog.inspect(context, trip)
+                                    } catch (e: CancellationException) { throw e }
+                                      catch (_: Exception) { BackupCheck.UNKNOWN }
+                                }
+                                ensureActive()
+                                checks = results
+                                selected = results.filterValues { it != BackupCheck.CURRENT }.keys
+                                val missing = results.values.count { it == BackupCheck.DESTINATION || it == BackupCheck.UNKNOWN }
+                                message = "백업이 필요한 여행 ${selected.size}개 선택 · 파일이나 권한 확인 필요 ${missing}개"
+                            } catch (e: CancellationException) { message = "검사 취소 · 기존 선택을 유지했습니다."; throw e }
+                            finally { busy = false; verifying = null }
+                        }
+                    }) { Text("미백업 · 변경 · 미검증 여행만 선택") }
+                } }
+                items(all.filterNot { it.id in trash }, key = { "trip-"+it.id }) { trip ->
                     Row {
                         Checkbox(checked = trip.id in selected, onCheckedChange = { selected = if (it) selected + trip.id else selected - trip.id })
                         Column(Modifier.weight(1f)) {
@@ -152,6 +195,10 @@ import java.util.Date
                                 versions = trip.title to copies
                             }) { Text("이전 백업 ${copies.size}개 · 검사와 복원") }
                             checks[trip.id]?.let { result ->
+                                if (result == BackupCheck.ORIGINAL) TextButton(onClick = {
+                                    onDismiss()
+                                    onOpenTrip(trip.id)
+                                }) { Text("일기에서 원본 연결 확인") }
                                 Text("최근 검사 · ${result.text}", style = MaterialTheme.typography.bodySmall,
                                     color = if (result == BackupCheck.CURRENT) MaterialTheme.colorScheme.primary
                                         else MaterialTheme.colorScheme.error)
@@ -159,94 +206,103 @@ import java.util.Date
                         }
                     }
                 }
-            }
-            if(selected.isNotEmpty()) {
-                val size by produceState<String?>(null,selected,tasks.count { !it.active }){
-                    val ids=selected
-                    value=withContext(Dispatchers.IO){
-                        var total=0L
-                        var unknown=0
-                        var missing=0
-                        var large=false
-                        for(id in ids) {
-                            val trip=repo.getTripById(id) ?: continue
-                            var journey=0L
-                            for(media in TripMediaFiles.resolve(context,trip).allMedia()){
-                                ensureActive()
-                                val bytes=runCatching { context.contentResolver.openAssetFileDescriptor(android.net.Uri.parse(media.contentUriString),"r")?.use { it.length } }.getOrNull()
-                                if(bytes==null || bytes==0L) missing++ else if(bytes<0) unknown++
-                                else {journey+=bytes; if(bytes>TripMediaFiles.MAX_FILE_BYTES) large=true}
+                item(key = "save") { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if(selected.isNotEmpty()) {
+                        val size by produceState<String?>(null,selected,tasks.count { !it.active }){
+                            val ids=selected
+                            value=withContext(Dispatchers.IO){
+                                var total=0L
+                                var unknown=0
+                                var missing=0
+                                var large=false
+                                for(id in ids) {
+                                    val trip=repo.getTripById(id) ?: continue
+                                    var journey=0L
+                                    for(media in TripMediaFiles.resolve(context,trip).allMedia()){
+                                        ensureActive()
+                                        val bytes=runCatching { context.contentResolver.openAssetFileDescriptor(android.net.Uri.parse(media.contentUriString),"r")?.use { it.length } }.getOrNull()
+                                        if(bytes==null || bytes==0L) missing++ else if(bytes<0) unknown++
+                                        else {journey+=bytes; if(bytes>TripMediaFiles.MAX_FILE_BYTES) large=true}
+                                    }
+                                    total+=journey
+                                    if(journey>TripMediaFiles.MAX_TOTAL_BYTES) large=true
+                                }
+                                "원본 합계 약 "+android.text.format.Formatter.formatFileSize(context,total)+
+                                    (if(missing>0) " · 원본 확인 필요 ${missing}개" else "")+
+                                    (if(unknown>0) " · 크기 미확인 ${unknown}개" else "")+
+                                    (if(large) "\nZIP 한도를 넘는 여행은 분할 백업을 이용하세요." else "")
                             }
-                            total+=journey
-                            if(journey>TripMediaFiles.MAX_TOTAL_BYTES) large=true
                         }
-                        "원본 합계 약 "+android.text.format.Formatter.formatFileSize(context,total)+
-                            (if(missing>0) " · 원본 확인 필요 ${missing}개" else "")+
-                            (if(unknown>0) " · 크기 미확인 ${unknown}개" else "")+
-                            (if(large) "\nZIP 한도를 넘는 여행은 분할 백업을 이용하세요." else "")
+                        Text(size ?: "필요한 용량을 확인하고 있습니다.")
                     }
-                }
-                Text(size ?: "필요한 용량을 확인하고 있습니다.")
+                    Button(enabled = selected.isNotEmpty() && !busy, onClick = { folder.launch(null) }) { Text("${selected.size}개 여행 사진 포함 백업") }
+                    Text("대용량 분할 백업",style=MaterialTheme.typography.titleMedium)
+                    Text("여행당 32 GiB까지 지원합니다. 같은 폴더에 다시 백업하면 검증한 조각은 재사용합니다. 전용 폴더를 선택하고 목록과 조각을 함께 보관하세요. 원본 위치 정보가 포함되며 암호화되지 않습니다.",style=MaterialTheme.typography.bodySmall)
+                    FilledTonalButton({partsFolder.launch(null)},enabled=selected.isNotEmpty() && !busy) { Text("분할 백업") }
+                    OutlinedButton(enabled = selected.isNotEmpty() && !busy, onClick = { submit(TravelTask(kind = "KEEP", label = "선택 여행 사진 보관", trips = selected.toList())) }) { Text("선택한 여행 사진 모두 보관") }
+                    OutlinedButton(enabled = selected.isNotEmpty() && !busy, onClick = { submit(TravelTask(kind = "VERIFY", label = "사진 연결 검사", trips = selected.toList())) }) { Text("사진 연결 검사") }
+                } }
             }
-            Button(enabled = selected.isNotEmpty() && !busy, onClick = { folder.launch(null) }) { Text("${selected.size}개 여행 사진 포함 백업") }
-            Text("대용량 분할 백업",style=MaterialTheme.typography.titleMedium)
-            Text("여행당 32 GiB까지 지원합니다. 같은 폴더에 다시 백업하면 검증한 조각은 재사용합니다. 전용 폴더를 선택하고 목록과 조각을 함께 보관하세요. 원본 위치 정보가 포함되며 암호화되지 않습니다.",style=MaterialTheme.typography.bodySmall)
-            Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                FilledTonalButton({partsFolder.launch(null)},enabled=selected.isNotEmpty() && !busy){Text("분할 백업")}
-                OutlinedButton({readFolder.launch(null)},enabled=!busy){Text("폴더 복원")}
-            }
-            parts.forEach { item ->
-                OutlinedButton({selectedCopy=item},Modifier.fillMaxWidth(),enabled=!busy) {
-                    Text(item.title+"\n"+android.text.format.Formatter.formatFileSize(context,item.size)+" · "+item.name.take(12))
-                }
-                TextButton(enabled=!busy,onClick={
-                    val tree=source ?: return@TextButton
-                    busy=true
-                    message="분할 백업 검사 중"
-                    verifying=scope.launch {
-                        try {
-                            FolderArchive(context,tree).verify(item.name) { n,total ->
-                                withContext(Dispatchers.Main) { message="검사 중 · $n / $total" }
-                            }
-                            message="${item.title} · 미디어 ${item.photos}개와 모든 조각을 확인했습니다."
-                        } catch(e:CancellationException){message="검사를 중단했습니다.";throw e}
-                        catch(e:Exception){message=e.message ?: "백업 검사 실패"}
-                        finally {busy=false;verifying=null}
+            LibrarySection.RESTORE -> {
+                item(key = "restore") { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("파일을 검사한 뒤 새 여행으로 복원합니다. 기존 여행은 그대로 유지합니다.")
+                    Button(enabled = !busy, onClick = { files.launch(arrayOf("application/json", "application/zip", "application/x-zip-compressed", "application/octet-stream")) }) { Text("ZIP · JSON 검사 및 복원") }
+                    previews.forEach { preview -> Row {
+                        Checkbox(checked = preview.uri in restoreSelected, onCheckedChange = { restoreSelected = if (it) restoreSelected + preview.uri else restoreSelected - preview.uri })
+                        Column(Modifier.weight(1f)) {
+                            if (preview.movieDrafts > 0) Text("저장한 영상 편집본 ${preview.movieDrafts}개 포함")
+                            Text(preview.title); Text("${preview.start} ~ ${preview.end}\n미디어 ${preview.photos}개 · ${if (preview.containsMedia) "원본 무결성 확인" else "기록만 포함"}")
+                            if (preview.similar || BackupCatalog.recordedImport(context, preview.digest) != null) Text("같거나 비슷한 여행이 있습니다.", color = MaterialTheme.colorScheme.error)
+                        }
+                    } }
+                    val required = previews.filter { it.uri in restoreSelected }.sumOf { it.mediaBytes }
+                    val free by produceState(0L,required) { value=withContext(Dispatchers.IO){context.filesDir.usableSpace} }
+                    val tooLarge=required>0 && free>0 && required+33554432L>free
+                    if (tooLarge) Text("복원 공간이 부족합니다. 선택한 여행 수를 줄이거나 기기 저장 공간을 확보하세요.",color=MaterialTheme.colorScheme.error)
+                    if (previews.isNotEmpty()) Button(enabled = restoreSelected.isNotEmpty() && !busy && !tooLarge, onClick = {
+                        val chosen = previews.filter { it.uri in restoreSelected }
+                        submit(TravelTask(kind = "RESTORE", label = "여행 복원", uris = chosen.map { it.uri }, options = chosen.associate { it.uri to it.digest } + ("allowDuplicate" to "true")))
+                        previews = emptyList(); restoreSelected = emptySet()
+                    }) { Text("선택한 ${restoreSelected.size}개 여행 복원") }
+                    HorizontalDivider()
+                    Text("분할 백업은 목록과 조각이 함께 들어 있는 폴더를 선택하세요.", style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton({readFolder.launch(null)},enabled=!busy) { Text("폴더 복원") }
+                } }
+                items(parts, key = { "part-"+it.name }) { item ->
+                    OutlinedButton({selectedCopy=item},Modifier.fillMaxWidth(),enabled=!busy) {
+                        Text(item.title+"\n"+android.text.format.Formatter.formatFileSize(context,item.size)+" · "+item.name.take(12))
                     }
-                }) {Text("복원 없이 무결성 검사")}
-            }
-
-            OutlinedButton(enabled = selected.isNotEmpty() && !busy, onClick = { submit(TravelTask(kind = "KEEP", label = "선택 여행 사진 보관", trips = selected.toList())) }) { Text("선택한 여행 사진 모두 보관") }
-            OutlinedButton(enabled = selected.isNotEmpty() && !busy, onClick = { submit(TravelTask(kind = "VERIFY", label = "사진 연결 검사", trips = selected.toList())) }) { Text("사진 연결 검사") }
-            HorizontalDivider()
-            Button(enabled = !busy, onClick = { files.launch(arrayOf("application/json", "application/zip", "application/x-zip-compressed", "application/octet-stream")) }) { Text("ZIP · JSON 검사 및 복원") }
-            previews.forEach { preview -> Row {
-                Checkbox(checked = preview.uri in restoreSelected, onCheckedChange = { restoreSelected = if (it) restoreSelected + preview.uri else restoreSelected - preview.uri })
-                Column(Modifier.weight(1f)) {
-                    if (preview.movieDrafts > 0) Text("저장한 영상 편집본 ${preview.movieDrafts}개 포함")
-                    Text(preview.title); Text("${preview.start} ~ ${preview.end}\n미디어 ${preview.photos}개 · ${if (preview.containsMedia) "원본 무결성 확인" else "기록만 포함"}")
-                    if (preview.similar || BackupCatalog.recordedImport(context, preview.digest) != null) Text("같거나 비슷한 여행이 있습니다.", color = MaterialTheme.colorScheme.error)
+                    TextButton(enabled=!busy,onClick={
+                        val tree=source ?: return@TextButton
+                        busy=true
+                        message="분할 백업 검사 중"
+                        verifying=scope.launch {
+                            try {
+                                FolderArchive(context,tree).verify(item.name) { n,total ->
+                                    withContext(Dispatchers.Main) { message="검사 중 · $n / $total" }
+                                }
+                                message="${item.title} · 미디어 ${item.photos}개와 모든 조각을 확인했습니다."
+                            } catch(e:CancellationException){message="검사를 중단했습니다.";throw e}
+                            catch(e:Exception){message=e.message ?: "백업 검사 실패"}
+                            finally {busy=false;verifying=null}
+                        }
+                    }) {Text("복원 없이 무결성 검사")}
                 }
-            } }
-            val required = previews.filter { it.uri in restoreSelected }.sumOf { it.mediaBytes }
-            val free by produceState(0L,required) { value=withContext(Dispatchers.IO){context.filesDir.usableSpace} }
-            val tooLarge=required>0 && free>0 && required+33554432L>free
-            if (tooLarge) Text("복원 공간이 부족합니다. 선택한 여행 수를 줄이거나 기기 저장 공간을 확보하세요.",color=MaterialTheme.colorScheme.error)
-            if (previews.isNotEmpty()) Button(enabled = restoreSelected.isNotEmpty() && !busy && !tooLarge, onClick = {
-                val chosen = previews.filter { it.uri in restoreSelected }
-                submit(TravelTask(kind = "RESTORE", label = "여행 복원", uris = chosen.map { it.uri }, options = chosen.associate { it.uri to it.digest } + ("allowDuplicate" to "true")))
-                previews = emptyList(); restoreSelected = emptySet()
-            }) { Text("선택한 ${restoreSelected.size}개 여행 복원") }
-            HorizontalDivider(); Text("휴지통 · ${trash.size}개")
-            Text("휴지통에서는 기록과 앱 보관 사진을 유지합니다. 영구 삭제하면 앱 보관본도 삭제됩니다.", style = MaterialTheme.typography.bodySmall)
-            all.filter { it.id in trash }.forEach { trip -> Column {
-                Text(trip.title)
-                Row { TextButton(enabled = !busy, onClick = { TripTrash.restore(context, trip.id); trash = TripTrash.ids(context) }) { Text("되살리기") }
-                    TextButton(enabled = !busy && tasks.none { it.active && trip.id in it.trips }, onClick = { deleting = trip.id }) { Text("영구 삭제") } }
-            } }
-            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (message.isNotBlank() && checks.isEmpty() && verifying == null) Text(message)
-        } }, confirmButton = { TextButton(onClick = onDismiss) { Text("닫기") } })
+            }
+            LibrarySection.TRASH -> {
+                item {
+                    Text(if (trash.isEmpty()) "휴지통이 비어 있습니다." else "여행 ${trash.size}개 · 기록과 앱 보관 사진을 유지하고 있습니다.")
+                    Text("되살리면 서재로 돌아갑니다. 영구 삭제하면 앱에 보관한 사진도 삭제됩니다.",
+                        style = MaterialTheme.typography.bodySmall)
+                }
+                items(all.filter { it.id in trash }, key = { "trash-"+it.id }) { trip -> Column {
+                    Text(trip.title)
+                    FlowRow { TextButton(enabled = !busy, onClick = { TripTrash.restore(context, trip.id); trash = TripTrash.ids(context) }) { Text("되살리기") }
+                        TextButton(enabled = !busy && tasks.none { it.active && trip.id in it.trips }, onClick = { deleting = trip.id }) { Text("영구 삭제") } }
+                } }
+            }
+        }
+    }
     deleting?.let { id -> AlertDialog(onDismissRequest = { deleting = null }, title = { Text("영구 삭제할까요?") }, text = { Text("이 여행과 앱에 보관한 사진을 복구할 수 없습니다. 갤러리 원본과 외부 백업은 유지됩니다.") },
         confirmButton = { TextButton(onClick = { deleting = null; busy = true
             scope.launch(start = CoroutineStart.UNDISPATCHED) {
