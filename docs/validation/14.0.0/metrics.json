@@ -1,0 +1,1675 @@
+{
+  "version": "14.0.0",
+  "edition": "3D",
+  "unit": {
+    "tests": 578,
+    "errors": 0,
+    "failures": 0,
+    "skipped": 0
+  },
+  "android": {
+    "feature.update.StartupUpdateAndroidTest": 1,
+    "core.update.UpdateAndroidTest": 6,
+    "core.media.TravelFileProviderAndroidTest": 2,
+    "core.media.BackupContinuityAndroidTest": 3,
+    "core.media.MediaMigrationAndroidTest": 5,
+    "feature.video.BackgroundVideoAndroidTest": 1,
+    "core.media.SplitContinuityAndroidTest": 2,
+    "feature.home.ThumbnailCodecAndroidTest": 1,
+    "core.media.LibraryScaleAndroidTest": 1,
+    "feature.home.LibraryPageAndroidTest": 2,
+    "feature.home.TripCardAndroidTest": 5,
+    "feature.home.ResponsiveLibraryAndroidTest": 4,
+    "feature.home.ShelfCacheAndroidTest": 1,
+    "core.media.BackupVersionUiAndroidTest": 1,
+    "core.media.MediaEditIntegrityAndroidTest": 5,
+    "core.media.MediaCommitStressAndroidTest": 1,
+    "core.media.ReanalysisSpeedAndroidTest": 2,
+    "core.media.PurgeRecoveryAndroidTest": 1,
+    "core.database.RoomMigrationAndroidTest": 7,
+    "feature.map.MapSevenAndroidTest": 3,
+    "feature.map.SurveyParityTest": 1,
+    "feature.trip.TripNamingAndroidTest": 3,
+    "feature.trip.RouteEditorAndroidTest": 2,
+    "feature.trip.FullscreenPlaybackAndroidTest": 1,
+    "feature.trip.GalleryAudioAndroidTest": 3,
+    "feature.trip.DiaryProofAndroidTest": 2,
+    "feature.video.TravelVideoExportAndroidTest": 6
+  },
+  "earlierCheckpoints": [
+    {
+      "stage": "s1",
+      "jvm": {
+        "tests": 564,
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0
+      },
+      "android": 10,
+      "classes": [
+        "com.traveler.core.media.TravelFileProviderAndroidTest",
+        "com.traveler.core.media.BackupContinuityAndroidTest",
+        "com.traveler.core.media.MediaMigrationAndroidTest"
+      ]
+    },
+    {
+      "stage": "s2b",
+      "jvm": {
+        "tests": 565,
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0
+      },
+      "android": 1,
+      "classes": [
+        "com.traveler.feature.video.BackgroundVideoAndroidTest"
+      ]
+    },
+    {
+      "stage": "s3",
+      "jvm": {
+        "tests": 565,
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0
+      },
+      "android": 5,
+      "classes": [
+        "com.traveler.core.media.SplitContinuityAndroidTest",
+        "com.traveler.core.media.BackupContinuityAndroidTest"
+      ]
+    },
+    {
+      "stage": "s5",
+      "jvm": {
+        "tests": 573,
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0
+      },
+      "android": 4,
+      "classes": [
+        "com.traveler.feature.home.ThumbnailCodecAndroidTest",
+        "com.traveler.core.media.LibraryScaleAndroidTest",
+        "com.traveler.feature.home.LibraryPageAndroidTest"
+      ]
+    },
+    {
+      "stage": "s8",
+      "jvm": {
+        "tests": 577,
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0
+      },
+      "android": 10,
+      "classes": [
+        "com.traveler.feature.home.TripCardAndroidTest",
+        "com.traveler.feature.home.ResponsiveLibraryAndroidTest",
+        "com.traveler.feature.home.ShelfCacheAndroidTest",
+        "com.traveler.core.media.BackupVersionUiAndroidTest"
+      ]
+    },
+    {
+      "stage": "ready",
+      "jvm": {
+        "tests": 578,
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0
+      },
+      "android": 1,
+      "classes": [
+        "com.traveler.feature.map.ChartAndroidTest"
+      ]
+    }
+  ],
+  "render13_9vs13_0": {
+    "baseline": {
+      "frames": 648,
+      "empty": 0,
+      "first_ms": [
+        757.8,
+        740.52,
+        811.94,
+        1105.32,
+        959.47,
+        755.67
+      ],
+      "median_ms": 7.84,
+      "p95_ms": 32.74,
+      "first_median_ms": 784.87
+    },
+    "candidate": {
+      "frames": 648,
+      "empty": 0,
+      "first_ms": [
+        804.89,
+        734.59,
+        804.03,
+        882.24,
+        793.09,
+        731.16
+      ],
+      "median_ms": 8.27,
+      "p95_ms": 31.94,
+      "first_median_ms": 798.56
+    },
+    "delta_percent": {
+      "first_median_ms": 1.74,
+      "p95_ms": -2.44
+    },
+    "paired": {
+      "first_ms": [
+        47.09000000000003,
+        -5.92999999999995,
+        -7.910000000000082,
+        -223.07999999999993,
+        -166.38,
+        -24.50999999999999
+      ],
+      "p95_ms": [
+        2.0599999999999987,
+        -18.240000000000002,
+        15.91,
+        -1.259999999999998,
+        2.3399999999999963,
+        1.6899999999999995
+      ],
+      "first_limit_ms": 40,
+      "p95_limit_ms": 3
+    },
+    "passed": true,
+    "startup": {
+      "base": {
+        "runs": [
+          {
+            "primeMs": 0.0095,
+            "eglMs": 39.7794,
+            "sceneMs": 89.9772,
+            "rendererMs": 449.2757,
+            "setupMs": 579.0323,
+            "drawMs": 165.6478,
+            "sampleMs": 592.1558,
+            "firstMs": 757.8036,
+            "setupPlusFirstMs": 1336.8359,
+            "detailFrame": 1.0,
+            "detailElapsedMs": 1380.3341
+          },
+          {
+            "primeMs": 0.0089,
+            "eglMs": 43.8204,
+            "sceneMs": 87.1799,
+            "rendererMs": 442.5222,
+            "setupMs": 573.5225,
+            "drawMs": 155.803,
+            "sampleMs": 584.7171,
+            "firstMs": 740.5201,
+            "setupPlusFirstMs": 1314.0426,
+            "detailFrame": 1.0,
+            "detailElapsedMs": 1357.2742
+          },
+          {
+            "primeMs": 0.0105,
+            "eglMs": 47.7222,
+            "sceneMs": 104.5607,
+            "rendererMs": 476.6016,
+            "setupMs": 628.8845,
+            "drawMs": 167.4949,
+            "sampleMs": 644.4454,
+            "firstMs": 811.9403,
+            "setupPlusFirstMs": 1440.8248,
+            "detailFrame": 1.0,
+            "detailElapsedMs": 1486.1706
+          },
+          {
+            "primeMs": 0.0078,
+            "eglMs": 51.3651,
+            "sceneMs": 121.3941,
+            "rendererMs": 555.4979,
+            "setupMs": 728.2571,
+            "drawMs": 219.378,
+            "sampleMs": 885.9378,
+            "firstMs": 1105.3158,
+            "setupPlusFirstMs": 1833.5729,
+            "detailFrame": 1.0,
+            "detailElapsedMs": 1896.8535
+          },
+          {
+            "primeMs": 0.0072,
+            "eglMs": 50.9768,
+            "sceneMs": 131.9256,
+            "rendererMs": 498.8509,
+            "setupMs": 681.7533,
+            "drawMs": 223.5368,
+            "sampleMs": 735.9355,
+            "firstMs": 959.4723,
+            "setupPlusFirstMs": 1641.2256,
+            "detailFrame": 1.0,
+            "detailElapsedMs": 1692.2074
+          },
+          {
+            "primeMs": 0.0079,
+            "eglMs": 43.685,
+            "sceneMs": 108.1683,
+            "rendererMs": 464.0007,
+            "setupMs": 615.854,
+            "drawMs": 166.6084,
+            "sampleMs": 589.0624,
+            "firstMs": 755.6708,
+            "setupPlusFirstMs": 1371.5248,
+            "detailFrame": 1.0,
+            "detailElapsedMs": 1414.4656
+          }
+        ],
+        "median": {
+          "primeMs": 0.008400000000000001,
+          "eglMs": 45.7713,
+          "sceneMs": 106.36449999999999,
+          "rendererMs": 470.30115,
+          "setupMs": 622.36925,
+          "drawMs": 167.05165,
+          "sampleMs": 618.3006,
+          "firstMs": 784.87195,
+          "setupPlusFirstMs": 1406.1748,
+          "detailFrame": 1.0,
+          "detailElapsedMs": 1450.3181
+        },
+        "detail_ready_runs": 6
+      },
+      "new": {
+        "runs": [
+          {
+            "primeMs": 0.0359,
+            "eglMs": 44.0648,
+            "sceneMs": 95.4426,
+            "rendererMs": 275.6469,
+            "setupMs": 415.1543,
+            "drawMs": 198.4914,
+            "sampleMs": 606.3954,
+            "firstMs": 804.8868,
+            "setupPlusFirstMs": 1220.0411,
+            "detailFrame": 1.0,
+            "detailElapsedMs": 1261.6106
+          },
+          {
+            "primeMs": 0.0073,
+            "eglMs": 42.9179,
+            "sceneMs": 97.5038,
+            "rendererMs": 272.2365,
+            "setupMs": 412.6582,
+            "drawMs": 158.6415,
+            "sampleMs": 575.9448,
+            "firstMs": 734.5863,
+            "setupPlusFirstMs": 1147.2445,
+            "detailFrame": 1.0,
+            "detailElapsedMs": 1190.3873
+          },
+          {
+            "primeMs": 0.0068,
+            "eglMs": 43.9164,
+            "sceneMs": 98.1484,
+            "rendererMs": 287.5248,
+            "setupMs": 429.5896,
+            "drawMs": 167.4082,
+            "sampleMs": 636.626,
+            "firstMs": 804.0342,
+            "setupPlusFirstMs": 1233.6238,
+            "detailFrame": 1.0,
+            "detailElapsedMs": 1290.8124
+          },
+          {
+            "primeMs": 0.0088,
+            "eglMs": 43.5299,
+            "sceneMs": 98.6357,
+            "rendererMs": 270.8103,
+            "setupMs": 412.9759,
+            "drawMs": 157.7168,
+            "sampleMs": 724.5279,
+            "firstMs": 882.2447,
+            "setupPlusFirstMs": 1295.2206,
+            "detailFrame": 1.0,
+            "detailElapsedMs": 1341.1981
+          },
+          {
+            "primeMs": 0.0085,
+            "eglMs": 51.6532,
+            "sceneMs": 104.8462,
+            "rendererMs": 296.4176,
+            "setupMs": 452.917,
+            "drawMs": 172.6575,
+            "sampleMs": 620.432,
+            "firstMs": 793.0895,
+            "setupPlusFirstMs": 1246.0065,
+            "detailFrame": 1.0,
+            "detailElapsedMs": 1292.531
+          },
+          {
+            "primeMs": 0.0117,
+            "eglMs": 50.0721,
+            "sceneMs": 111.3634,
+            "rendererMs": 282.7759,
+            "setupMs": 444.2114,
+            "drawMs": 143.5713,
+            "sampleMs": 587.5921,
+            "firstMs": 731.1634,
+            "setupPlusFirstMs": 1175.3748,
+            "detailFrame": 1.0,
+            "detailElapsedMs": 1217.5263
+          }
+        ],
+        "median": {
+          "primeMs": 0.008650000000000001,
+          "eglMs": 43.9906,
+          "sceneMs": 98.39205,
+          "rendererMs": 279.2114,
+          "setupMs": 422.37194999999997,
+          "drawMs": 163.02485000000001,
+          "sampleMs": 613.4137000000001,
+          "firstMs": 798.56185,
+          "setupPlusFirstMs": 1226.8324499999999,
+          "detailFrame": 1.0,
+          "detailElapsedMs": 1276.2115
+        },
+        "detail_ready_runs": 6
+      }
+    },
+    "pixels": {
+      "exact": 18,
+      "total": 18,
+      "beforeRGBA": "f064bc5b9646ffe5ebc6ecb7a71f772b2a476fc2e6ca33907d474db85cd2fabe",
+      "afterRGBA": "f064bc5b9646ffe5ebc6ecb7a71f772b2a476fc2e6ca33907d474db85cd2fabe",
+      "differences": []
+    },
+    "apk_hashes": {
+      "base": "be41c69530e4de041d921acbd06dbdd9d775c8e05e9a7cc07ae8f1a2bd72c289",
+      "new": "a29aadec49cdda6383f86552edc17dc63193bed37adca779b434a5e1c8688c90",
+      "test": "7e0f1fc8ac711c7f19786c782628c8c950bf20f2c93545cb467bc38d6679277e"
+    }
+  },
+  "roomPairedPaths": {
+    "10": [
+      {
+        "operation": "shelf-v13-single",
+        "trips": "10",
+        "selects": "70",
+        "ms": "143.2757"
+      },
+      {
+        "operation": "shelf-batched",
+        "trips": "10",
+        "selects": "8",
+        "ms": "61.9856"
+      },
+      {
+        "operation": "atlas-v13-single",
+        "trips": "10",
+        "selects": "70",
+        "ms": "96.4558"
+      },
+      {
+        "operation": "atlas-batched",
+        "trips": "10",
+        "selects": "8",
+        "ms": "43.7382"
+      },
+      {
+        "operation": "both-after-memory-eviction",
+        "trips": "10",
+        "selects": "0",
+        "ms": "17.6594"
+      },
+      {
+        "operation": "shelf-one-edit",
+        "trips": "10",
+        "selects": "7",
+        "ms": "8.4282"
+      },
+      {
+        "operation": "shelf-shared-edit",
+        "trips": "10",
+        "selects": "8",
+        "ms": "9.4926"
+      }
+    ],
+    "25": [
+      {
+        "operation": "shelf-v13-single",
+        "trips": "25",
+        "selects": "175",
+        "ms": "155.4804"
+      },
+      {
+        "operation": "shelf-batched",
+        "trips": "25",
+        "selects": "16",
+        "ms": "108.578"
+      },
+      {
+        "operation": "atlas-v13-single",
+        "trips": "25",
+        "selects": "175",
+        "ms": "147.9142"
+      },
+      {
+        "operation": "atlas-batched",
+        "trips": "25",
+        "selects": "16",
+        "ms": "84.5325"
+      },
+      {
+        "operation": "both-after-memory-eviction",
+        "trips": "25",
+        "selects": "0",
+        "ms": "50.1658"
+      },
+      {
+        "operation": "shelf-one-edit",
+        "trips": "25",
+        "selects": "7",
+        "ms": "6.3582"
+      },
+      {
+        "operation": "shelf-shared-edit",
+        "trips": "25",
+        "selects": "8",
+        "ms": "17.2087"
+      }
+    ],
+    "100": [
+      {
+        "operation": "shelf-v13-single",
+        "trips": "100",
+        "selects": "700",
+        "ms": "639.0204"
+      },
+      {
+        "operation": "shelf-batched",
+        "trips": "100",
+        "selects": "56",
+        "ms": "256.9587"
+      },
+      {
+        "operation": "atlas-v13-single",
+        "trips": "100",
+        "selects": "700",
+        "ms": "418.4182"
+      },
+      {
+        "operation": "atlas-batched",
+        "trips": "100",
+        "selects": "56",
+        "ms": "272.7063"
+      },
+      {
+        "operation": "both-after-memory-eviction",
+        "trips": "100",
+        "selects": "0",
+        "ms": "192.2345"
+      },
+      {
+        "operation": "shelf-one-edit",
+        "trips": "100",
+        "selects": "7",
+        "ms": "10.588"
+      },
+      {
+        "operation": "shelf-shared-edit",
+        "trips": "100",
+        "selects": "8",
+        "ms": "9.8872"
+      }
+    ],
+    "1000": [
+      {
+        "operation": "shelf-v13-single",
+        "trips": "1000",
+        "selects": "7000",
+        "ms": "4308.9949"
+      },
+      {
+        "operation": "shelf-batched",
+        "trips": "1000",
+        "selects": "504",
+        "ms": "2228.3434"
+      },
+      {
+        "operation": "atlas-v13-single",
+        "trips": "1000",
+        "selects": "7000",
+        "ms": "3951.2796"
+      },
+      {
+        "operation": "atlas-batched",
+        "trips": "1000",
+        "selects": "504",
+        "ms": "2203.7094"
+      },
+      {
+        "operation": "both-after-memory-eviction",
+        "trips": "1000",
+        "selects": "0",
+        "ms": "1034.437"
+      },
+      {
+        "operation": "shelf-one-edit",
+        "trips": "1000",
+        "selects": "7",
+        "ms": "37.5305"
+      },
+      {
+        "operation": "shelf-shared-edit",
+        "trips": "1000",
+        "selects": "8",
+        "ms": "39.9724"
+      }
+    ]
+  },
+  "thumbnailExperiment": [
+    {
+      "codec": "jpeg",
+      "images": "36",
+      "samples": "72",
+      "maxEdge": "384",
+      "quality": "84",
+      "meanBytes": "26536.6",
+      "encodeP50Ms": "1.041",
+      "encodeP95Ms": "1.713",
+      "decodeP50Ms": "0.820",
+      "decodeP95Ms": "1.558",
+      "peakDecodedBytes": "589824",
+      "rgbPsnrDb": "33.709"
+    },
+    {
+      "codec": "webp",
+      "images": "36",
+      "samples": "72",
+      "maxEdge": "384",
+      "quality": "84",
+      "meanBytes": "22865.7",
+      "encodeP50Ms": "9.306",
+      "encodeP95Ms": "16.228",
+      "decodeP50Ms": "1.840",
+      "decodeP95Ms": "3.004",
+      "peakDecodedBytes": "589824",
+      "rgbPsnrDb": "36.002"
+    }
+  ],
+  "photoAnalysis": {
+    "baseline": [
+      {
+        "ms": 2735,
+        "inputs": 36,
+        "duplicates": 0,
+        "correct": 24,
+        "gps_aided": 9,
+        "wrong": 0,
+        "false_positive": 0,
+        "selected": [
+          15,
+          27,
+          36
+        ],
+        "stops": [
+          9,
+          9,
+          9
+        ]
+      },
+      {
+        "ms": 2772,
+        "inputs": 36,
+        "duplicates": 0,
+        "correct": 24,
+        "gps_aided": 9,
+        "wrong": 0,
+        "false_positive": 0,
+        "selected": [
+          15,
+          27,
+          36
+        ],
+        "stops": [
+          9,
+          9,
+          9
+        ]
+      },
+      {
+        "ms": 3344,
+        "inputs": 36,
+        "duplicates": 0,
+        "correct": 20,
+        "gps_aided": 5,
+        "wrong": 0,
+        "false_positive": 0,
+        "selected": [
+          15,
+          27,
+          36
+        ],
+        "stops": [
+          9,
+          9,
+          9
+        ]
+      }
+    ],
+    "candidate": [
+      {
+        "ms": 10095,
+        "inputs": 36,
+        "duplicates": 0,
+        "correct": 21,
+        "gps_aided": 6,
+        "wrong": 0,
+        "false_positive": 0,
+        "selected": [
+          15,
+          27,
+          36
+        ],
+        "stops": [
+          9,
+          9,
+          9
+        ]
+      },
+      {
+        "ms": 6896,
+        "inputs": 36,
+        "duplicates": 0,
+        "correct": 20,
+        "gps_aided": 5,
+        "wrong": 0,
+        "false_positive": 0,
+        "selected": [
+          15,
+          27,
+          36
+        ],
+        "stops": [
+          9,
+          9,
+          9
+        ]
+      },
+      {
+        "ms": 6924,
+        "inputs": 36,
+        "duplicates": 0,
+        "correct": 22,
+        "gps_aided": 7,
+        "wrong": 0,
+        "false_positive": 0,
+        "selected": [
+          15,
+          27,
+          36
+        ],
+        "stops": [
+          9,
+          9,
+          9
+        ]
+      }
+    ],
+    "stableRealCuts": false,
+    "fixedPredictions": {
+      "correct": 24,
+      "wrong": 0,
+      "falsePositive": 0,
+      "orderedProfilesMatch": true
+    },
+    "summary": "빌드가 끝난 후 같은 에뮬레이터에 두 버전을 번갈아 설치했습니다. 각 버전에서 앱을 다시 시작해 36장을 세 번 분석했습니다. 명소 28장의 정답 수는 13.0.0에서 24·23·21개, 14.0.0에서 23·24·22개였습니다. 두 버전 모두 대조 사진 8장의 오탐은 0건이며 세 가지 영상 길이에서 9개 방문지를 모두 포함했습니다.\n\n별도 부하 시험에서도 결과가 달라졌습니다. 명소 사진 28장과 대조 사진 8장을 앱을 다시 열어 세 번씩 분석했습니다. 13.0.0의 명소 정답 수는 24·24·20개, 14.0.0은 21·20·22개입니다. 대조 사진의 오인식은 없었습니다. 같은 사진에서 ML Kit가 반환하는 장면 태그가 일부 실행에서 비었습니다. 실제 기기에서의 재현 여부와 내부 원인은 확인하지 못했습니다.\n\n별도 시험에서 13.0.0의 분류 결과를 고정하고 명소 판정과 사진 선정을 다시 실행했습니다. 두 버전에서 정답은 24개였고 대조 사진 오탐은 0개였습니다. 짧은 영상 15장, 표준 27장, 전체 36장 모두 선정 순서가 일치했습니다. 이 시험은 모델 자체의 반복 정확도를 측정하지 않습니다.",
+    "alternating": {
+      "base": [
+        {
+          "ms": 2123,
+          "inputs": 36,
+          "duplicates": 0,
+          "correct": 24,
+          "gps_aided": 9,
+          "wrong": 0,
+          "false_positive": 0,
+          "selected": [
+            15,
+            27,
+            36
+          ],
+          "stops": [
+            9,
+            9,
+            9
+          ],
+          "noTags": 0,
+          "cutHash": "b6ce538e764bc3132a463ee7c383e3252932a9be7f75c2cac585956fc7dee086"
+        },
+        {
+          "ms": 2816,
+          "inputs": 36,
+          "duplicates": 0,
+          "correct": 23,
+          "gps_aided": 8,
+          "wrong": 0,
+          "false_positive": 0,
+          "selected": [
+            15,
+            27,
+            36
+          ],
+          "stops": [
+            9,
+            9,
+            9
+          ],
+          "noTags": 6,
+          "cutHash": "611aaecff098fdd672aeb6cdc6764a9912f61bc52bc78ddfeab9905674a59edd"
+        },
+        {
+          "ms": 2469,
+          "inputs": 36,
+          "duplicates": 0,
+          "correct": 21,
+          "gps_aided": 6,
+          "wrong": 0,
+          "false_positive": 0,
+          "selected": [
+            15,
+            27,
+            36
+          ],
+          "stops": [
+            9,
+            9,
+            9
+          ],
+          "noTags": 20,
+          "cutHash": "84f2b098bde926af4f3556592f3d8b1ddc3029672c3780dc043f3862fc5fa894"
+        }
+      ],
+      "new": [
+        {
+          "ms": 2700,
+          "inputs": 36,
+          "duplicates": 0,
+          "correct": 23,
+          "gps_aided": 8,
+          "wrong": 0,
+          "false_positive": 0,
+          "selected": [
+            15,
+            27,
+            36
+          ],
+          "stops": [
+            9,
+            9,
+            9
+          ],
+          "noTags": 7,
+          "cutHash": "adc38839c635d6107b2e4cb11ac639145388e35a49bd81ff7375c7ffe6537799"
+        },
+        {
+          "ms": 2512,
+          "inputs": 36,
+          "duplicates": 0,
+          "correct": 24,
+          "gps_aided": 9,
+          "wrong": 0,
+          "false_positive": 0,
+          "selected": [
+            15,
+            27,
+            36
+          ],
+          "stops": [
+            9,
+            9,
+            9
+          ],
+          "noTags": 0,
+          "cutHash": "b6ce538e764bc3132a463ee7c383e3252932a9be7f75c2cac585956fc7dee086"
+        },
+        {
+          "ms": 2252,
+          "inputs": 36,
+          "duplicates": 0,
+          "correct": 22,
+          "gps_aided": 7,
+          "wrong": 0,
+          "false_positive": 0,
+          "selected": [
+            15,
+            27,
+            36
+          ],
+          "stops": [
+            9,
+            9,
+            9
+          ],
+          "noTags": 15,
+          "cutHash": "bf5e1343018927d948d9b39f3bf4e4c778771a1cf5c02b07da940544ff8c7a7a"
+        }
+      ]
+    },
+    "matchingFiles": [
+      "PhotoVisualAnalyzer",
+      "LandmarkModels",
+      "PhotoTriage",
+      "MediaBitmapDecoder",
+      "LandmarkEvidence",
+      "LibraryReanalysis"
+    ],
+    "matchingModelAndDependencyEntries": 18
+  },
+  "upgrade": {
+    "photos": 4,
+    "originalRowsAndPhotosEqual": true
+  },
+  "firstSeries": {
+    "baseline": {
+      "frames": 648,
+      "empty": 0,
+      "first_ms": [
+        771.95,
+        829.4,
+        715.9,
+        722.34,
+        798.98,
+        770.52
+      ],
+      "median_ms": 7.91,
+      "p95_ms": 28.84,
+      "first_median_ms": 771.235
+    },
+    "candidate": {
+      "frames": 648,
+      "empty": 0,
+      "first_ms": [
+        930.54,
+        826.76,
+        697.28,
+        732.17,
+        796.0,
+        753.25
+      ],
+      "median_ms": 7.84,
+      "p95_ms": 18.75,
+      "first_median_ms": 774.625
+    },
+    "delta_percent": {
+      "first_median_ms": 0.44,
+      "p95_ms": -34.99
+    },
+    "paired": {
+      "first_ms": [
+        158.58999999999992,
+        -2.6399999999999864,
+        -18.620000000000005,
+        9.829999999999927,
+        -2.980000000000018,
+        -17.269999999999982
+      ],
+      "p95_ms": [
+        17.32,
+        16.560000000000002,
+        -18.840000000000003,
+        -3.2600000000000016,
+        -1.1000000000000014,
+        -2.539999999999999
+      ],
+      "first_limit_ms": 40,
+      "p95_limit_ms": 3
+    },
+    "passed": false,
+    "startup": {
+      "base": {
+        "runs": [
+          {
+            "primeMs": 0.0059,
+            "eglMs": 39.1731,
+            "sceneMs": 90.1709,
+            "rendererMs": 454.3218,
+            "setupMs": 583.6658,
+            "drawMs": 184.6612,
+            "sampleMs": 587.2865,
+            "firstMs": 771.9477,
+            "setupPlusFirstMs": 1355.6135,
+            "detailFrame": 1.0,
+            "detailElapsedMs": 1397.4438
+          },
+          {
+            "primeMs": 0.0105,
+            "eglMs": 45.1398,
+            "sceneMs": 112.688,
+            "rendererMs": 450.7842,
+            "setupMs": 608.612,
+            "drawMs": 174.2867,
+            "sampleMs": 655.1147,
+            "firstMs": 829.4014,
+            "setupPlusFirstMs": 1438.0134,
+            "detailFrame": 1.0,
+            "detailElapsedMs": 1484.6986
+          },
+          {
+            "primeMs": 0.0081,
+            "eglMs": 45.0853,
+            "sceneMs": 98.7292,
+            "rendererMs": 475.2906,
+            "setupMs": 619.1051,
+            "drawMs": 153.2028,
+            "sampleMs": 562.6984,
+            "firstMs": 715.9012,
+            "setupPlusFirstMs": 1335.0063,
+            "detailFrame": 1.0,
+            "detailElapsedMs": 1377.1464
+          },
+          {
+            "primeMs": 0.011,
+            "eglMs": 44.4701,
+            "sceneMs": 97.8908,
+            "rendererMs": 455.9227,
+            "setupMs": 598.2836,
+            "drawMs": 162.7949,
+            "sampleMs": 559.5409,
+            "firstMs": 722.3358,
+            "setupPlusFirstMs": 1320.6194,
+            "detailFrame": 1.0,
+            "detailElapsedMs": 1366.4156
+          },
+          {
+            "primeMs": 0.0085,
+            "eglMs": 41.0404,
+            "sceneMs": 100.0889,
+            "rendererMs": 460.3643,
+            "setupMs": 601.4936,
+            "drawMs": 160.3113,
+            "sampleMs": 638.6672,
+            "firstMs": 798.9785,
+            "setupPlusFirstMs": 1400.4721,
+            "detailFrame": 1.0,
+            "detailElapsedMs": 1446.6506
+          },
+          {
+            "primeMs": 0.0118,
+            "eglMs": 38.1838,
+            "sceneMs": 96.7446,
+            "rendererMs": 437.7502,
+            "setupMs": 572.6786,
+            "drawMs": 171.2494,
+            "sampleMs": 599.2755,
+            "firstMs": 770.5249,
+            "setupPlusFirstMs": 1343.2035,
+            "detailFrame": 1.0,
+            "detailElapsedMs": 1386.5749
+          }
+        ],
+        "median": {
+          "primeMs": 0.009500000000000001,
+          "eglMs": 42.755250000000004,
+          "sceneMs": 98.31,
+          "rendererMs": 455.12225,
+          "setupMs": 599.8886,
+          "drawMs": 167.02215,
+          "sampleMs": 593.281,
+          "firstMs": 771.2363,
+          "setupPlusFirstMs": 1349.4085,
+          "detailFrame": 1.0,
+          "detailElapsedMs": 1392.00935
+        },
+        "detail_ready_runs": 6
+      },
+      "new": {
+        "runs": [
+          {
+            "primeMs": 0.009,
+            "eglMs": 47.6067,
+            "sceneMs": 101.3909,
+            "rendererMs": 277.9616,
+            "setupMs": 426.9592,
+            "drawMs": 174.5782,
+            "sampleMs": 755.9574,
+            "firstMs": 930.5356,
+            "setupPlusFirstMs": 1357.4948,
+            "detailFrame": 1.0,
+            "detailElapsedMs": 1405.6377
+          },
+          {
+            "primeMs": 0.0427,
+            "eglMs": 47.3899,
+            "sceneMs": 113.9674,
+            "rendererMs": 326.4927,
+            "setupMs": 487.85,
+            "drawMs": 137.5394,
+            "sampleMs": 689.2194,
+            "firstMs": 826.7588,
+            "setupPlusFirstMs": 1314.6088,
+            "detailFrame": 1.0,
+            "detailElapsedMs": 1368.2452
+          },
+          {
+            "primeMs": 0.007,
+            "eglMs": 42.074,
+            "sceneMs": 107.9754,
+            "rendererMs": 288.342,
+            "setupMs": 438.3914,
+            "drawMs": 137.7088,
+            "sampleMs": 559.5749,
+            "firstMs": 697.2837,
+            "setupPlusFirstMs": 1135.6751,
+            "detailFrame": 1.0,
+            "detailElapsedMs": 1177.3208
+          },
+          {
+            "primeMs": 0.0103,
+            "eglMs": 39.4335,
+            "sceneMs": 93.3693,
+            "rendererMs": 267.6621,
+            "setupMs": 400.4649,
+            "drawMs": 160.1481,
+            "sampleMs": 572.0267,
+            "firstMs": 732.1748,
+            "setupPlusFirstMs": 1132.6397,
+            "detailFrame": 1.0,
+            "detailElapsedMs": 1172.9964
+          },
+          {
+            "primeMs": 0.0096,
+            "eglMs": 45.6922,
+            "sceneMs": 102.2328,
+            "rendererMs": 261.3242,
+            "setupMs": 409.2492,
+            "drawMs": 160.9815,
+            "sampleMs": 635.0166,
+            "firstMs": 795.9981,
+            "setupPlusFirstMs": 1205.2473,
+            "detailFrame": 1.0,
+            "detailElapsedMs": 1250.9157
+          },
+          {
+            "primeMs": 0.0088,
+            "eglMs": 39.2279,
+            "sceneMs": 93.3457,
+            "rendererMs": 280.264,
+            "setupMs": 412.8376,
+            "drawMs": 154.7126,
+            "sampleMs": 598.5349,
+            "firstMs": 753.2475,
+            "setupPlusFirstMs": 1166.0851,
+            "detailFrame": 1.0,
+            "detailElapsedMs": 1207.9076
+          }
+        ],
+        "median": {
+          "primeMs": 0.0093,
+          "eglMs": 43.8831,
+          "sceneMs": 101.81184999999999,
+          "rendererMs": 279.1128,
+          "setupMs": 419.89840000000004,
+          "drawMs": 157.43035,
+          "sampleMs": 616.77575,
+          "firstMs": 774.6228,
+          "setupPlusFirstMs": 1185.6662000000001,
+          "detailFrame": 1.0,
+          "detailElapsedMs": 1229.41165
+        },
+        "detail_ready_runs": 6
+      }
+    },
+    "pixels": {
+      "exact": 18,
+      "total": 18,
+      "beforeRGBA": "f064bc5b9646ffe5ebc6ecb7a71f772b2a476fc2e6ca33907d474db85cd2fabe",
+      "afterRGBA": "f064bc5b9646ffe5ebc6ecb7a71f772b2a476fc2e6ca33907d474db85cd2fabe",
+      "differences": []
+    },
+    "apk_hashes": {
+      "base": "be41c69530e4de041d921acbd06dbdd9d775c8e05e9a7cc07ae8f1a2bd72c289",
+      "new": "a29aadec49cdda6383f86552edc17dc63193bed37adca779b434a5e1c8688c90",
+      "test": "7e0f1fc8ac711c7f19786c782628c8c950bf20f2c93545cb467bc38d6679277e"
+    }
+  },
+  "discardedPrototypes": {
+    "early": {
+      "baseline": {
+        "frames": 648,
+        "empty": 0,
+        "first_ms": [
+          838.95,
+          852.84,
+          912.97,
+          913.46,
+          838.58,
+          1002.17
+        ],
+        "median_ms": 9.82,
+        "p95_ms": 45.9,
+        "first_median_ms": 882.905
+      },
+      "candidate": {
+        "frames": 648,
+        "empty": 0,
+        "first_ms": [
+          767.07,
+          746.09,
+          708.91,
+          635.92,
+          768.12,
+          709.19
+        ],
+        "median_ms": 10.77,
+        "p95_ms": 29.05,
+        "first_median_ms": 727.64
+      },
+      "delta_percent": {
+        "first_median_ms": -17.59,
+        "p95_ms": -36.71
+      },
+      "paired": {
+        "first_ms": [
+          -71.88,
+          -106.75,
+          -204.06000000000006,
+          -277.5400000000001,
+          -70.46000000000004,
+          -292.9799999999999
+        ],
+        "p95_ms": [
+          -16.220000000000002,
+          -28.419999999999998,
+          -4.799999999999997,
+          -31.84,
+          -17.49,
+          -14.090000000000003
+        ],
+        "first_limit_ms": 44.145250000000004,
+        "p95_limit_ms": 4.5585
+      },
+      "passed": true,
+      "startup": {
+        "base": {
+          "runs": [
+            {
+              "primeMs": 0.009,
+              "eglMs": 78.4743,
+              "sceneMs": 204.3529,
+              "rendererMs": 502.3865,
+              "setupMs": 785.2137,
+              "drawMs": 181.5171,
+              "sampleMs": 657.4298,
+              "firstMs": 838.9469,
+              "setupPlusFirstMs": 1624.1606,
+              "detailFrame": 7.0,
+              "detailElapsedMs": 1808.4631
+            },
+            {
+              "primeMs": 0.0073,
+              "eglMs": 46.3642,
+              "sceneMs": 94.1994,
+              "rendererMs": 541.2367,
+              "setupMs": 681.8003,
+              "drawMs": 221.5716,
+              "sampleMs": 631.2731,
+              "firstMs": 852.8447,
+              "setupPlusFirstMs": 1534.645,
+              "detailFrame": 7.0,
+              "detailElapsedMs": 1786.1649
+            },
+            {
+              "primeMs": 0.0315,
+              "eglMs": 81.8649,
+              "sceneMs": 118.6131,
+              "rendererMs": 532.3844,
+              "setupMs": 732.8624,
+              "drawMs": 205.285,
+              "sampleMs": 707.6857,
+              "firstMs": 912.9707,
+              "setupPlusFirstMs": 1645.8331,
+              "detailFrame": 1.0,
+              "detailElapsedMs": 1691.4917
+            },
+            {
+              "primeMs": 0.0084,
+              "eglMs": 45.6897,
+              "sceneMs": 116.1464,
+              "rendererMs": 613.117,
+              "setupMs": 774.9531,
+              "drawMs": 235.3735,
+              "sampleMs": 678.0857,
+              "firstMs": 913.4592,
+              "setupPlusFirstMs": 1688.4123,
+              "detailFrame": 1.0,
+              "detailElapsedMs": 1754.7369
+            },
+            {
+              "primeMs": 0.0104,
+              "eglMs": 77.6715,
+              "sceneMs": 123.1859,
+              "rendererMs": 598.7134,
+              "setupMs": 799.5708,
+              "drawMs": 194.6459,
+              "sampleMs": 643.9294,
+              "firstMs": 838.5753,
+              "setupPlusFirstMs": 1638.1461,
+              "detailFrame": 9.0,
+              "detailElapsedMs": 1911.5267
+            },
+            {
+              "primeMs": 0.0217,
+              "eglMs": 61.4992,
+              "sceneMs": 200.4384,
+              "rendererMs": 617.0376,
+              "setupMs": 878.9752,
+              "drawMs": 187.6433,
+              "sampleMs": 814.524,
+              "firstMs": 1002.1673,
+              "setupPlusFirstMs": 1881.1425,
+              "detailFrame": 8.0,
+              "detailElapsedMs": 2130.3412
+            }
+          ],
+          "median": {
+            "primeMs": 0.0097,
+            "eglMs": 69.58535,
+            "sceneMs": 120.8995,
+            "rendererMs": 569.97505,
+            "setupMs": 780.0834,
+            "drawMs": 199.96545,
+            "sampleMs": 667.75775,
+            "firstMs": 882.9077,
+            "setupPlusFirstMs": 1641.9895999999999,
+            "detailFrame": 7.0,
+            "detailElapsedMs": 1797.3139999999999
+          },
+          "detail_ready_runs": 6
+        },
+        "new": {
+          "runs": [
+            {
+              "primeMs": 0.0094,
+              "eglMs": 99.0984,
+              "sceneMs": 193.5083,
+              "rendererMs": 94.2888,
+              "setupMs": 386.8955,
+              "drawMs": 213.9233,
+              "sampleMs": 553.1473,
+              "firstMs": 767.0706,
+              "setupPlusFirstMs": 1153.9661,
+              "detailFrame": -1.0,
+              "detailElapsedMs": -1.0
+            },
+            {
+              "primeMs": 0.0061,
+              "eglMs": 65.9912,
+              "sceneMs": 125.5244,
+              "rendererMs": 95.2842,
+              "setupMs": 286.7998,
+              "drawMs": 161.2991,
+              "sampleMs": 584.7943,
+              "firstMs": 746.0934,
+              "setupPlusFirstMs": 1032.8932,
+              "detailFrame": -1.0,
+              "detailElapsedMs": -1.0
+            },
+            {
+              "primeMs": 0.0387,
+              "eglMs": 39.4829,
+              "sceneMs": 88.2408,
+              "rendererMs": 101.8044,
+              "setupMs": 229.5281,
+              "drawMs": 191.6326,
+              "sampleMs": 517.2772,
+              "firstMs": 708.9098,
+              "setupPlusFirstMs": 938.4379,
+              "detailFrame": 63.0,
+              "detailElapsedMs": 1975.011
+            },
+            {
+              "primeMs": 0.022,
+              "eglMs": 76.3959,
+              "sceneMs": 115.467,
+              "rendererMs": 111.4212,
+              "setupMs": 303.2841,
+              "drawMs": 200.3491,
+              "sampleMs": 435.5754,
+              "firstMs": 635.9245,
+              "setupPlusFirstMs": 939.2086,
+              "detailFrame": -1.0,
+              "detailElapsedMs": -1.0
+            },
+            {
+              "primeMs": 0.0282,
+              "eglMs": 70.7315,
+              "sceneMs": 198.7552,
+              "rendererMs": 133.3643,
+              "setupMs": 402.851,
+              "drawMs": 225.4319,
+              "sampleMs": 542.6851,
+              "firstMs": 768.117,
+              "setupPlusFirstMs": 1170.968,
+              "detailFrame": -1.0,
+              "detailElapsedMs": -1.0
+            },
+            {
+              "primeMs": 0.0268,
+              "eglMs": 93.9578,
+              "sceneMs": 189.2577,
+              "rendererMs": 74.709,
+              "setupMs": 357.9245,
+              "drawMs": 218.7535,
+              "sampleMs": 490.4322,
+              "firstMs": 709.1857,
+              "setupPlusFirstMs": 1067.1102,
+              "detailFrame": -1.0,
+              "detailElapsedMs": -1.0
+            }
+          ],
+          "median": {
+            "primeMs": 0.024399999999999998,
+            "eglMs": 73.5637,
+            "sceneMs": 157.39105,
+            "rendererMs": 98.54429999999999,
+            "setupMs": 330.6043,
+            "drawMs": 207.1362,
+            "sampleMs": 529.9811500000001,
+            "firstMs": 727.63955,
+            "setupPlusFirstMs": 1050.0017,
+            "detailFrame": -1.0,
+            "detailElapsedMs": -1.0
+          },
+          "detail_ready_runs": 1
+        }
+      },
+      "pixels": {
+        "exact": 18,
+        "total": 18,
+        "beforeRGBA": "f064bc5b9646ffe5ebc6ecb7a71f772b2a476fc2e6ca33907d474db85cd2fabe",
+        "afterRGBA": "f064bc5b9646ffe5ebc6ecb7a71f772b2a476fc2e6ca33907d474db85cd2fabe",
+        "differences": []
+      },
+      "apk_hashes": {
+        "base": "be41c69530e4de041d921acbd06dbdd9d775c8e05e9a7cc07ae8f1a2bd72c289",
+        "new": "165d5b689f41e7ee903c840e9dd7d6fd9b20b666e4e31ccc137e7c08fb62ef01",
+        "test": "697714ac1b3a5c82cfd9d90f30adcb957a533cca2bbd1b1599ab2a348b4121d3"
+      }
+    },
+    "mixedHostLoad": {
+      "baseline": {
+        "frames": 648,
+        "empty": 0,
+        "first_ms": [
+          1112.85,
+          1082.51,
+          1080.51,
+          1099.11,
+          746.86,
+          847.61
+        ],
+        "median_ms": 8.81,
+        "p95_ms": 33.76,
+        "first_median_ms": 1081.51
+      },
+      "candidate": {
+        "frames": 648,
+        "empty": 0,
+        "first_ms": [
+          899.8,
+          1040.81,
+          793.24,
+          767.35,
+          802.59,
+          669.53
+        ],
+        "median_ms": 9.6,
+        "p95_ms": 36.73,
+        "first_median_ms": 797.915
+      },
+      "delta_percent": {
+        "first_median_ms": -26.22,
+        "p95_ms": 8.8
+      },
+      "paired": {
+        "first_ms": [
+          -213.04999999999995,
+          -41.700000000000045,
+          -287.27,
+          -331.7599999999999,
+          55.73000000000002,
+          -178.08000000000004
+        ],
+        "p95_ms": [
+          13.179999999999996,
+          3.509999999999998,
+          20.939999999999998,
+          0.8300000000000018,
+          20.049999999999997,
+          2.010000000000005
+        ],
+        "first_limit_ms": 54.075500000000005,
+        "p95_limit_ms": 3
+      },
+      "passed": false,
+      "startup": {
+        "base": {
+          "runs": [
+            {
+              "primeMs": 0.0085,
+              "eglMs": 57.3116,
+              "sceneMs": 161.5898,
+              "rendererMs": 567.0645,
+              "setupMs": 785.9659,
+              "drawMs": 270.9254,
+              "sampleMs": 841.9282,
+              "firstMs": 1112.8536,
+              "setupPlusFirstMs": 1898.8195,
+              "detailFrame": 1.0,
+              "detailElapsedMs": 1945.8095
+            },
+            {
+              "primeMs": 0.0086,
+              "eglMs": 72.0431,
+              "sceneMs": 150.7778,
+              "rendererMs": 555.9159,
+              "setupMs": 778.7368,
+              "drawMs": 238.3597,
+              "sampleMs": 844.1495,
+              "firstMs": 1082.5092,
+              "setupPlusFirstMs": 1861.246,
+              "detailFrame": 1.0,
+              "detailElapsedMs": 1907.6908
+            },
+            {
+              "primeMs": 0.0078,
+              "eglMs": 50.562,
+              "sceneMs": 122.7947,
+              "rendererMs": 903.1506,
+              "setupMs": 1076.5073,
+              "drawMs": 247.6118,
+              "sampleMs": 832.8979,
+              "firstMs": 1080.5097,
+              "setupPlusFirstMs": 2157.017,
+              "detailFrame": 1.0,
+              "detailElapsedMs": 2206.2747
+            },
+            {
+              "primeMs": 0.0122,
+              "eglMs": 60.9193,
+              "sceneMs": 130.061,
+              "rendererMs": 724.8884,
+              "setupMs": 915.8687,
+              "drawMs": 316.4617,
+              "sampleMs": 782.6499,
+              "firstMs": 1099.1116,
+              "setupPlusFirstMs": 2014.9803,
+              "detailFrame": 1.0,
+              "detailElapsedMs": 2061.3069
+            },
+            {
+              "primeMs": 0.0097,
+              "eglMs": 62.6624,
+              "sceneMs": 137.3758,
+              "rendererMs": 511.6675,
+              "setupMs": 711.7057,
+              "drawMs": 173.0617,
+              "sampleMs": 573.8025,
+              "firstMs": 746.8642,
+              "setupPlusFirstMs": 1458.5699,
+              "detailFrame": 1.0,
+              "detailElapsedMs": 1503.4089
+            },
+            {
+              "primeMs": 0.0083,
+              "eglMs": 41.6115,
+              "sceneMs": 102.4749,
+              "rendererMs": 490.6888,
+              "setupMs": 634.7752,
+              "drawMs": 173.229,
+              "sampleMs": 674.3843,
+              "firstMs": 847.6133,
+              "setupPlusFirstMs": 1482.3885,
+              "detailFrame": 1.0,
+              "detailElapsedMs": 1525.9873
+            }
+          ],
+          "median": {
+            "primeMs": 0.00855,
+            "eglMs": 59.115449999999996,
+            "sceneMs": 133.7184,
+            "rendererMs": 561.4902,
+            "setupMs": 782.35135,
+            "drawMs": 242.98575,
+            "sampleMs": 807.7739,
+            "firstMs": 1081.50945,
+            "setupPlusFirstMs": 1880.03275,
+            "detailFrame": 1.0,
+            "detailElapsedMs": 1926.75015
+          },
+          "detail_ready_runs": 6
+        },
+        "new": {
+          "runs": [
+            {
+              "primeMs": 0.01,
+              "eglMs": 48.6799,
+              "sceneMs": 123.3496,
+              "rendererMs": 392.0148,
+              "setupMs": 564.0443,
+              "drawMs": 252.0085,
+              "sampleMs": 647.7936,
+              "firstMs": 899.8021,
+              "setupPlusFirstMs": 1463.8464,
+              "detailFrame": 5.0,
+              "detailElapsedMs": 1584.9694
+            },
+            {
+              "primeMs": 0.0082,
+              "eglMs": 61.9413,
+              "sceneMs": 137.1817,
+              "rendererMs": 364.5139,
+              "setupMs": 563.6369,
+              "drawMs": 257.0425,
+              "sampleMs": 783.7706,
+              "firstMs": 1040.8131,
+              "setupPlusFirstMs": 1604.45,
+              "detailFrame": 1.0,
+              "detailElapsedMs": 1671.0847
+            },
+            {
+              "primeMs": 0.0111,
+              "eglMs": 51.0266,
+              "sceneMs": 153.9043,
+              "rendererMs": 345.4196,
+              "setupMs": 550.3505,
+              "drawMs": 207.9377,
+              "sampleMs": 585.2977,
+              "firstMs": 793.2354,
+              "setupPlusFirstMs": 1343.5859,
+              "detailFrame": 4.0,
+              "detailElapsedMs": 1424.1764
+            },
+            {
+              "primeMs": 0.0084,
+              "eglMs": 50.9617,
+              "sceneMs": 137.9651,
+              "rendererMs": 358.2226,
+              "setupMs": 547.1494,
+              "drawMs": 204.3053,
+              "sampleMs": 563.0483,
+              "firstMs": 767.3536,
+              "setupPlusFirstMs": 1314.503,
+              "detailFrame": 6.0,
+              "detailElapsedMs": 1447.307
+            },
+            {
+              "primeMs": 0.0071,
+              "eglMs": 46.3019,
+              "sceneMs": 123.5065,
+              "rendererMs": 362.2987,
+              "setupMs": 532.1071,
+              "drawMs": 197.8534,
+              "sampleMs": 604.735,
+              "firstMs": 802.5884,
+              "setupPlusFirstMs": 1334.6955,
+              "detailFrame": 1.0,
+              "detailElapsedMs": 1379.0301
+            },
+            {
+              "primeMs": 0.0083,
+              "eglMs": 46.3117,
+              "sceneMs": 98.5599,
+              "rendererMs": 281.328,
+              "setupMs": 426.1996,
+              "drawMs": 158.4341,
+              "sampleMs": 511.0988,
+              "firstMs": 669.5329,
+              "setupPlusFirstMs": 1095.7325,
+              "detailFrame": 1.0,
+              "detailElapsedMs": 1141.8135
+            }
+          ],
+          "median": {
+            "primeMs": 0.00835,
+            "eglMs": 49.820800000000006,
+            "sceneMs": 130.3441,
+            "rendererMs": 360.26065,
+            "setupMs": 548.74995,
+            "drawMs": 206.1215,
+            "sampleMs": 595.01635,
+            "firstMs": 797.9119000000001,
+            "setupPlusFirstMs": 1339.1407,
+            "detailFrame": 2.5,
+            "detailElapsedMs": 1435.7417
+          },
+          "detail_ready_runs": 6
+        }
+      },
+      "pixels": {
+        "exact": 18,
+        "total": 18,
+        "beforeRGBA": "f064bc5b9646ffe5ebc6ecb7a71f772b2a476fc2e6ca33907d474db85cd2fabe",
+        "afterRGBA": "f064bc5b9646ffe5ebc6ecb7a71f772b2a476fc2e6ca33907d474db85cd2fabe",
+        "differences": []
+      },
+      "apk_hashes": {
+        "base": "be41c69530e4de041d921acbd06dbdd9d775c8e05e9a7cc07ae8f1a2bd72c289",
+        "new": "4c5163233899d68d6e23931436aee3d8e53f50d88507a70591cd8c70414413a8",
+        "test": "7e0f1fc8ac711c7f19786c782628c8c950bf20f2c93545cb467bc38d6679277e"
+      }
+    }
+  },
+  "release": {
+    "versionCode": 109,
+    "fromCode": 99,
+    "automaticallyShownOn13": true,
+    "downloadActionVisibleAfterScroll": true,
+    "artifacts": {
+      "My-Travel-Diary-3D-14.0.0-arm64-v8a.apk": "0f1a8f8b9c3908caf3f4d3a062b6bf651620a75f0a15605255b8d16d97d440c6",
+      "My-Travel-Diary-3D-14.0.0-universal.apk": "48e70ae59dff3ae3c9255fb041bd2be9e654e02202d7f46c749c38ea9d65032d",
+      "RELEASE_NOTES.txt": "ebd0dd10477de88ac6cd004190b1e832a5f5a31faa479d88b1e6bd9044ee410a",
+      "SHA256SUMS.txt": "fb2d132e210d5f6800e9241e9a79b4e341e8eb2729bc92a7c345cd0e1af0b037",
+      "update-next.json": "257bafb9725aada4c7a0c7fa02f144d3adafd97627b48dc2c921d50b9ea0d4ce"
+    }
+  }
+}

@@ -1,74 +1,45 @@
 # My Travel Diary 3D
 
-[한국어](README.md) · **English** · Android 8.0+ · **13.0.0**
+[한국어](README.md) · **English** · Android 8.0+ · **14.0.0**
 
 Build a travel diary from your phone's photos or Google Maps Timeline. Replay a route on 3D terrain, then gather photos from several trips into a PDF or a short film with music.
 
-**[Universal APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v13.0.0/My-Travel-Diary-3D-13.0.0-universal.apk)** · [ARM64 APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v13.0.0/My-Travel-Diary-3D-13.0.0-arm64-v8a.apk) · [Release notes](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v13.0.0) · [User guide](docs/INSTALLATION_3D.en.md) · [Report an issue](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
+**[Universal APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v14.0.0/My-Travel-Diary-3D-14.0.0-universal.apk)** · [ARM64 APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v14.0.0/My-Travel-Diary-3D-14.0.0-arm64-v8a.apk) · [Release notes](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v14.0.0) · [User guide](docs/INSTALLATION_3D.en.md) · [Report an issue](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
 
 Choose the universal APK if you are unsure which version fits your device. To update, keep your current 3D app installed and approve the update in Android.
 
-<img src="docs/screenshots/13.0.0/playback.png" width="950" alt="Grand Canyon · 3D 13.0.0" />
+<img src="docs/screenshots/14.0.0/playback.png" width="950" alt="3D route playback" />
 
-*Grand Canyon sample playing in 3D 13.0.0 on Android 16.* [Map sources and resolution](docs/earth-surface.md)
+*3D route playback in 14.0.0* · [Map sources and resolution](docs/earth-surface.md)
 
-## What changed in 13.0.0
+## What's new in 14.0.0
 
-- **Edit a journey.** In **여정 다듬기**, hide a stop or merge it with the previous stop on the same day. Preview the change before applying it. You can restore the original route at any time. Photos stay in the diary.
-- **Get ready for a trip offline.** Open **오프라인 준비** to check what is already on your phone. Choose **한 번에 준비** to save available media and regional data. Detailed street maps require a separate download.
-- **Add a route to a photo book or exhibition.** Enable place names and the map. The summary connects rounded locations in visit order and excludes detected private places. Check photos and captions yourself before sharing.
+- **Back up trips while charging.** Pick a folder in **백업 → 자동 백업 설정**. The app saves changed trips and checks saved copies against the originals once a week. Automatic backup is off until you enable it.
+- **Recover a film after an interruption.** Open **작업 → 완성본 확인 후 다시 시도**. The app checks for a valid finished film from that job before starting another export.
+- **Find a photo.** Search by file name or diary text. Thumbnails load as you browse. On long lists, search waits for a pause in typing. The library shows when it is loading and lets you retry if it cannot read your trips.
+- **Use a small window or large text.** The library switches to a checklist icon for tasks and a cloud icon for backups when space is tight. Playback controls adapt to the available width.
+- **Replay a route.** The 3D renderer reads the world map while setting up graphics and waits for the map before requesting the first detailed view. With online detail enabled, the paused map can retry a temporary download failure without waiting for you to move the map.
 
-<table>
-<tr><th width="33%">Merge two stops</th><th width="33%">Check offline files</th><th width="33%">PDF route summary</th></tr>
-<tr><td valign="top"><img src="docs/validation/13.0.0/editor.png" width="300" alt="Merge two stops" /></td><td valign="top"><img src="docs/validation/13.0.0/offline.png" width="300" alt="Check offline files" /></td><td valign="top"><img src="docs/validation/13.0.0/route.png" width="300" alt="PDF route summary" /></td></tr>
-</table>
+On the test emulator, median time from map setup to the first frame went from **1,406 to 1,227 ms**. Loading 1,000 trips into an uncached library required **504 detail queries**, down from **7,000**.
 
-The app information dialog now opens correctly with the folded map icon.
-
-### Replay compared with 12.0.1
-
-| First frame | Median frame | 95th percentile |
-| --- | --- | --- |
-| 643.58 → 573.04 ms | 7.78 → 4.86 ms | 33.83 → 11.18 ms |
-
-Six runs per version on the same Android 16 emulator, 648 frames each at 1×, 4× and 8× combined. The first column is the median of the six starts. Frame times include pixel readback. Phone performance varies. [Methods and results](docs/validation/13.0.0/README.md) · [Measurements](docs/validation/13.0.0/metrics.json)
-
-In four additional runs under variable host load, the median was 15.87 → 8.56 ms and P95 was 83.31 → 42.38 ms. [Separate results](docs/validation/13.0.0/frames/confirm3-2-B.csv)
+[Compare 14.0.0 with 13.0.0](docs/validation/14.0.0/README.md) · [Earlier tests](docs/validation/13.0.0/README.md)
 
 <table>
-<tr><th width="33%">Trip library</th><th width="33%">Create a trip</th><th width="33%">Travel diary</th></tr>
-<tr><td valign="top"><img src="docs/screenshots/13.0.0/home.png" width="300" alt="Trip library" /></td><td valign="top"><img src="docs/screenshots/13.0.0/import.png" width="300" alt="Create a trip" /></td><td valign="top"><img src="docs/screenshots/13.0.0/diary.png" width="300" alt="Travel diary" /></td></tr>
+<tr><th width="33%">Trip library</th><th width="33%">Travel diary</th><th width="33%">Video settings</th></tr>
+<tr><td valign="top"><img src="docs/screenshots/14.0.0/home.png" width="300" alt="Trip library" /></td><td valign="top"><img src="docs/screenshots/14.0.0/diary.png" width="300" alt="Travel diary" /></td><td valign="top"><img src="docs/screenshots/14.0.0/export.png" width="300" alt="Video settings" /></td></tr>
 </table>
 
-## Choosing photos again
+## Create a diary
 
-Open **사진 다시 고르기** in a diary to see how many photos can reuse earlier results and how many need a landmark check.
+Open **새 여행** to import photos or a Google Maps Timeline file. You can also try a sample trip. With photos alone, the app groups shots by date and connects known GPS locations into an estimated route. If a photo lacks a time offset, you can use the time zone where you took it.
 
-- **Changed your preferences?** Choose **사진만 다시 고르기**. If the saved analysis is complete, the app picks photos for playback and each movie length without opening the originals.
-- **Added a regional model?** Choose **명소만 추가 확인** when offered. It keeps the face and scene results. The app flags names inferred from the scene and the camera location.
-- **Making a movie?** Check the estimated file size and access to the original files before you start. Save your usual settings with **내 스타일 저장**.
+Once you save the trip, you can open the map and diary while the app picks photos for playback and each film length. The first pass uses landmark models already on your phone. If analysis stops, choose **작업 → 완료된 항목 유지하고 다시 시작**. For a library-wide analysis, use **이어하기** in the library.
 
-Search the library by file name or diary text. In Backups, **미백업 · 변경 · 미검증 여행만 선택** selects trips with missing, outdated or unverified backups.
+In **여정 다듬기**, hide a stop or merge it with the previous stop on the same day. Preview the route before saving it. You can restore the original route with **원본 경로로 되돌리기**. Photos stay in the diary.
 
-## Open your trip while the app picks photos
+## Choose photos again or find missing shots
 
-Import photos or a Timeline file. Once the diary is saved, you can follow the route and read the entries while the app chooses photos for playback and each film length. The first pass uses landmark models already on your phone.
-
-To take another look at faces and landmarks, open **작업 → 여행별 일반 재분석 · 전체 재구성**, choose a trip and turn on **정밀 분석**. This checks photos that received a quick scan. You can keep your existing trips and manual cover choices.
-
-When a burst contains the same image at the same location, the app can reuse the analysis. A changed expression or composition gets a separate check. If an analysis stops, reopen **작업** and choose **완료된 항목 유지하고 다시 시작**. For a library-wide analysis, use **이어하기** in the library.
-
-[10.0.0 and 9.0.0 test results](docs/VERIFICATION_10_0.md#english)
-
-## Start with photographs
-
-Choose photos or a Timeline file when starting a trip. Photo imports group images by capture date and connect known GPS locations into an estimated path. You can use the local time zone at the capture location when the photo lacks an offset. Two sample trips are available at the bottom of the import screen.
-
-<img src="docs/screenshots/13.0.0/names.png" width="300" alt="Title suggestions" />
-
-## Find photos missing from an existing trip
-
-Open **사진 다시 고르기** in the diary to review the available options. **작업** in the library also offers standard reanalysis and full reconstruction.
+Open **사진 다시 고르기** in the diary to see which results the app can reuse. For standard reanalysis or a new search of your gallery, open **작업 → 여행별 일반 재분석 · 전체 재구성** in the library.
 
 | Option | What happens |
 | --- | --- |
@@ -85,7 +56,9 @@ Standard and detailed analysis can download regional models (about 23–51 MB ea
 
 In 3D the playback surface keeps its size as terrain rendering resolution changes. In movie setup, **지도 준비 상태** checks cached street detail at up to five points per segment.
 
-<img src="docs/screenshots/13.0.0/movie.png" width="300" alt="Video settings" />
+Before exporting, check the estimated file size and access to the originals. Use **내 스타일 저장** to save your usual settings.
+
+In a photo book or exhibition, enable place names and the map to connect stops in order. The summary rounds coordinates and skips detected private places. Review your photos and captions before sharing.
 
 In **장면 편집 → 여행 검토**, tap a gold marker to inspect a scene. Preview the suggested timing before you save. The app keeps durations you set yourself. The optional **사진책에도 반영** setting updates automatically arranged pages, up to three photos per day.
 
@@ -95,7 +68,7 @@ Open **보호 구역 설정 · 위치 없는 사진 상영본** to review which 
 
 ## Save place names and streets for offline replay
 
-Open an existing trip to see regional and local names on the default map. You can keep your current photo selection.
+Open **오프라인 준비 → 한 번에 준비** to save available media and regional data. Street maps require a separate download.
 
 1. Open **오프라인 지도** in map settings or movie setup.
 2. Tap **지도 받기** to save [coastlines, lakes and rivers](https://github.com/HyeokjaeKwon26/My-Travel-Diary-Maps/releases/tag/charts-v1.0.0). **준비 완료** refers to these regional files.
@@ -103,23 +76,36 @@ Open an existing trip to see regional and local names on the default map. You ca
 
 The default map and five themes use the same saved data for playback and export. The app selects up to 96 tiles per trip. Some sections of long routes may have only the built-in map. Pinned street tiles use up to 128 MiB across trips.
 
+Downloading street detail sends your IP address and tile coordinates to [OpenFreeMap](https://openfreemap.org/). The selected tiles can reveal your route. The separate **인터넷 상세 지도** setting loads nearby detail while playback is paused.
+
 ## Look back on a year of travel
 
 Open the atlas, select a year and open the annual highlights. The film starts a chapter when the trip or month changes. Arrange the first four photos for a poster, preview the crop and save a 1440 × 1800 PNG.
 
 The retrospective uses local photo classifications and trip statistics. Edit a photo-based draft or a monthly account, check the categories and save your text. This feature does not send photographs to an external AI service.
 
-## Backups and storage
+## Backups and recovery
 
-Review backup status in the library. A dedicated folder can hold a large trip in verified pieces. Repeat backups reuse matching pieces. Keep the entire folder together. These archives are unencrypted and can include photos and locations.
+<table>
+<tr><th width="50%">Backup and recovery</th><th width="50%">App information</th></tr>
+<tr><td valign="top"><img src="docs/screenshots/14.0.0/backup.png" width="300" alt="Backup and recovery" /></td><td valign="top"><img src="docs/screenshots/14.0.0/about.png" width="300" alt="App information" /></td></tr>
+</table>
+
+1. In the library, open **백업 → 자동 백업 설정 → 폴더 선택하고 켜기**. Choose a folder you control. The app keeps its backups in **MyTravelDiary-3D**, separate from the other edition.
+2. Android schedules a daily check while charging and when storage is available. It may run later. The app skips unchanged trips and trips in Trash. To request a backup yourself, tap **지금 백업 요청**.
+3. Select **자동 백업 목록과 복원 보기**, choose a copy and confirm. The app checks the files and restores a new trip. The existing trip stays intact. Turning off automatic backups keeps the files.
+
+**Backups are unencrypted.** They can include original photos and locations. A cloud folder may upload them. A copy kept only on your phone will be lost with it.
+
+Use **복원** to open a ZIP or JSON file. For a split backup, keep the index and all parts together and choose **폴더 복원**. To recover a trip still in Trash, choose **휴지통 → 되살리기**.
 
 ## Install or update
 
 **Install the 3D APK over your existing 3D installation.** First save a ZIP backup with media outside the app. JSON does not include the original photo and video files. If you use the original legacy app, follow the [migration guide](docs/SIDE_BY_SIDE_MIGRATION.md).
 
-With **앱 실행 시 업데이트 확인** enabled, the app checks for updates when you open it online. If no prompt appears, choose **업데이트 확인** at the top of the library. Tap **업데이트 다운로드** to download, then **설치** and approve the installation in Android.
+With **앱 실행 시 업데이트 확인** enabled, the app checks for updates when you open it online. If no prompt appears, choose **업데이트 확인** at the top of the library. Scroll down in the prompt if the release notes fill the screen. Tap **업데이트 다운로드** to download, then **설치** and approve the installation in Android.
 
-<img src="docs/screenshots/13.0.0/about.png" width="300" alt="Version 13.0.0, build 99" />
+Tap the app name in the library to check the version. **이 기기의 성능 기록** shows timings and outcomes for the current session. These records stay in memory on the device. Use **기록 지우기** to clear them.
 
 ## Creator & project
 
