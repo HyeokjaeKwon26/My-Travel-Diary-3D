@@ -183,8 +183,9 @@ internal fun BookImage(media: MediaItem, modifier: Modifier, decorative: Boolean
 @Composable
 private fun ChapterIndex(chapters: List<BookChapter>, onClose: () -> Unit, onSelect: (BookChapter) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
-    val results by produceState(chapters, chapters, query) {
-        value = if (query.isBlank()) chapters else withContext(Dispatchers.Default) { chapters.filter { it.matches(query) } }
+    val term = com.traveler.feature.home.appliedSearch(query, chapters.size)
+    val results by produceState(chapters, chapters, term) {
+        value = if (term.isBlank()) chapters else withContext(Dispatchers.Default) { chapters.filter { it.matches(term) } }
     }
     AlertDialog(onDismissRequest = onClose, title = { Text("사진책 목차") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

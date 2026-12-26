@@ -18,7 +18,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
 class HomeViewModel(application: Application) : AndroidViewModel(application) {
@@ -61,10 +61,16 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val trashPrefs = application.getSharedPreferences("trip_trash", 0)
     private val trashIds = MutableStateFlow(com.traveler.core.media.TripTrash.ids(application))
     private val trashListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> trashIds.value = com.traveler.core.media.TripTrash.ids(application) }
-    val trips: StateFlow<List<Trip>> = combine(repository.getAllTrips(), sort, ascending, trashIds) { trips, sort, ascending, trash ->
-        sort.sorted(trips.filterNot { it.id in trash }, ascending)
-    }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    internal data class LibraryUi(val trips: List<Trip> = emptyList(), val loading: Boolean = true, val failed: Boolean = false)
+    private val retry = MutableStateFlow(0)
+    internal fun retryLibrary() { retry.value++ }
+    internal val library = retry.flatMapLatest { generation ->
+        combine(repository.getAllTrips(), sort, ascending, trashIds) { trips, sort, ascending, trash ->
+            LibraryUi(sort.sorted(trips.filterNot { it.id in trash }, ascending), loading = false)
+        }.onStart { if (generation > 0) emit(LibraryUi()) }
+            .catch { emit(LibraryUi(loading = false, failed = true)) }
+            .flowOn(Dispatchers.Default)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), LibraryUi())
 
     internal suspend fun archive(trips: List<Trip>, progress: (Int) -> Unit) =
         com.traveler.feature.atlas.TravelArchive.load(getApplication(), repository, trips, progress)

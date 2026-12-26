@@ -64,12 +64,18 @@ internal fun TravelShelfScreen(viewModel: HomeViewModel, trips: List<Trip>,
     val grid = rememberLazyGridState()
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
     val today = remember { java.time.LocalDate.now() }
-    val interpretation = remember(query,today) { MemoryQuery(query,today).interpretation.distinct() }
-    val results by produceState(emptyList<ShelfDay>(), index, query, year, filter, today) {
+    var submitted by remember { mutableIntStateOf(0) }
+    val term = appliedSearch(query, index?.days?.size ?: 0, Triple(year,filter,submitted))
+    val interpretation = remember(term,today) { MemoryQuery(term,today).interpretation.distinct() }
+    val results by produceState(emptyList<ShelfDay>(), index, term, year, filter, today) {
         val catalog = index
-        value = withContext(Dispatchers.Default) { catalog?.search(query, year, filter,today).orEmpty() }
+        value = withContext(Dispatchers.Default) {
+            com.traveler.core.diagnostics.SessionMetrics.measure(com.traveler.core.diagnostics.Operation.SEARCH) {
+                catalog?.search(term, year, filter,today).orEmpty()
+            }
+        }
     }
-    LaunchedEffect(query,year,filter) { grid.scrollToItem(0) }
+    LaunchedEffect(term,year,filter) { grid.scrollToItem(0) }
     val memories = remember(index,today) { index?.rediscover(today).orEmpty() }
     val selected = remember(draft.ids, index) { draft.ids.mapNotNull { index?.byId?.get(it) } }
     val current = draft.copy(ids = selected.map { it.id })
@@ -137,7 +143,10 @@ internal fun TravelShelfScreen(viewModel: HomeViewModel, trips: List<Trip>,
                 }
             } else {
                 fun reset() { query = ""; year = null; filter = ShelfFilter.ALL }
+                val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
                 OutlinedTextField(query, { query = it }, singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { submitted++; keyboard?.hide() }),
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                     leadingIcon = { Icon(Icons.Default.Search, null) },
                     trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Default.Close, "검색어 지우기") } },

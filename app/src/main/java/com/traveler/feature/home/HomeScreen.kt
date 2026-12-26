@@ -32,7 +32,29 @@ fun HomeScreen(
     onOpenChapter: (String, String) -> Unit = { id, _ -> onNavigateToTripDetail(id) },
     onLaunch: (String, String) -> Unit = { id, _ -> onNavigateToTripDetail(id) }
 ) {
-    val trips by viewModel.trips.collectAsState()
+    val library by viewModel.library.collectAsState()
+    val trips = library.trips
+    if (library.loading || library.failed) {
+        Box(Modifier.fillMaxSize().safeDrawingPadding().padding(22.dp), contentAlignment = Alignment.Center) {
+            if (library.failed) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("여행 목록을 열지 못했습니다. 저장 공간을 확인해 주세요.")
+                    Button(onClick = viewModel::retryLibrary) { Text("다시 불러오기") }
+                }
+            } else {
+                val show by produceState(false) { kotlinx.coroutines.delay(160); value = true }
+                if (show) Column(Modifier.fillMaxSize().testTag("library-loading"),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Text("여행을 불러오고 있습니다", style = MaterialTheme.typography.titleLarge)
+                    repeat(3) {
+                        Spacer(Modifier.fillMaxWidth().height(158.dp)
+                            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(18.dp)))
+                    }
+                }
+            }
+        }
+        return
+    }
     val sort by viewModel.sort.collectAsState()
     val ascending by viewModel.ascending.collectAsState()
     var showLibrary by remember { mutableStateOf(false) }

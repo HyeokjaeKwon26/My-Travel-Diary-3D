@@ -174,7 +174,7 @@ internal fun AlbumLibrary(vm: HomeViewModel, trips: List<Trip>, sort: TripSort, 
             if(mode==LayoutMode.LIST) {
                 TripCard(trip,{open(trip.id)},{remove(trip)})
             } else {
-                val album by produceState<Album?>(null,trip,revision) { value=vm.album(trip.id) }
+                val album by produceState<Album?>(null,trip,revision) { value=vm.album(trip.id) ?: Album(null, emptyList()) }
                 val current=album
                 val progress=remember(trip) { position.read(trip.id) }
                 val gridMode=mode==LayoutMode.GRID
@@ -206,6 +206,16 @@ internal fun AlbumLibrary(vm: HomeViewModel, trips: List<Trip>, sort: TripSort, 
                         Box(Modifier.align(Alignment.TopEnd)) {
                             AlbumMenu(trip,{choose=trip.id},{remove(trip)},{launch(trip.id,"film")})
                         }
+                    }
+                    if (!gridMode && current == null && trip.totalMediaCount > 0) {
+                        Spacer(Modifier.fillMaxWidth().height(48.dp))
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            val width = if (trip.startDateIso == trip.endDateIso) maxWidth.coerceAtMost(340.dp)
+                                else (maxWidth * .43f).coerceIn(132.dp, 208.dp)
+                            Spacer(Modifier.width(width).height((width * .6f).coerceAtMost(142.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp)))
+                        }
+                        Spacer(Modifier.height(54.dp))
                     }
                     if(!gridMode && current!=null && current.days.isNotEmpty()){
                         Row(verticalAlignment=Alignment.CenterVertically) {
