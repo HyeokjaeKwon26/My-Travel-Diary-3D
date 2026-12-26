@@ -54,18 +54,23 @@ import java.util.Date
             submit(TravelTask(kind="PARTS",label="분할 백업 · ${selected.size}개 여행",trips=selected.toList(),destination=tree.toString()))
         }
     }
-    val readFolder=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
-        if(tree!=null) scope.launch {
+    fun listParts(tree: android.net.Uri) {
+        scope.launch {
             busy=true
             parts=emptyList()
             source=tree
-            BackupCatalog.retain(context,tree)
             try {
                 parts=FolderArchive(context,tree).list()
-                message=if(parts.isEmpty()) "이 폴더에 읽을 수 있는 분할 백업이 없습니다." else "복원할 버전을 누르세요."
+                message=if(parts.isEmpty()) "이 폴더에 읽을 수 있는 분할 백업이 없습니다." else "아래 분할 백업 목록에서 복원할 버전을 누르세요."
             } catch(e:CancellationException){throw e}
             catch(e:Exception){message=e.message ?: "분할 백업을 확인하지 못했습니다."}
             finally {busy=false}
+        }
+    }
+    val readFolder=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+        if (tree != null) {
+            BackupCatalog.retain(context,tree)
+            listParts(tree)
         }
     }
     if (selectedCopy!=null) {
@@ -92,6 +97,7 @@ import java.util.Date
     }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("백업·복원·휴지통") },
         text = { Column(Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            AutomaticBackupSettings(::listParts)
             Text("사진 포함 백업은 선택한 폴더에 여행별 ZIP으로 저장합니다. 완료된 여행부터 백업 날짜가 기록됩니다.")
             Row { TextButton(onClick = { selected = all.filterNot { it.id in trash }.map { it.id }.toSet() }) { Text("전체 선택") }; TextButton(onClick = { selected = emptySet() }) { Text("해제") } }
             Text("저장 시 검증한 파일도 옮기거나 삭제하면 복원할 수 없습니다. 아래 검사는 최근 백업과 사진 원본을 다시 읽습니다. 클라우드 파일은 데이터가 사용될 수 있습니다.",

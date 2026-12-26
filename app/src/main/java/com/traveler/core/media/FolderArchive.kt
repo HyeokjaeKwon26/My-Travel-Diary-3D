@@ -45,10 +45,16 @@ internal fun PartsBook.validateForRestore() {
     }
 }
 
+/** Rotation applies only to a verified mismatch in a file already on disk. */
+internal class DamagedStoredPart : IOException("기존 분할 백업이 손상되었습니다. 이전 파일은 유지됩니다.")
 internal data class FolderCopy(val name:String,val title:String,val photos:Int,val size:Long)
-internal class FolderArchive(private val c:Context,private val root:Uri) {
+internal class FolderArchive(private val c:Context,private val root:Uri,
+    private val currentTrip: (suspend () -> Trip?)? = null) {
     private val cr=c.contentResolver
-    private val parent=Documents.buildDocumentUriUsingTree(root,Documents.getTreeDocumentId(root))
+    // Automatic archives can live in a child directory of the persisted tree grant.
+    private val folderId = if (root.pathSegments.getOrNull(2) == "document")
+        Documents.getDocumentId(root) else Documents.getTreeDocumentId(root)
+    private val parent=Documents.buildDocumentUriUsingTree(root,folderId)
     private val files=mutableMapOf<String,Uri>()
     private val json=Json { ignoreUnknownKeys=true }
     private val suffix=".travel-parts.json"
@@ -57,7 +63,7 @@ internal class FolderArchive(private val c:Context,private val root:Uri) {
     private fun MessageDigest.hex()=digest().joinToString(""){"%02x".format(it)}
     private suspend fun refresh() {
         files.clear()
-        val uri=Documents.buildChildDocumentsUriUsingTree(root,Documents.getTreeDocumentId(root))
+        val uri=Documents.buildChildDocumentsUriUsingTree(root,folderId)
         checkNotNull(cr.query(uri,arrayOf(Documents.Document.COLUMN_DOCUMENT_ID,Documents.Document.COLUMN_DISPLAY_NAME),null,null,null)).use {
             while(it.moveToNext()) {
                 currentCoroutineContext().ensureActive()
@@ -69,6 +75,11 @@ internal class FolderArchive(private val c:Context,private val root:Uri) {
             }
         }
     }
+    suspend fun manifestNames(): Set<String> {
+        refresh()
+        return files.keys.filterTo(mutableSetOf()) { it.endsWith(suffix) }
+    }
+
     private suspend fun transfer(input:InputStream,out:OutputStream?,max:Long,whole:MessageDigest?=null):Pair<Long,String> {
         var n=0L
         val hash=sha()
@@ -82,14 +93,15 @@ internal class FolderArchive(private val c:Context,private val root:Uri) {
         }
         return n to hash.hex()
     }
-    private suspend fun readChecked(uri:Uri,limit:Long,expected:String,out:OutputStream?=null,whole:MessageDigest?=null):Long {
+    private suspend fun readChecked(uri:Uri,limit:Long,expected:String,out:OutputStream?=null,whole:MessageDigest?=null,stored:Boolean=false):Long {
         val (bytes,digest)=checkNotNull(cr.openInputStream(uri)).use { transfer(it,out,limit+1,whole) }
+        if (stored && (bytes !in 1..limit || digest!=expected)) throw DamagedStoredPart()
         check(bytes in 1..limit && digest==expected) { "분할 백업 파일이 손상됐습니다. 새 전용 폴더에 다시 백업하세요." }
         return bytes
     }
     private suspend fun store(name:String,expected:String,max:Long,source:()->InputStream) {
         val existing=files[name]
-        if(existing!=null){ readChecked(existing,max,expected);return }
+        if(existing!=null){ readChecked(existing,max,expected,stored=true);return }
         val mime = if (name.endsWith(suffix)) "application/json" else "application/octet-stream"
         val dest=checkNotNull(Documents.createDocument(cr,parent,mime,name))
         try {
@@ -146,6 +158,12 @@ internal class FolderArchive(private val c:Context,private val root:Uri) {
             require(bytes.size<=metaLimit)
             val key=sha().apply { update(bytes) }.hex()
             val name="mtd-$key$suffix"
+            // A scheduled backup must never certify a stale snapshot after a concurrent edit.
+            currentTrip?.let { load ->
+                val latest = checkNotNull(load())
+                check(BackupCatalog.fingerprint(latest,FilmDrafts(c,latest.id).snapshot()) ==
+                    BackupCatalog.fingerprint(resolved,drafts))
+            }
             store(name,key,metaLimit){bytes.inputStream()}
             currentCoroutineContext().ensureActive()
             BackupCatalog.recordZip(c,resolved,drafts,

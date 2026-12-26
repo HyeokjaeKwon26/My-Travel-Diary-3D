@@ -58,8 +58,20 @@ object BackupCatalog {
             record.writtenAt == lastBackup(c,id) && record.uri == uri.toString()
     }
 
+    internal fun matching(c: Context, trip: Trip, root: Uri): BackupReceipt? {
+        val id = trip.id
+        val receipt = history(c,id).firstOrNull() ?: return null
+        val p = prefs(c)
+        return receipt.takeIf {
+            it.manifest != null && it.uri == root.toString() && it.writtenAt == lastBackup(c,id) &&
+                p.getBoolean("verified:$id",false) &&
+                p.getString("fingerprint:$id",null) == fingerprint(trip,FilmDrafts(c,id).snapshot())
+        }
+    }
+
     /** Forget private receipts only. Never delete the user's external files or shared folder grants. */
     internal fun forget(c: Context, id: String) {
+        AutomaticBackup.forget(c,id)
         val entries = prefs(c)
         val change = entries.edit()
         for (field in listOf("last","json","locations","contents","fingerprint","verified","kind","photos")) {
@@ -100,7 +112,7 @@ object BackupCatalog {
         json.encodeToString(media.sortedBy { it.id }.map { it.copy(path = "") })
     )
 
-    /** Only the explicit changed-trips scan reads originals. Old or unverifiable receipts fail closed. */
+    /** Read originals during manual checks and periodic full audits. Old or unverifiable receipts fail closed. */
     internal suspend fun needsCopy(c:Context,trip:Trip):Boolean {
         return inspect(c,trip) != BackupCheck.CURRENT
     }
