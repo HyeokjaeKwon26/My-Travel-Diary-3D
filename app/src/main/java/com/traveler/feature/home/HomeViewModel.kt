@@ -13,8 +13,7 @@ import com.traveler.core.media.tripMemoryStore
 import com.traveler.core.model.MediaItem
 import com.traveler.feature.trip.PhotoBook
 import kotlinx.coroutines.*
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
+import com.traveler.domain.repository.LIBRARY_PAGE_SIZE
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -28,26 +27,22 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         TravelerDatabase.getDatabase(application)
     )
 
-    // Only visible cards request a book. Limit parallel deserialization of long trips.
-    private val slots = Semaphore(2)
     internal val albumRevision = MutableStateFlow(0)
-
-    internal suspend fun album(id: String): Album? = slots.withPermit {
+    private val albums = VisibleAlbums(viewModelScope, LIBRARY_PAGE_SIZE) { ids ->
         withContext(Dispatchers.IO) {
-            try {
-                val trip = repository.getTripById(id) ?: return@withContext null
-                val book = PhotoBook.from(tripMemoryStore(getApplication(), id).withCachedFeatures(trip))
-                fun resolve(media: MediaItem?) = media?.let { TripMediaFiles.resolveMedia(getApplication(), id, it) }
+            repository.projectPage(ids) { trip ->
+                val book = PhotoBook.from(tripMemoryStore(getApplication(), trip.id).withCachedFeatures(trip))
+                fun resolve(media: MediaItem?) = media?.let { TripMediaFiles.resolveMedia(getApplication(), trip.id, it) }
                 Album(resolve(book.cover), book.chapters.mapNotNull { chapter ->
                     val day = chapter.dayNumber ?: return@mapNotNull null
                     DayTile(chapter.key, day, chapter.heading, resolve(chapter.spread.firstOrNull()))
                 }, photosOnly = trip.totalMediaCount > 0 && trip.days.none { day -> day.items.any {
                     it is com.traveler.core.model.TripDayItem.VisitItem || it is com.traveler.core.model.TripDayItem.MovementItem
                 } })
-            } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { null } // Keep the trip accessible if its cover is unavailable.
+            }
         }
     }
+    internal suspend fun album(id: String): Album? = albums.get(id)
 
     internal suspend fun coverChoices(id: String) = withContext(Dispatchers.IO) {
         val trip = requireNotNull(repository.getTripById(id))

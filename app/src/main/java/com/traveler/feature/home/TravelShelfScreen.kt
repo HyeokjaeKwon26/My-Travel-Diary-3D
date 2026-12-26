@@ -203,6 +203,7 @@ internal fun TravelShelfScreen(viewModel: HomeViewModel, trips: List<Trip>,
                         contentPadding = PaddingValues(16.dp, 10.dp, 16.dp, 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         itemsIndexed(results, key = { _, day -> day.id },
+                            contentType = { i, _ -> if (i == 0) "hero" else "day" },
                             span = { i, _ -> GridItemSpan(if (i == 0) maxLineSpan else 1) }) { i, day ->
                             val number = current.ids.indexOf(day.id) + 1
                             ShelfTile(day, i == 0, number, number > 0 || selected.size < limit,

@@ -164,7 +164,13 @@ internal fun PhotoBookScreen(book: PhotoBook, initialChapter: String? = null, on
 @Composable
 internal fun BookImage(media: MediaItem, modifier: Modifier, decorative: Boolean = false) {
     Box(modifier.background(Color(0xFFDAE2D9)), contentAlignment = Alignment.Center) {
-        SubcomposeAsyncImage(model = media.contentUriString, contentDescription = if (decorative) null else media.fileName,
+        if (decorative) {
+            var unavailable by remember(media.contentUriString) { mutableStateOf(false) }
+            coil.compose.AsyncImage(model = media.contentUriString, contentDescription = null,
+                contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
+                onError = { unavailable = true }, onSuccess = { unavailable = false })
+            if (unavailable) Text("미리보기 없음", color = ink, fontSize = 11.sp)
+        } else SubcomposeAsyncImage(model = media.contentUriString, contentDescription = media.fileName,
             contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
             error = { Box(contentAlignment = Alignment.Center) { Text("미리보기 없음", color = ink, fontSize = 11.sp) } })
         if (media.isVideo && !decorative) Surface(Modifier.align(Alignment.BottomStart).padding(5.dp),
