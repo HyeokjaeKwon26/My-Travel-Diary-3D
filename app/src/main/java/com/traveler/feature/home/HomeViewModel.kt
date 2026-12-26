@@ -1,5 +1,7 @@
 package com.traveler.feature.home
 
+import com.traveler.core.diagnostics.SessionMetrics
+import com.traveler.core.diagnostics.Operation
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -73,7 +75,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         com.traveler.feature.atlas.TravelArchive.load(getApplication(), repository, trips, progress)
 
     internal suspend fun shelf(trips: List<Trip>, progress: (Int) -> Unit) =
-        ShelfIndex.load(getApplication(), repository, trips, progress)
+        SessionMetrics.measure(Operation.INDEX) { ShelfIndex.load(getApplication(), repository, trips, progress) }
 
     fun setSort(value: TripSort, increasing: Boolean = ascending.value) {
         sort.value = value

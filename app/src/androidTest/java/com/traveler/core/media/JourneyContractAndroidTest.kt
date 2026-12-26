@@ -48,7 +48,7 @@ class JourneyContractAndroidTest {
         val south = leg("${next}T03:00:00", "${next}T03:20:00", 35.15, 35.17, 129.06)
         val json = """{"semanticSegments":[$outbound,$outbound,$back,$south]}"""
         File(output, "input.json").writeText(json)
-        val dir = File(context.filesDir, "journey-contract-${UUID.randomUUID()}").apply { mkdirs() }
+        val dir = File(fixtureDir(context), "journey-contract-${UUID.randomUUID()}").apply { mkdirs() }
         val created = mutableListOf<String>()
         try {
             val candidates = listOf("23:49:00", "00:01:00", "00:20:00", "12:10:00").mapIndexed { i, time ->
@@ -102,7 +102,7 @@ class JourneyContractAndroidTest {
     @Test fun restoreOtherEditionWhenSupplied() = runBlocking {
         val fixture = InstrumentationRegistry.getArguments().getString("otherEdition")
         org.junit.Assume.assumeTrue(fixture == "other.zip")
-        val source = File(context.filesDir, "contract-${UUID.randomUUID()}.zip")
+        val source = File(fixtureDir(context), "contract-${UUID.randomUUID()}.zip")
         try {
             File(output, requireNotNull(fixture)).copyTo(source)
             val restored = TripArchive.restore(context, uri(source))

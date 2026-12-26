@@ -7,7 +7,7 @@ import org.junit.Test
 class LandmarkPixelsAndroidTest {
     @Test fun jpegOrientationAndAspectSurviveNativeSampling() {
         val context=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
-        val file=java.io.File.createTempFile("input-", ".jpg",context.filesDir)
+        val file=java.io.File.createTempFile("input-", ".jpg",fixtureDir(context))
         val image=Bitmap.createBitmap(1536,768,Bitmap.Config.ARGB_8888)
         try {
             image.eraseColor(android.graphics.Color.BLUE)

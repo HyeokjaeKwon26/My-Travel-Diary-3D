@@ -2,7 +2,10 @@
 from pathlib import Path
 import sys
 
-FILES = ['app/src/main/java/com/traveler/feature/map/environment/ChartLayer.kt',
+FILES = ['app/src/main/java/com/traveler/core/diagnostics/SessionMetrics.kt',
+         'app/src/main/java/com/traveler/core/media/TravelFileProvider.kt',
+         'app/src/main/res/xml/file_paths.xml',
+         'app/src/main/java/com/traveler/feature/map/environment/ChartLayer.kt',
          'app/src/main/java/com/traveler/feature/map/environment/ChartPanel.kt',
          'app/src/main/java/com/traveler/feature/map/environment/ChartStore.kt',
          'app/src/main/java/com/traveler/feature/map/environment/DetailZoom.kt',
@@ -35,11 +38,21 @@ FILES = ['app/src/main/java/com/traveler/feature/map/environment/ChartLayer.kt',
          'app/src/main/java/com/traveler/feature/atlas/CollectionEditor.kt',
          'app/src/main/java/com/traveler/feature/video/FilmDirection.kt']
 
+def shared_content(path):
+    data = path.read_text(encoding="utf-8-sig")
+    if path.name == "StorageShelf.kt":
+        # Only 3D owns terrain tiles. Keep changes elsewhere in this dialog visible.
+        data = data.replace('        "3D 지형" to File(c.filesDir,"terrain_tiles_v2").bytesUsed(),\n', '')
+        data = data.replace(' 고정하지 않은 3D 지형도 정리합니다.', '')
+        data = data.replace('                    com.traveler.core.terrain.JourneyTerrain.clearTemporary(c)\n', '')
+    return data
+
+
 def check(left, right):
     different = []
     for name in FILES:
         a, b = left / name, right / name
-        if not a.is_file() or not b.is_file() or a.read_text(encoding="utf-8-sig") != b.read_text(encoding="utf-8-sig"):
+        if not a.is_file() or not b.is_file() or shared_content(a) != shared_content(b):
             different.append(name)
     if different:
         raise SystemExit("Check the following differences\n" + "\n".join(different))

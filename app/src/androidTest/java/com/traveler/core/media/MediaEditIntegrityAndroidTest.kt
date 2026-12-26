@@ -27,7 +27,7 @@ class MediaEditIntegrityAndroidTest {
     private val stop = Visit("stop-$id", location = GeoPoint(40.0, -72.0),
         startTimestampEpochMs = date, endTimestampEpochMs = date + 10000, timezoneId = "UTC")
 
-    private fun source(n: Int) = File(c.filesDir, "$id-$n.jpg")
+    private fun source(n: Int) = File(fixtureDir(c), "$id-$n.jpg")
     private fun save(n: Int, color: Int = n): Uri {
         val b = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
         try {

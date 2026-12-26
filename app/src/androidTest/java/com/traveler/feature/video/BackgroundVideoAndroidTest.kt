@@ -1,5 +1,7 @@
 package com.traveler.feature.video
 
+import com.traveler.core.media.fixtureDir
+
 import android.media.MediaMetadataRetriever
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -26,7 +28,7 @@ class BackgroundVideoAndroidTest {
         c.getSharedPreferences("app_updates",0).edit().putBoolean("automatic",false).commit()
         val repo = TripRepositoryImpl(TravelerDatabase.getDatabase(c))
         val id=UUID.randomUUID().toString()
-        val source=File(c.filesDir,"$id.mp4")
+        val source=File(fixtureDir(c),"$id.mp4")
         InstrumentationRegistry.getInstrumentation().context.assets.open("media/clip-colors-tone.mp4").use { input -> source.outputStream().use { input.copyTo(it) } }
         var output:File?=null
         try {

@@ -23,7 +23,7 @@ class TripMediaUiAndroidTest {
     @Test fun storageActionAndBackupChoicesRemainReachable() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val id = UUID.randomUUID().toString()
-        val file = File(context.filesDir, "$id.jpg")
+        val file = File(fixtureDir(context), "$id.jpg")
         val bitmap = Bitmap.createBitmap(30, 50, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLUE) }
         file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }; bitmap.recycle()
         val media = MediaItem("photo", TripMediaFiles.uri(context, file), file.name, "image/jpeg", null)

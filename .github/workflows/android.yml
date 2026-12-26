@@ -14,6 +14,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Release gate regression tests
+        run: python3 -B tools/test_release_gate.py
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
         with:
           distribution: temurin
@@ -47,6 +49,8 @@ jobs:
           GROOVY
           chmod +x gradlew
           ./gradlew -I "$RUNNER_TEMP/test-status.gradle" testDebugUnitTest assembleDebug lintDebug --max-workers=1 '-Dorg.gradle.jvmargs=-Xmx3g -Dfile.encoding=UTF-8' -Pkotlin.compiler.execution.strategy=in-process --console=plain
+      - name: Require completed unit tests and clean lint
+        run: python3 -B tools/release_gate.py reports
       - name: Optimized release APK and packaged contracts
         run: |
           ./gradlew assembleRelease --max-workers=1 '-Dorg.gradle.jvmargs=-Xmx3g -Dfile.encoding=UTF-8' -Pkotlin.compiler.execution.strategy=in-process --console=plain

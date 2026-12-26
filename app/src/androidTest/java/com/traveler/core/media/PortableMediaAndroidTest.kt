@@ -42,7 +42,7 @@ class PortableMediaAndroidTest {
 
     @Test fun filmDraftsFollowPhotosAcrossBothArchiveFormats() = runBlocking {
         val id = UUID.randomUUID().toString()
-        val dir = File(context.filesDir, "test-$id").apply { mkdir() }
+        val dir = File(fixtureDir(context), "test-$id").apply { mkdir() }
         val stamp = 1767225600000L
         val v = Visit("place", "Seoul", location = com.traveler.core.common.geo.GeoPoint(37.55, 126.97),
             startTimestampEpochMs = stamp, endTimestampEpochMs = stamp + 600000, timezoneId = "UTC")
@@ -102,7 +102,7 @@ class PortableMediaAndroidTest {
 
     @Test fun legacyJsonBackupsStillRestoreAsNewTrips() = runBlocking {
         val original = Trip(UUID.randomUUID().toString(), "Legacy", "2026-01-01", "2026-01-01", 0.0)
-        val file = File(context.filesDir, "${original.id}.json")
+        val file = File(fixtureDir(context), "${original.id}.json")
         var restored: String? = null
         try {
             val uri = Uri.parse(TripMediaFiles.uri(context, file))
@@ -115,7 +115,7 @@ class PortableMediaAndroidTest {
 
     @Test fun keptPhotosSurviveOriginalDeletionAndTripCleanupLeavesOtherTripsUntouched() = runBlocking {
         val id = UUID.randomUUID().toString()
-        val dir = File(context.filesDir, "test-$id").apply { mkdir() }
+        val dir = File(fixtureDir(context), "test-$id").apply { mkdir() }
         val source = trip(id, photo(dir, "a"), photo(dir, "b"))
         try {
             assertEquals(2, TripMediaFiles.keep(context, source).saved)
@@ -134,7 +134,7 @@ class PortableMediaAndroidTest {
 
     @Test fun keepingCopiesPreservesSavedStoryChoicesWithoutReanalysis() = runBlocking {
         val id = UUID.randomUUID().toString()
-        val dir = File(context.filesDir, "test-$id").apply { mkdir() }
+        val dir = File(fixtureDir(context), "test-$id").apply { mkdir() }
         val memoryDir = File(dir, "memories")
         val time = 1767225600000L
         val visit = Visit("v", location = com.traveler.core.common.geo.GeoPoint(42.0, -71.0),
@@ -161,9 +161,9 @@ class PortableMediaAndroidTest {
 
     @Test fun portableBackupRestoresAllMediaAfterOriginalAndKeptCopiesAreDeleted() = runBlocking {
         val id = UUID.randomUUID().toString()
-        val dir = File(context.filesDir, "test-$id").apply { mkdir() }
+        val dir = File(fixtureDir(context), "test-$id").apply { mkdir() }
         val source = trip(id, photo(dir, "a"), photo(dir, "undated"))
-        val backup = File(context.filesDir, "$id.travel.zip")
+        val backup = File(fixtureDir(context), "$id.travel.zip")
         val restoredIds = mutableListOf<String>()
         try {
             TripMediaFiles.keep(context, source)
@@ -193,11 +193,11 @@ class PortableMediaAndroidTest {
 
     @Test fun missingSourceFailsBeforeOverwritingDestinationAndLeavesNoPartialCopy() = runBlocking {
         val id = UUID.randomUUID().toString()
-        val dir = File(context.filesDir, "test-$id").apply { mkdir() }
+        val dir = File(fixtureDir(context), "test-$id").apply { mkdir() }
         val a = photo(dir, "a")
         val b = photo(dir, "b"); File(dir, "b.jpg").delete()
         val source = trip(id, a, b)
-        val backup = File(context.filesDir, "$id.zip").apply { writeText("existing") }
+        val backup = File(fixtureDir(context), "$id.zip").apply { writeText("existing") }
         try {
             try { TripMediaFiles.keep(context, source); fail("Missing source must fail") } catch (_: java.io.FileNotFoundException) { }
             assertEquals(1, TripMediaFiles.status(context, source).saved)
@@ -210,7 +210,7 @@ class PortableMediaAndroidTest {
 
     @Test fun cancellationKeepsCompletedFilesAndAllowsRetry() = runBlocking {
         val id = UUID.randomUUID().toString()
-        val dir = File(context.filesDir, "test-$id").apply { mkdir() }
+        val dir = File(fixtureDir(context), "test-$id").apply { mkdir() }
         val source = trip(id, photo(dir, "a"), photo(dir, "b"))
         try {
             try { TripMediaFiles.keep(context, source) { done, _ -> if (done == 1) throw CancellationException() }; fail() }
@@ -222,7 +222,7 @@ class PortableMediaAndroidTest {
 
     @Test fun tamperedAndTraversalBackupsAreRejectedWithoutLeavingFiles() = runBlocking {
         val id = UUID.randomUUID().toString()
-        val dir = File(context.filesDir, "test-$id").apply { mkdir() }
+        val dir = File(fixtureDir(context), "test-$id").apply { mkdir() }
         val source = trip(id, photo(dir, "a"), photo(dir, "b"))
         val good = File(dir, "good.zip")
         val bad = File(dir, "bad.zip")
@@ -251,7 +251,7 @@ class PortableMediaAndroidTest {
     }
 
     @Test fun videoFramesAreVisibleBoundedAndRespectPortraitRotation() = runBlocking {
-        val dir = File(context.filesDir, "test-${UUID.randomUUID()}").apply { mkdir() }
+        val dir = File(fixtureDir(context), "test-${UUID.randomUUID()}").apply { mkdir() }
         try {
             for (name in listOf("red-landscape.mp4", "red-portrait.mp4")) {
                 val file = File(dir, name)

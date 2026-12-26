@@ -36,7 +36,7 @@ class MediaIncrementalAndroidTest {
     private fun photos(side: Int, count: Int, action: suspend (List<File>, List<Uri>) -> Unit) =
         runBlocking(Dispatchers.IO) {
             val sample = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
-            val files = (1..count).map { File(c.filesDir, "$run-$it.jpg") }
+            val files = (1..count).map { File(fixtureDir(c), "$run-$it.jpg") }
             try {
                 files.forEachIndexed { index, file ->
                     val rand = Random(2242L + index)

@@ -1,5 +1,7 @@
 package com.traveler.feature.home
 
+import com.traveler.core.diagnostics.SessionMetrics
+import com.traveler.core.diagnostics.Operation
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -73,6 +75,7 @@ internal fun AppInfoTitle(onCheckUpdate: () -> Unit) {
                             Text("Hyeokjae Kwon, M.D., Ph.D.", style = MaterialTheme.typography.titleMedium)
                             Spacer(Modifier.height(8.dp))
                             InfoLink("제작자 홈페이지", "https://hyeokjaekwon26.github.io/")
+                            SessionReport()
                             InfoLink("GitHub 프로젝트", "https://github.com/${UpdatePolicy.repository(BuildConfig.APPLICATION_ID)}")
                             Spacer(Modifier.height(10.dp))
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End,
@@ -85,6 +88,31 @@ internal fun AppInfoTitle(onCheckUpdate: () -> Unit) {
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SessionReport() {
+    var visible by remember { mutableStateOf(false) }
+    var data by remember { mutableStateOf(SessionMetrics.snapshot()) }
+    TextButton(onClick = { data = SessionMetrics.snapshot(); visible = !visible }) {
+        Text(if (visible) "성능 기록 접기" else "이 기기의 성능 기록")
+    }
+    if (visible) {
+        Text("이번 실행 중 항목별 최근 128건까지 집계합니다. 외부로 보내지 않습니다.",
+            style = MaterialTheme.typography.bodySmall)
+        if (data.isEmpty()) Text("아직 측정한 작업이 없습니다.")
+        data.forEach { metric ->
+            Text(metric.op.caption, color = Atlas.pine, fontWeight = FontWeight.Bold)
+            Text("성공 ${metric.successes} · 실패 ${metric.errors} · 취소 ${metric.cancelled}",
+                style = MaterialTheme.typography.bodySmall)
+            if (metric.successes > 0) Text("중앙값 ${metric.median} ms · P95 ${metric.p95} ms",
+                style = MaterialTheme.typography.bodySmall)
+        }
+        Row {
+            TextButton(onClick = { data = SessionMetrics.snapshot() }) { Text("새로고침") }
+            TextButton(onClick = { SessionMetrics.clear(); data = emptyList() }) { Text("기록 지우기") }
         }
     }
 }

@@ -1,5 +1,7 @@
 package com.traveler.feature.video
 
+import com.traveler.core.media.fixtureDir
+
 import android.graphics.Color
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -14,7 +16,7 @@ import java.io.File
 class VideoClipAndroidTest {
     @Test fun selectedFramesMoveAndOriginal48kMonoAudioBecomesBoundedStereo() {
         val c = InstrumentationRegistry.getInstrumentation().targetContext
-        val file = File(c.filesDir,"clip-decoder-test.mp4")
+        val file = File(fixtureDir(c),"clip-decoder-test.mp4")
         InstrumentationRegistry.getInstrumentation().context.assets.open("media/clip-colors-tone.mp4").use { input -> file.outputStream().use { input.copyTo(it) } }
         try {
             val media = MediaItem("test",TripMediaFiles.uri(c,file),file.name,"video/mp4",null,

@@ -50,6 +50,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
     private var aheadPainter: java.util.concurrent.ExecutorService? = null
     private var upcoming: java.util.concurrent.Future<MapAtlas>? = null
     private inline fun <T> traceMap(name:String, block:()->T):T {
+        if (android.os.Build.VERSION.SDK_INT >= 29 && !android.os.Trace.isEnabled()) return block()
         android.os.Trace.beginSection(name)
         return try { block() } finally { android.os.Trace.endSection() }
     }
@@ -322,7 +323,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         fun release() = GL.glDeleteProgram(id)
     }
 
-    fun initialize() {
+    private fun linkPrograms() {
         ribbonReady = false
         ribbonPass = RibbonPass()
         stampPass = SimplePass(true)
@@ -447,6 +448,12 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         filmUniform=GL.glGetUniformLocation(program,"uFilm")
         landUniform=GL.glGetUniformLocation(program,"uLand")
         waterUniform=GL.glGetUniformLocation(program,"uWater")
+    }
+
+    fun initialize() {
+        // Label GL submission separately from first use. Only the test probe waits on the GPU.
+        traceMap("Diary3D.link") { linkPrograms() }
+        probe?.invoke("link")
         if (theme.styled) {
             val id=IntArray(1)
             GL.glGenTextures(1,id,0)
@@ -470,10 +477,13 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
             theme.styled -> "earth_3d.png"
             else -> "environment/physical.jpg"
         }
-        context.assets.open(globe).use {
-            val bmp=BitmapFactory.decodeStream(it) ?: error("World texture unavailable")
-            GLUtils.texImage2D(GL.GL_TEXTURE_2D,0,bmp,0); bmp.recycle()
+        traceMap("Diary3D.worldTexture") {
+            context.assets.open(globe).use {
+                val bmp=BitmapFactory.decodeStream(it) ?: error("World texture unavailable")
+                try { GLUtils.texImage2D(GL.GL_TEXTURE_2D,0,bmp,0) } finally { bmp.recycle() }
+            }
         }
+        probe?.invoke("worldTexture")
         mapDrape=OfflineMapDrape(context,theme)
         val lowRam=(context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).isLowRamDevice
         // The 768px scrub preview needs neither a full production atlas nor a mip chain.
@@ -533,7 +543,9 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         GL.glActiveTexture(GL.GL_TEXTURE3)
         GL.glBindTexture(GL.GL_TEXTURE_2D, texture)
         GL.glActiveTexture(GL.GL_TEXTURE0)
+        probe?.invoke("atlasSetup")
         world=traceMap("Diary.terrain") { buildWorld() }
+        probe?.invoke("worldMesh")
         routes=scene.routes.map { route ->
             // Route ribbons contain six stride-9 vertices per edge. Write to
             // the final native buffer directly instead of boxing every float.
@@ -567,7 +579,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         // Linking alone does not prepare the driver variant for offset triangles.
         // Prime it once before the first live clear, within the first-frame budget.
         // Nothing is presented until the actual scene has been drawn.
-        if (asyncMaps && !ribbonReady && routes.isNotEmpty()) {
+        if (asyncMaps && !ribbonReady && routes.isNotEmpty()) traceMap("Diary3D.ribbonWarmup") {
             ribbonReady = true
             val pass = checkNotNull(ribbonPass)
             Matrix.setIdentityM(matrix, 0)
@@ -653,7 +665,10 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         if (regional) updateMap(center,distance,detailWidth,detailHeight,calm,offlineOnly = true)
         // Start raster work while the globe pipeline is still being prepared.
         if (distance < .1) updateMap(center,distance,detailWidth,detailHeight,calm)
-        world?.let { drawGrid(globeGrid, it, if (regional && mapWindow != null) 3f else 1f) }
+        probe?.invoke("cameraMap")
+        traceMap("Diary3D.globeDraw") {
+            world?.let { drawGrid(globeGrid, it, if (regional && mapWindow != null) 3f else 1f) }
+        }
         probe?.invoke("globe")
         if(distance<.1) {
             localBase?.let { drawGrid(mapGrid, it, 2f) }
@@ -720,13 +735,14 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
                     state.currentVisit == null && !state.isRecordingGap && !state.isTitleCardActive && !state.isEndCardActive
             }
             if (theme.styled) drawSymbols(width,height,eye,car)
-            if ((shot?.media ?: 0f) < .15f) {
+            if ((shot?.media ?: 0f) < .15f) traceMap("Diary3D.labels") {
                 val labels = placeLayer ?: GlLettering(context,theme,scene,streets.geo).also { placeLayer = it }
                 labels.render(width,height,center,distance,state,eye,matrix,filmExport,diary) { data ->
                     checkNotNull(stampPass).draw(data,4,GL.GL_TRIANGLE_STRIP)
                 }
                 GL.glBindTexture(GL.GL_TEXTURE_2D,texture)
             }
+            probe?.invoke("labels")
             if (car != null) return
             GL.glEnable(GL.GL_DEPTH_TEST)
         }

@@ -1,5 +1,7 @@
 package com.traveler.feature.atlas
 
+import com.traveler.core.media.fixtureDir
+
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.media.MediaMetadataRetriever
@@ -36,7 +38,7 @@ class ArchiveAndroidTest {
 
     @Test fun photoOnlyTripSurvivesRemovedSourceAndProtectedExportsHaveNoCoordinates()=runBlocking {
         val repo=TripRepositoryImpl(TravelerDatabase.getDatabase(context))
-        val source=File(context.filesDir,UUID.randomUUID().toString()+".jpg")
+        val source=File(fixtureDir(context),UUID.randomUUID().toString()+".jpg")
         var imported:String?=null
         try {
             val sample=MediaItem("id","android.resource://"+context.packageName+"/drawable/demo_boston",

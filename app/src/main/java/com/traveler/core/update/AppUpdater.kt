@@ -1,5 +1,7 @@
 package com.traveler.core.update
 
+import com.traveler.core.diagnostics.SessionMetrics
+import com.traveler.core.diagnostics.Operation
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
@@ -105,7 +107,10 @@ class AppUpdater(private val context: Context,
         error("다운로드 주소 이동이 너무 많습니다.")
     }
 
-    private suspend fun text(url: String, max: Int): String {
+    private suspend fun text(url: String, max: Int): String =
+         SessionMetrics.measure(Operation.UPDATE) { readText(url, max) }
+
+     private suspend fun readText(url: String, max: Int): String {
         val connection = connection(url)
         try {
             return connection.inputStream.use { input ->

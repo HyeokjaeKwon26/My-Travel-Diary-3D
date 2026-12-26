@@ -22,7 +22,7 @@ class PlaceUpgradeAndroidTest {
 
     @Test fun seed() = runBlocking {
         assumeTrue(action=="seed")
-        val source=File(c.filesDir,"qa-place.jpg")
+        val source=File(fixtureDir(c),"qa-place.jpg")
         check(source.isFile)
         val prefs=c.getSharedPreferences("qa-journey",0)
         check(!prefs.contains("id"))

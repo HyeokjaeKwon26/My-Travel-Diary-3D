@@ -21,7 +21,7 @@ class BackupVersionUiAndroidTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val id = UUID.randomUUID().toString()
         val trip = Trip(id, "기억하고 싶은 하루", "2026-05-01", "2026-05-01", 0.0)
-        val zip = File(context.filesDir,"$id.zip")
+        val zip = File(fixtureDir(context),"$id.zip")
         val uri = Uri.parse(TripMediaFiles.uri(context,zip))
         var action: TravelTask? = null
         var closed = false

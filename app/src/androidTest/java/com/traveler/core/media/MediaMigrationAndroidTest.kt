@@ -50,7 +50,7 @@ class MediaMigrationAndroidTest {
     }
 
     @Test fun repeatedLegacyRestorePreservesEditsAndNeverStealsExistingChildRows() = runBlocking<Unit> {
-        val file = File(context.filesDir, "migration-${UUID.randomUUID()}.json")
+        val file = File(fixtureDir(context), "migration-${UUID.randomUUID()}.json")
         val source = trip(media("content://missing.old.app/original.jpg"))
         val ids = mutableListOf(source.id)
         try {
@@ -73,8 +73,8 @@ class MediaMigrationAndroidTest {
 
     @Test fun missingOriginalCanBeExplicitlyReconnectedAndBackedUpWithoutChangingMetadata() = runBlocking<Unit> {
         val source = trip(media("content://missing.old.app/original.jpg"))
-        val file = File(context.filesDir, "selected-${UUID.randomUUID()}.jpg").also(::picture)
-        val zip = File(context.filesDir, "migration-${UUID.randomUUID()}.zip")
+        val file = File(fixtureDir(context), "selected-${UUID.randomUUID()}.jpg").also(::picture)
+        val zip = File(fixtureDir(context), "migration-${UUID.randomUUID()}.zip")
         var restored: String? = null
         try {
             assertEquals(1, MediaMigration.inspect(context, source).missing.size)
@@ -116,8 +116,8 @@ class MediaMigrationAndroidTest {
 
     @Test fun explicitReconnectRejectsWrongTypeAndCannotOverwriteSavedOriginal() = runBlocking<Unit> {
         val source = trip(media("content://missing.old.app/original.jpg"))
-        val file = File(context.filesDir, "selected-${UUID.randomUUID()}.jpg").also(::picture)
-        val wrong = File(context.filesDir, "selected-${UUID.randomUUID()}.txt").apply { writeText("wrong") }
+        val file = File(fixtureDir(context), "selected-${UUID.randomUUID()}.jpg").also(::picture)
+        val wrong = File(fixtureDir(context), "selected-${UUID.randomUUID()}.txt").apply { writeText("wrong") }
         try {
             try { MediaMigration.connect(context, source, source.allMedia().single(), Uri.parse(TripMediaFiles.uri(context, wrong))); fail() }
             catch (_: IllegalArgumentException) { }

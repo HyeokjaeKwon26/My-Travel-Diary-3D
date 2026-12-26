@@ -1,5 +1,7 @@
 package com.traveler.core.tasks
 
+import com.traveler.core.diagnostics.SessionMetrics
+import com.traveler.core.diagnostics.Operation
 import android.app.*
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -64,8 +66,15 @@ class TravelTaskService : Service() {
                         TravelTasks.update(this@TravelTaskService, task.id) { it.copy(status = "RUNNING", message = task.label) }
                         lastProgress = 0L
                         val summary = withContext(Dispatchers.IO) {
-                            if (task.photoAnalysis) reanalyze(task)
-                            else { execute(task); "완료했습니다." }
+                            val metric = when {
+                                task.photoAnalysis -> Operation.ANALYSIS
+                                task.kind == "VIDEO" -> Operation.VIDEO
+                                else -> Operation.TASK
+                            }
+                            SessionMetrics.measure(metric) {
+                                if (task.photoAnalysis) reanalyze(task)
+                                else { execute(task); "완료했습니다." }
+                            }
                         }
                         TravelTasks.update(this@TravelTaskService, task.id) { it.copy(status = "DONE", progress = 1f, message = summary) }
                     } catch (e: CancellationException) {

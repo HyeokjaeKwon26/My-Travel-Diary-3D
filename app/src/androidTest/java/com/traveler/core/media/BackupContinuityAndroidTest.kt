@@ -25,7 +25,7 @@ class BackupContinuityAndroidTest {
 
     /** Hand-written archives, independent of today's exporter. No app-specific content grants for the ZIP. */
     @Test fun legacyRecordsFromBothEditionsAndPortableV2() = runBlocking {
-        val file = File(c.filesDir, "legacy-${id()}.backup")
+        val file = File(fixtureDir(c), "legacy-${id()}.backup")
         val target = uri(file)
         val trip = """
             {"id":"legacy","title":"2020 trip","startDateIso":"2020-05-01","endDateIso":"2020-05-02",
@@ -83,7 +83,7 @@ class BackupContinuityAndroidTest {
 
     @Test fun replacementWithAnotherValidArchiveAfterPreviewIsRejected() = runBlocking {
         val original = id()
-        val archive = File(c.filesDir, "$original.travel")
+        val archive = File(fixtureDir(c), "$original.travel")
         val source = Trip(original,"First", "2026-01-01", "2026-01-01", 0.0)
         val target = uri(archive)
         try {
@@ -112,7 +112,7 @@ class BackupContinuityAndroidTest {
     @Test fun fiveReceiptsAndRecoveryAfterInterruptedPublish() = runBlocking {
         val original = id()
         val slot = id()
-        val folder = File(c.filesDir, "copies-$original").apply { check(mkdir()) }
+        val folder = File(fixtureDir(c), "copies-$original").apply { check(mkdir()) }
         val sourceFile = File(folder, "original.jpg")
         val bytes = ByteArray(256 * 1024 + 113) { (it * 17).toByte() }
         sourceFile.writeBytes(bytes)

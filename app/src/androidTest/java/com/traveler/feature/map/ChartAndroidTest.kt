@@ -107,7 +107,10 @@ class ChartAndroidTest {
         val prepareMs=(System.nanoTime()-begin)/1e6
         val heapStart=Runtime.getRuntime().let { it.totalMemory()-it.freeMemory() }
         val nativeStart=android.os.Debug.getNativeHeapAllocatedSize()
+        val initStart=System.nanoTime()
+        var startup=""
         withPbuffer(w,h) {
+            val eglReady=System.nanoTime()
             val scene=SceneGeometry(model,timeline,emptyList())
             val session=StreetMapSession(context,network=true,vectorOnly=true)
             session.setActive(false)
@@ -123,10 +126,12 @@ class ChartAndroidTest {
                 trace.appendLine("$frame,$label,${(now-last)/1e6}")
                 last=now
             }
+            val sceneReady=System.nanoTime()
             renderer.initialize()
             renderer.probe?.invoke("init")
             val target=PlaybackTarget()
             val rgba=ByteBuffer.allocateDirect(w*h*4)
+            val initReady=System.nanoTime()
             try {
                 summary.printWriter().use { out ->
                     out.println("rate,frame,scale,distinctSamples,ms")
@@ -140,6 +145,8 @@ class ChartAndroidTest {
                         target.draw(w,h,scale) { width0,height0 ->
                             renderer.render(width0,height0,state,true,1.0,w,h)
                         }
+                        // Submission may return before the GPU is done. Do not add a fence here.
+                        val drawn=if (i==0 && rate==1) System.nanoTime() else 0L
                         renderer.probe?.invoke("draw")
                         rgba.rewind()
                         GLES20.glReadPixels(0,0,w,h,GLES20.GL_RGBA,GLES20.GL_UNSIGNED_BYTE,rgba)
@@ -149,8 +156,14 @@ class ChartAndroidTest {
                         bitmap.copyPixelsFromBuffer(rgba)
                         bitmap.getPixels(pixels,0,w,0,0,w,h)
                         val unique=(pixels.indices step 317).map { pixels[it] }.distinct().size
-                        out.println("$rate,$i,$scale,$unique,${(System.nanoTime()-then)/1e6}")
+                        val sampled=System.nanoTime()
+                        out.println("$rate,$i,$scale,$unique,${(sampled-then)/1e6}")
                         if (i==0 && rate==1) {
+                            startup="primeMs,eglMs,sceneMs,rendererMs,setupMs,drawMs,sampleMs,firstMs,setupPlusFirstMs\n" +
+                                listOf(prepareMs,(eglReady-initStart)/1e6,(sceneReady-eglReady)/1e6,
+                                    (initReady-sceneReady)/1e6,(initReady-initStart)/1e6,(drawn-then)/1e6,
+                                    (sampled-drawn)/1e6,(sampled-then)/1e6,((initReady-initStart)+(sampled-then))/1e6)
+                                    .joinToString(",")
                             val delta=Runtime.getRuntime().let { it.totalMemory()-it.freeMemory() }-heapStart
                             val nativeDelta=android.os.Debug.getNativeHeapAllocatedSize()-nativeStart
                             File(dest,"heap.txt").writeText("primed=$primed prepareMs=$prepareMs heapDelta=$delta nativeDelta=$nativeDelta")
@@ -167,6 +180,7 @@ class ChartAndroidTest {
                 check(GLES20.glGetError() == GLES20.GL_NO_ERROR)
             }
         }
+        File(dest,"startup.csv").writeText(startup)
     }
 
     @Test fun closeRecreateSeekAndRecoverFullDetail() {

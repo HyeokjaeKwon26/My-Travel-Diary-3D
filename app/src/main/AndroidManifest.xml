@@ -53,7 +53,7 @@
             android:theme="@style/Theme.Traveler" />
 
         <provider
-            android:name="androidx.core.content.FileProvider"
+            android:name="com.traveler.core.media.TravelFileProvider"
             android:authorities="${applicationId}.fileprovider"
             android:exported="false"
             android:grantUriPermissions="true">

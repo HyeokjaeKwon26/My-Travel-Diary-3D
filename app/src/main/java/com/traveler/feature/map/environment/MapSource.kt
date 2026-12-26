@@ -1,5 +1,7 @@
 package com.traveler.feature.map.environment
 
+import com.traveler.core.diagnostics.SessionMetrics
+import com.traveler.core.diagnostics.Operation
 import com.traveler.BuildConfig
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
@@ -20,7 +22,11 @@ internal class MapSource(private val allowed:()->Boolean) {
         return template
     }
 
-    fun get(url: String, max: Int): ByteArray {
+    fun get(url: String, max: Int): ByteArray = SessionMetrics.measure(
+         if (url.endsWith("/planet")) Operation.MAP_DIRECTORY else Operation.MAP_TILE
+     ) { fetch(url, max) }
+
+     private fun fetch(url: String, max: Int): ByteArray {
         val connection = URL(url).openConnection() as HttpURLConnection
         try {
             check(enabled)

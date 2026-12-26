@@ -25,7 +25,7 @@ class MediaCommitStressAndroidTest {
         val repo = TripRepositoryImpl(db)
         val date = "2026-01-01"
         val seed = UUID.randomUUID().toString()
-        val files = List(4) { i -> File(c.filesDir, "$seed-$i.jpg").apply { writeText("source-$i-$seed") } }
+        val files = List(4) { i -> File(fixtureDir(c), "$seed-$i.jpg").apply { writeText("source-$i-$seed") } }
         val inputs = files.map { Uri.parse(TripMediaFiles.uri(c, it)) }
         val cases = IntArray(10)
         try {

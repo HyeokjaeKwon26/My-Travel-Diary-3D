@@ -24,7 +24,7 @@ class LibraryEnhancementsAndroidTest {
     private val repo = TripRepositoryImpl(TravelerDatabase.getDatabase(c))
     @Test fun previewDoesNotImportAndReservedRestoreIdMakesRetriesIdempotent() = runBlocking {
         val source = Trip(UUID.randomUUID().toString(), "Preview and retry", "2026-01-01", "2026-01-01", 0.0)
-        val file = File(c.filesDir, "${source.id}.zip")
+        val file = File(fixtureDir(c), "${source.id}.zip")
         val uri = Uri.parse(TripMediaFiles.uri(c, file))
         val reserved = UUID.randomUUID().toString()
         try {
@@ -43,7 +43,7 @@ class LibraryEnhancementsAndroidTest {
     }
     @Test fun addedMediaIsCopiedOnceAndPlacementAndTrashPreserveTheFile() = runBlocking {
         val id = UUID.randomUUID().toString()
-        val source = File(c.filesDir, "$id.jpg")
+        val source = File(fixtureDir(c), "$id.jpg")
         val bitmap = Bitmap.createBitmap(32,32,Bitmap.Config.ARGB_8888).apply { eraseColor(Color.GREEN) }
         source.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG,90,it) }; bitmap.recycle()
         val uri = Uri.parse(TripMediaFiles.uri(c, source))
@@ -63,7 +63,7 @@ class LibraryEnhancementsAndroidTest {
     }
     @Test fun clipSettingsSurviveDatabaseAndPortableBackupRoundTrip() = runBlocking {
         val id = UUID.randomUUID().toString()
-        val source = File(c.filesDir,"$id.mp4"); val archive = File(c.filesDir,"$id.zip")
+        val source = File(fixtureDir(c),"$id.mp4"); val archive = File(fixtureDir(c),"$id.zip")
         InstrumentationRegistry.getInstrumentation().context.assets.open("media/clip-colors-tone.mp4").use { input -> source.outputStream().use { input.copyTo(it) } }
         var restored: String? = null
         try {
