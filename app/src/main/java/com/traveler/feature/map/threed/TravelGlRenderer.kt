@@ -137,7 +137,6 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
     }
 
     private var mapTexture = 0
-    private lateinit var mapDrape: OfflineMapDrape
     private var mapWindow: OfflineMapDrape.Window? = null
     private lateinit var atlasPainter:MapAtlasPainter
     @Volatile private var atlasWorker:MapAtlasWorker?=null
@@ -451,6 +450,12 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
     }
 
     fun initialize() {
+        // Overlap the cold decode with GL setup. A moving camera can supersede an
+        // atlas request before it finishes if that request must also decode the world.
+        val app = context.applicationContext
+        val warmup = if (asyncMaps) java.util.concurrent.CompletableFuture.runAsync {
+            BundledBasemapCache.load(app)
+        } else null
         // Label GL submission separately from first use. Only the test probe waits on the GPU.
         traceMap("Diary3D.link") { linkPrograms() }
         probe?.invoke("link")
@@ -484,7 +489,6 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
             }
         }
         probe?.invoke("worldTexture")
-        mapDrape=OfflineMapDrape(context,theme)
         val lowRam=(context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).isLowRamDevice
         // The 768px scrub preview needs neither a full production atlas nor a mip chain.
         // Keep 1.5 texture pixels per preview pixel. Production exports retain full detail.
@@ -569,6 +573,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
             values.flip()
             Mesh(values,values.remaining()/9)
         }
+        if (warmup!=null) traceMap("Diary3D.awaitBasemap") { warmup.get() }
     }
 
     fun render(width: Int,height: Int,state: TravelPlaybackState?, calm: Boolean=true,mapScale:Double=1.0, detailWidth:Int=width, detailHeight:Int=height) {
@@ -962,7 +967,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         val padding=if(northUp && !filmExport) .5 else 1.0
         val speed=playbackRate
         val extra=if (!asyncMaps) 1.0 else 1.0 + (1.0-motionMode.scale(speed))*.55
-        val wanted=mapDrape.window(center.latitude,center.longitude,distance*padding*extra,aspect)
+        val wanted=OfflineMapDrape.frameWindow(center.latitude,center.longitude,distance*padding*extra,aspect)
         val p=WebMercator.project(center)
         val run = flight?.run(flightIndex)
         val requestWindow=run?.window ?: requestedWindow?.takeIf { it.containsCenter(p.x,p.y,wanted.span) }
@@ -1128,7 +1133,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         val lon=Math.toDegrees(atan2(-up.z,up.x))
         val scale=motionMode.scale(playbackRate)
         val span=frame.distance*(if(northUp) .5 else 1.0)*(1.0+(1.0-scale)*.55)
-        val w=mapDrape.window(lat,lon,span,width.toDouble()/max(1,height))
+        val w=OfflineMapDrape.frameWindow(lat,lon,span,width.toDouble()/max(1,height))
         val projected=WebMercator.project(lat,lon)
         if (frame.distance>=.65 || requestedWindow?.containsCenter(projected.x,projected.y,w.span)==true) {
             forecast=null;atlasWorker?.anticipate(null);streets.prepareCached(null)

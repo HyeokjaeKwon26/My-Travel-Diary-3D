@@ -109,6 +109,8 @@ class ChartAndroidTest {
         val nativeStart=android.os.Debug.getNativeHeapAllocatedSize()
         val initStart=System.nanoTime()
         var startup=""
+        var readyFrame = -1
+        var readyMs = -1.0
         withPbuffer(w,h) {
             val eglReady=System.nanoTime()
             val scene=SceneGeometry(model,timeline,emptyList())
@@ -157,9 +159,13 @@ class ChartAndroidTest {
                         bitmap.getPixels(pixels,0,w,0,0,w,h)
                         val unique=(pixels.indices step 317).map { pixels[it] }.distinct().size
                         val sampled=System.nanoTime()
+                        if (readyFrame<0 && renderer.mapFrameReady) {
+                            readyFrame = listOf(1,4,8).indexOf(rate)*36+i
+                            readyMs = (sampled-initStart)/1e6
+                        }
                         out.println("$rate,$i,$scale,$unique,${(sampled-then)/1e6}")
                         if (i==0 && rate==1) {
-                            startup="primeMs,eglMs,sceneMs,rendererMs,setupMs,drawMs,sampleMs,firstMs,setupPlusFirstMs\n" +
+                            startup="primeMs,eglMs,sceneMs,rendererMs,setupMs,drawMs,sampleMs,firstMs,setupPlusFirstMs,detailFrame,detailElapsedMs\n" +
                                 listOf(prepareMs,(eglReady-initStart)/1e6,(sceneReady-eglReady)/1e6,
                                     (initReady-sceneReady)/1e6,(initReady-initStart)/1e6,(drawn-then)/1e6,
                                     (sampled-drawn)/1e6,(sampled-then)/1e6,((initReady-initStart)+(sampled-then))/1e6)
@@ -180,7 +186,10 @@ class ChartAndroidTest {
                 check(GLES20.glGetError() == GLES20.GL_NO_ERROR)
             }
         }
-        File(dest,"startup.csv").writeText(startup)
+        File(dest,"startup.csv").writeText("$startup,$readyFrame,$readyMs")
+        // A fast context-only globe is not a completed map. Require detailed coverage
+        // during the first, normal-speed segment before accepting faster frame times.
+        check(readyFrame in 0..35) { "Full detail missed the normal-speed segment: $readyFrame" }
     }
 
     @Test fun closeRecreateSeekAndRecoverFullDetail() {
