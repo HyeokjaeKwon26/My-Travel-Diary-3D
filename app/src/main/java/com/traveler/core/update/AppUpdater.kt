@@ -30,15 +30,20 @@ class AppUpdater(private val context: Context,
     data class Check(val available: UpdateRelease?, val hasMetadata: Boolean, val needsNewerAndroid: Boolean)
 
     suspend fun check(includePrereleases: Boolean): Check = withContext(Dispatchers.IO) {
-        val releases = UpdatePolicy.json.parseToJsonElement(text("https://api.github.com/repos/$repository/releases?per_page=30", 2 * 1024 * 1024)).jsonArray
+        val window = UpdateWindow()
         val prefs = context.getSharedPreferences("release_cache", Context.MODE_PRIVATE)
         val prefix = if (includePrereleases) "preview" else "stable"
-        val items = releases.mapNotNull { element ->
-            val row = element as? JsonObject ?: return@mapNotNull null
-            if (row["draft"]?.jsonPrimitive?.booleanOrNull == true ||
-                (!includePrereleases && row["prerelease"]?.jsonPrimitive?.booleanOrNull == true)) return@mapNotNull null
-            (row["assets"] as? JsonArray)?.filterIsInstance<JsonObject>()?.firstOrNull {
-                it["name"]?.jsonPrimitive?.content == UpdatePolicy.MANIFEST_ASSET
+        val items = UpdateWindow.firstAppPage { page ->
+            val suffix = if (page == 1) "" else "&page=$page"
+            val url = "https://api.github.com/repos/$repository/releases?per_page=30$suffix"
+            val releases = UpdatePolicy.json.parseToJsonElement(text(url, 2 * 1024 * 1024, window)).jsonArray
+            releases.size to releases.mapNotNull { element ->
+                val row = element as? JsonObject ?: return@mapNotNull null
+                if (row["draft"]?.jsonPrimitive?.booleanOrNull == true ||
+                    (!includePrereleases && row["prerelease"]?.jsonPrimitive?.booleanOrNull == true)) return@mapNotNull null
+                (row["assets"] as? JsonArray)?.filterIsInstance<JsonObject>()?.firstOrNull {
+                    it["name"]?.jsonPrimitive?.content == UpdatePolicy.MANIFEST_ASSET
+                }
             }
         }
         var incompatible = false
@@ -54,7 +59,7 @@ class AppUpdater(private val context: Context,
                 val stamp = asset["updated_at"]?.jsonPrimitive?.contentOrNull
                 val key = if (id != null && stamp != null) "$id:$stamp:$url" else null
                 val cached = if (key != null && prefs.getString(prefix, null) == key) prefs.getString("$prefix.data", null) else null
-                val raw = cached ?: text(url, 64 * 1024)
+                val raw = cached ?: text(url, 64 * 1024, window)
                 val candidate = UpdatePolicy.json.decodeFromString<UpdateRelease>(raw)
                 UpdatePolicy.validate(candidate, appId)
                 if (key != null && cached == null && asset === items.first())
@@ -76,7 +81,7 @@ class AppUpdater(private val context: Context,
         Check(null, items.isNotEmpty(), incompatible)
     }
 
-    private suspend fun connection(url: String, offset: Long = 0L): HttpURLConnection {
+    private suspend fun connection(url: String, offset: Long = 0L, window: UpdateWindow? = null): HttpURLConnection {
         var next = url
         repeat(6) {
             currentCoroutineContext().ensureActive()
@@ -89,8 +94,8 @@ class AppUpdater(private val context: Context,
             if (offset > 0) connection.setRequestProperty("Range","bytes=$offset-")
             connection.setRequestProperty("Accept-Encoding","identity")
             connection.instanceFollowRedirects = false
-            connection.connectTimeout = 15_000
-            connection.readTimeout = 15_000
+            connection.connectTimeout = window?.timeout() ?: 15_000
+            connection.readTimeout = connection.connectTimeout
             connection.setRequestProperty("User-Agent", "MyTravelDiary-Android-Updater")
             connection.setRequestProperty("Accept", if (uri.host == "api.github.com") "application/vnd.github+json" else "application/octet-stream")
             try {
@@ -107,18 +112,20 @@ class AppUpdater(private val context: Context,
         error("다운로드 주소 이동이 너무 많습니다.")
     }
 
-    private suspend fun text(url: String, max: Int): String =
-         SessionMetrics.measure(Operation.UPDATE) { readText(url, max) }
+    private suspend fun text(url: String, max: Int, window: UpdateWindow): String =
+        SessionMetrics.measure(Operation.UPDATE) { readText(url, max, window) }
 
-     private suspend fun readText(url: String, max: Int): String {
-        val connection = connection(url)
+    private suspend fun readText(url: String, max: Int, window: UpdateWindow): String {
+        val connection = connection(url, window = window)
         try {
             return connection.inputStream.use { input ->
                 val output = java.io.ByteArrayOutputStream()
                 val buffer = ByteArray(8192)
                 while (true) {
                     currentCoroutineContext().ensureActive()
+                    window.timeout()
                     val n = input.read(buffer)
+                    window.timeout()
                     if (n < 0) break
                     require(output.size() + n <= max) { "업데이트 정보가 너무 큽니다." }
                     output.write(buffer, 0, n)

@@ -2,15 +2,10 @@ package com.traveler.feature.map.environment
 
 import android.graphics.*
 import android.util.LruCache
-import com.traveler.BuildConfig
 import com.traveler.feature.map.JourneyTheme
 import java.io.*
-import java.net.HttpURLConnection
-import java.net.URL
-import java.util.zip.GZIPInputStream
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
-import org.json.JSONObject
 import kotlin.math.*
 
 /** Separate, optional geometry layer. Only the foreground viewport can initiate a request.
@@ -49,13 +44,13 @@ internal class GeoDetail(private val directory: File, private val live: Boolean,
     }
     @Volatile private var upcoming=emptyList<Key>()
     private val disk = Channel<Unit>(Channel.CONFLATED)
-    private val remote = Channel<Unit>(Channel.CONFLATED)
     private val frozen = if (live) null else directory.list()?.filter { it.endsWith(".mvt") }?.toSet().orEmpty()
     @Volatile private var visible = emptyList<Key>()
     @Volatile private var enabled = false
     @Volatile var revision = 0L
         private set
     private val filter = Paint(if (theme == JourneyTheme.PIXEL) 0 else Paint.FILTER_BITMAP_FLAG)
+    private val remote = VisibleRequests { if (enabled) visible else emptyList() }
     private val source=MapSource { enabled && scope.isActive }
     private var template: String? = null
 
@@ -82,41 +77,33 @@ internal class GeoDetail(private val directory: File, private val live: Boolean,
                     if (dirty) publish()
                 }
             }
-            scope.launch {
-                var retry = 0L
-                for (signal in remote) {
-                    val keys = visible
-                    for (key in keys) {
-                        if (!enabled || !isActive || System.currentTimeMillis() < retry) break
-                        if (key !in visible) continue
-                        val file = File(directory,key.name)
-                        if (pinned?.let { File(it,key.name).isFile }==true) continue
-                        if (file.isFile && System.currentTimeMillis()-file.lastModified() < 7L*86400000) continue
-                        try {
-                            val base = template ?: source.directoryUrl().also { template=it }
-                            if (!enabled || key !in visible) continue
-                            val data = source.get(base.replace("{z}",key.z.toString()).replace("{x}",key.x.toString())
-                                .replace("{y}",key.y.toString()), LIMIT)
-                            if (!enabled || !isActive || data.isEmpty()) continue
-                            val ink = render(key,data)
-                            val tmp = File.createTempFile("geo", ".tmp",directory)
-                            try {
-                                tmp.writeBytes(data)
-                                java.nio.file.Files.move(tmp.toPath(),file.toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE,
-                                    java.nio.file.StandardCopyOption.REPLACE_EXISTING)
-                            } finally { tmp.delete() }
-                            cache.put(key,ink)
-                            publish()
-                            trim()
-                        } catch (cancel: CancellationException) { throw cancel }
-                        catch (_: Exception) {
-                            template=null
-                            retry=System.currentTimeMillis()+120000
-                        }
-                    }
-                }
-            }
+            scope.launch { remote.run(::loadVisible) }
         }
+    }
+
+    private suspend fun loadVisible(key: Key) {
+        val file = File(directory, key.name)
+        if (pinned?.let { File(it, key.name).isFile } == true) return
+        if (file.isFile && System.currentTimeMillis() - file.lastModified() < 7L * 86400000) return
+        val base = template ?: source.directoryUrl().also { template = it }
+        if (!enabled || key !in visible) return
+        val data = source.get(base.replace("{z}", key.z.toString()).replace("{x}", key.x.toString())
+            .replace("{y}", key.y.toString()), LIMIT)
+        currentCoroutineContext().ensureActive()
+        if (!enabled || key !in visible) return
+        require(data.isNotEmpty())
+        val ink = render(key, data)
+        val tmp = File.createTempFile("geo", ".tmp", directory)
+        try {
+            tmp.writeBytes(data)
+            currentCoroutineContext().ensureActive()
+            if (!enabled || key !in visible) return
+            java.nio.file.Files.move(tmp.toPath(), file.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        } finally { tmp.delete() }
+        cache.put(key, ink)
+        publish()
+        trim()
     }
 
     @Synchronized private fun publish() { revision++; changed() }
@@ -144,7 +131,7 @@ internal class GeoDetail(private val directory: File, private val live: Boolean,
     fun allow(active: Boolean) {
         if (!live || active==enabled) return
         enabled=active
-        if (active) remote.trySend(Unit)
+        remote.changed()
     }
 
     // Warming never feeds the HTTP channel.
@@ -158,7 +145,7 @@ internal class GeoDetail(private val directory: File, private val live: Boolean,
         if (!live || keys==visible) return
         visible=keys
         disk.trySend(Unit)
-        if (enabled) remote.trySend(Unit)
+        if (enabled) remote.changed()
     }
 
     /** Draw the best available ancestor once per patch. Pin the whole export to its snapshot. */
