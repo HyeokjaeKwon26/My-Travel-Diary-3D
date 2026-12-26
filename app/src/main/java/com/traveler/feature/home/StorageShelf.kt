@@ -38,6 +38,7 @@ internal object FinishedFilms {
     fun remove(c: Context,file: File) {
         require(file in list(directory(c)))
         check(file.delete()) { "파일을 삭제하지 못했습니다." }
+        File(c.filesDir, "film_commits/${file.nameWithoutExtension}").delete()
         prefs(c).edit().remove("saved:"+file.name).remove(file.name).apply()
     }
 }

@@ -106,7 +106,7 @@ class TravelTaskService : Service() {
         getSystemService(NotificationManager::class.java).notify(7101, notification(message, value))
     }
     private fun done(task: TravelTask, key: String, output: String) {
-        TravelTasks.update(this, task.id) { it.copy(completed = it.completed + key, outputs = it.outputs + output) }
+        TravelTasks.update(this, task.id) { it.copy(completed = (it.completed + key).distinct(), outputs = (it.outputs + output).distinct()) }
     }
     private suspend fun reanalyze(task: TravelTask): String {
         val repo = TripRepositoryImpl(TravelerDatabase.getDatabase(this))
@@ -239,7 +239,16 @@ class TravelTaskService : Service() {
                         followMusic = task.options["music"] != "false" && task.options["followMusic"] == "true")
                     check(plan.signature() == expected) { "예약 후 여행이나 사진이 변경됐습니다. 미리보기를 확인하고 다시 제작하세요." }
                 }
-                val file = TravelVideoExporter.exportVideo(this, resolved, model,
+                val commit = FilmCommit(filesDir, task.operationId, trip.id, task.options) { video ->
+                    val reader = android.media.MediaMetadataRetriever()
+                    try {
+                        reader.setDataSource(video.absolutePath)
+                        reader.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO) == "yes" &&
+                            (reader.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L) > 0
+                    } finally { reader.release() }
+                }
+                val destination = commit.recover() ?: run {
+                    val file = TravelVideoExporter.exportVideo(this, resolved, model,
                     profile, task.options["music"] != "false",
                     VideoResolution.valueOf(task.options.getValue("resolution")), task.options["privacy"] != "false",
                     mapTheme = com.traveler.feature.map.JourneyTheme.from(task.options["mapTheme"]),
@@ -248,8 +257,9 @@ class TravelTaskService : Service() {
                     followMusic = task.options["followMusic"] == "true",
                     fps = if (task.options["fps"] == "60") 60 else 30,
                     onProgress = { progress(task.id, it, "영상 제작 · ${(it * 100).toInt()}%") }) ?: error("영상을 만들지 못했습니다.")
-                val destination = File(File(filesDir, "finished_videos").apply { mkdirs() }, "${task.id}.mp4")
-                check(file.renameTo(destination)) { "완성 영상을 저장하지 못했습니다." }
+                    currentCoroutineContext().ensureActive()
+                    commit.publish(file)
+                }
                 com.traveler.feature.home.FinishedFilms.prefs(this).edit().putString(destination.name,trip.title).apply()
                 done(task, trip.id, destination.absolutePath)
             }

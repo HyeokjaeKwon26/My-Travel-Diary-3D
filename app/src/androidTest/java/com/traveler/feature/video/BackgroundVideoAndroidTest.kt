@@ -19,10 +19,24 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.security.MessageDigest
 import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
 class BackgroundVideoAndroidTest {
+    private fun digest(file: File): ByteArray {
+        val sha = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val size = input.read(buffer)
+                if (size < 0) break
+                sha.update(buffer, 0, size)
+            }
+        }
+        return sha.digest()
+    }
+
     @Test fun foregroundVideoFinishesAfterActivityClosesAndContainsClipAudioWithoutMusic() = runBlocking {
         val c = InstrumentationRegistry.getInstrumentation().targetContext
         c.getSharedPreferences("app_updates",0).edit().putBoolean("automatic",false).commit()
@@ -56,6 +70,35 @@ class BackgroundVideoAndroidTest {
                 assertTrue(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)!!.toLong()>3000)
             } finally { r.release() }
             assertTrue(File(c.filesDir,"travel-tasks.json").readText().contains(taskId))
+            // Reconstruct a process death between the final file move and the task journal update.
+            val film = File(done.outputs.single())
+            assertEquals("${done.operationId}.mp4", film.name)
+            val modified = film.lastModified()
+            val inode = android.system.Os.stat(film.absolutePath).st_ino
+            val hash = digest(film)
+            fun movies() = checkNotNull(film.parentFile!!.listFiles())
+                .filter { it.extension == "mp4" }.map { it.name }.toSet()
+            val before = movies()
+            TravelTasks.update(c, taskId) { it.copy(status = "INTERRUPTED", completed = emptyList(),
+                outputs = emptyList(), progress = 0.99f) }
+            val interrupted = TravelTasks.state.value.single { it.id == taskId }
+            var retryId = ""
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity { retryId = TravelTasks.retry(c, interrupted) }
+                assertNotEquals(taskId, retryId)
+                val recovered = withTimeout(60_000) {
+                    TravelTasks.state.first { tasks -> tasks.any { it.id == retryId && !it.active } }
+                        .single { it.id == retryId }
+                }
+                assertEquals(recovered.message, "DONE", recovered.status)
+                assertEquals(done.operationId, recovered.operationId)
+                assertEquals(listOf(id), recovered.completed)
+                assertEquals(listOf(film.absolutePath), recovered.outputs)
+                assertEquals(before, movies())
+                assertEquals(modified, film.lastModified())
+                assertEquals(inode, android.system.Os.stat(film.absolutePath).st_ino)
+                assertArrayEquals(hash, digest(film))
+            }
         } finally { output?.delete(); source.delete(); repo.deleteTrip(id); TripMediaFiles.delete(c,id) }
     }
 }
