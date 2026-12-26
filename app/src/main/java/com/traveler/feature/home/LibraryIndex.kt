@@ -3,6 +3,9 @@ package com.traveler.feature.home
 import android.content.Context
 import com.traveler.core.media.TripMediaFiles
 import com.traveler.core.model.Trip
+import com.traveler.domain.repository.LIBRARY_PAGE_SIZE
+import com.traveler.domain.repository.TripRepository
+import kotlinx.coroutines.CancellationException
 import com.traveler.feature.atlas.AtlasDay
 import java.io.File
 import java.util.zip.GZIPInputStream
@@ -75,23 +78,40 @@ internal object LibraryIndex {
         private val entries = LinkedHashMap<Key,List<T>>(16,.75f,true)
         private var size = 0
         private fun units(v: List<T>) = weight(v).coerceAtLeast(1)
-        suspend fun read(key:Key, create:suspend ()->List<T>):List<T> {
-            synchronized(entries) { entries[key]?.let { return it } }
-            val path = file(name,key.id)
-            val signature = TripMediaFiles.hash(key.copy(stamp=0L,taste=key.taste.toSortedMap()).toString())
-            val disk = path?.let { readDisk(it,signature) }
-            currentCoroutineContext().ensureActive()
-            val value = disk ?: create()
-            currentCoroutineContext().ensureActive()
-            if (disk==null && path!=null && units(value)<=8000) saveDisk(key,path,signature,value)
+        private fun signature(key: Key) =
+            TripMediaFiles.hash(key.copy(stamp=0L,taste=key.taste.toSortedMap()).toString())
+
+        private fun remember(key: Key, value: List<T>) = synchronized(LibraryIndex) {
+            // Hold the locks in the same order as changed(). A stale batch must not
+            // reinsert an entry dropped by a concurrent edit.
             val cost = units(value)
-            if (cost <= 8000) synchronized(entries) {
+            if (cost <= 8000 && current(key)) synchronized(entries) {
                 entries.put(key,value)?.let { size -= units(it) }
                 size += cost
                 while (size > 16000) size -= units(entries.remove(entries.keys.first())!!)
             }
+        }
+
+        suspend fun cached(key: Key): List<T>? {
+            synchronized(entries) { entries[key]?.let { return it } }
+            val path = file(name,key.id) ?: return null
+            val value = readDisk(path,signature(key)) ?: return null
+            currentCoroutineContext().ensureActive()
+            remember(key,value)
             return value
         }
+
+        suspend fun store(key: Key, value: List<T>): List<T> {
+            currentCoroutineContext().ensureActive()
+            val path = file(name,key.id)
+            if (path!=null && units(value)<=8000 && current(key)) saveDisk(key,path,signature(key),value)
+            remember(key,value)
+            return value
+        }
+
+        suspend fun read(key:Key, create:suspend ()->List<T>):List<T> =
+            cached(key) ?: store(key, create())
+
         fun clear() = synchronized(entries) { entries.clear(); size=0 }
         fun drop(id:String) = synchronized(entries) {
             file(name,id)?.delete()
@@ -112,6 +132,58 @@ internal object LibraryIndex {
             File(c.filesDir,"trip_memories/$hash.json").lastModified(), File(c.filesDir,"trip_media/$hash").lastModified(),
             taste.toMap(),row.title,row.totalMediaCount,row.createdAtEpochMs)
     }
+    @Synchronized private fun current(key: Key) = (versions[key.id] ?: 0L) == key.stamp
+
+    // Probe both caches first, then batch *only* misses. Publish in caller order:
+    // two trips may have the same day and the atlas uses a stable date sort.
+    private suspend fun <T> collect(
+        c: Context, rows: List<Trip>, repo: TripRepository, pool: Pool<T>, taste: Map<String,Int>,
+        progress: (Int) -> Unit, project: (Trip) -> List<T>
+    ): Pair<List<T>,Int> {
+        val output = mutableListOf<T>()
+        var failed = 0
+        for (start in rows.indices step LIBRARY_PAGE_SIZE) {
+            val page = rows.subList(start, minOf(start + LIBRARY_PAGE_SIZE, rows.size))
+            val keys = page.map { key(c,it,taste) }
+            val hits = keys.map {
+                currentCoroutineContext().ensureActive()
+                pool.cached(it)
+            }
+            val needed = keys.indices.filter { hits[it] == null }.map { keys[it].id }
+            val fresh = if (needed.isEmpty()) emptyMap() else try {
+                repo.projectPage(needed, project)
+            } catch (e: CancellationException) { throw e }
+              catch (_: Exception) {
+                // A damaged row must not hide a whole page. Isolate the affected trip below.
+                emptyMap()
+            }
+            for (i in page.indices) {
+                currentCoroutineContext().ensureActive()
+                try {
+                    val key = keys[i]
+                    val value = hits[i] ?: fresh[key.id]?.let { pool.store(key,it) }
+                    output += if (value!=null && current(key)) value else {
+                        val retry = LibraryIndex.key(c,page[i],taste)
+                        val updated = pool.read(retry) { project(requireNotNull(repo.getTripById(retry.id))) }
+                        check(current(retry))
+                        updated
+                    }
+                } catch (e: CancellationException) { throw e }
+                  catch (_: Exception) { failed++ }
+                progress(start+i+1)
+            }
+        }
+        return output to failed
+    }
+
+    suspend fun shelfPage(c: Context, rows: List<Trip>, repo: TripRepository,
+                          progress: (Int) -> Unit, project: (Trip) -> List<ShelfDay>) =
+        collect(c,rows,repo,photos,emptyMap(),progress,project)
+
+    suspend fun atlasPage(c: Context, rows: List<Trip>, repo: TripRepository, taste: Map<String,Int>,
+                          progress: (Int) -> Unit, project: (Trip) -> List<AtlasDay>) =
+        collect(c,rows,repo,world,taste,progress,project)
+
     suspend fun shelf(c:Context,row:Trip,block:suspend ()->List<ShelfDay>)=photos.read(key(c,row,emptyMap()),block)
     suspend fun atlas(c:Context,row:Trip,taste:Map<String,Int>,block:suspend ()->List<AtlasDay>)=world.read(key(c,row,taste),block)
 }

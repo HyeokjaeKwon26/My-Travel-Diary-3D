@@ -11,7 +11,16 @@ data class OrphanCleanupSummary(
     val deletedMedia: Int
 )
 
+internal const val LIBRARY_PAGE_SIZE = 16
+
 interface TripRepository {
+    /** Return compact projections only. Full routes are not retained for the entire library. */
+    suspend fun <T : Any> projectPage(ids: List<String>, project: (Trip) -> T): Map<String, T> {
+        require(ids.size <= LIBRARY_PAGE_SIZE)
+        val output = linkedMapOf<String, T>()
+        for (id in ids) getTripById(id)?.let { output[id] = project(it) }
+        return output
+    }
     fun getAllTrips(): Flow<List<Trip>>
     suspend fun getTripById(tripId: String): Trip?
     suspend fun saveTrip(trip: Trip)

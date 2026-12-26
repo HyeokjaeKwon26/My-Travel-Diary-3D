@@ -8,10 +8,7 @@ import com.traveler.domain.repository.TripRepository
 import com.traveler.feature.trip.BookChapter
 import com.traveler.feature.trip.PhotoBook
 import com.traveler.feature.trip.PhotoExhibition
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import java.text.Normalizer
@@ -102,19 +99,9 @@ internal data class ShelfIndex(val days: List<ShelfDay>, val failed: Int) {
         val recent = compareByDescending<ShelfDay> { it.year != null }.thenByDescending { it.chapter.key }.thenBy { it.id }
         suspend fun load(context: Context, repository: TripRepository, trips: List<Trip>, progress: (Int) -> Unit) =
             withContext(Dispatchers.IO) {
-                val days = mutableListOf<ShelfDay>()
-                var failed = 0
-                for ((i, summary) in trips.withIndex()) {
-                    currentCoroutineContext().ensureActive()
-                    try {
-                        days += LibraryIndex.shelf(context,summary) {
-                            val trip = requireNotNull(repository.getTripById(summary.id))
-                            val cached = tripMemoryStore(context, trip.id).withCachedFeatures(trip)
-                            ShelfDay.from(PhotoBook.from(cached)) { TripMediaFiles.resolveMedia(context, trip.id, it) }
-                        }
-                    } catch (e: CancellationException) { throw e }
-                    catch (_: Exception) { failed++ }
-                    progress(i + 1)
+                val (days,failed) = LibraryIndex.shelfPage(context,trips,repository,progress) { trip ->
+                    val cached = tripMemoryStore(context,trip.id).withCachedFeatures(trip)
+                    ShelfDay.from(PhotoBook.from(cached)) { TripMediaFiles.resolveMedia(context,trip.id,it) }
                 }
                 ShelfIndex(days.sortedWith(recent), failed)
             }

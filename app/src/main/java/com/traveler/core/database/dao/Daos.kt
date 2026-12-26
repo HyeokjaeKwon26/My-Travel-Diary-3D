@@ -4,8 +4,31 @@ import androidx.room.*
 import com.traveler.core.database.entity.*
 import kotlinx.coroutines.flow.Flow
 
+data class ScopedOverride(val owner: String, @Embedded val edit: UserOverrideEntity)
+
 @Dao
 interface TripDao {
+    // Bound the temporary page before materializing GPS tracks. Never combine book and
+    // route payloads in one CursorWindow row: individually valid large edits must still open.
+    @Query("""
+        SELECT COALESCE((SELECT SUM(256 + length(CAST(polylineJson AS BLOB)) +
+               length(CAST(rawPointsJson AS BLOB))) FROM movement_segments WHERE tripId IN (:ids)), 0)
+             + COALESCE((SELECT SUM(length(CAST(content AS BLOB))) FROM route_edits WHERE tripId IN (:ids)), 0)
+             + COALESCE((SELECT SUM(length(CAST(content AS BLOB))) FROM photo_book_edits WHERE tripId IN (:ids)), 0)
+             + 512 * (SELECT COUNT(*) FROM visits WHERE tripId IN (:ids))
+             + 768 * (SELECT COUNT(*) FROM trip_media WHERE tripId IN (:ids))
+    """)
+    suspend fun pageCost(ids: List<String>): Long
+
+    @Query("SELECT * FROM trips WHERE id IN (:ids)")
+    suspend fun pageHeads(ids: List<String>): List<TripEntity>
+
+    @Query("SELECT * FROM photo_book_edits WHERE tripId IN (:ids)")
+    suspend fun pageBooks(ids: List<String>): List<BookEditEntity>
+
+    @Query("SELECT * FROM route_edits WHERE tripId IN (:ids)")
+    suspend fun pageRoutes(ids: List<String>): List<RouteEditEntity>
+
     @Query("SELECT content FROM route_edits WHERE tripId=:id")
     suspend fun routeContent(id:String):String?
 
@@ -88,6 +111,12 @@ interface TripDao {
 
 @Dao
 interface VisitDao {
+    @Query("SELECT tripId FROM visits WHERE sourceId = :source")
+    suspend fun containing(source: String): List<String>
+
+    @Query("SELECT * FROM visits WHERE tripId IN (:ids) ORDER BY tripId, startTimestampEpochMs")
+    suspend fun pageRows(ids: List<String>): List<VisitEntity>
+
     @Query("SELECT * FROM visits WHERE tripId = :tripId AND sourceId = :visitId")
     suspend fun visit(tripId: String, visitId: String): VisitEntity?
 
@@ -109,6 +138,12 @@ interface VisitDao {
 
 @Dao
 interface MovementSegmentDao {
+    @Query("SELECT tripId FROM movement_segments WHERE sourceId = :source")
+    suspend fun containing(source: String): List<String>
+
+    @Query("SELECT * FROM movement_segments WHERE tripId IN (:ids) ORDER BY tripId, startTimestampEpochMs")
+    suspend fun pageRows(ids: List<String>): List<MovementSegmentEntity>
+
     @Query("SELECT * FROM movement_segments WHERE tripId = :tripId ORDER BY startTimestampEpochMs ASC")
     suspend fun getSegmentsForTrip(tripId: String): List<MovementSegmentEntity>
 
@@ -127,6 +162,9 @@ interface MovementSegmentDao {
 
 @Dao
 interface TripMediaDao {
+    @Query("SELECT * FROM trip_media WHERE tripId IN (:ids) ORDER BY tripId, timestampEpochMs")
+    suspend fun pageRows(ids: List<String>): List<TripMediaEntity>
+
     @Query("SELECT mediaKey FROM trip_media WHERE tripId = :tripId AND mediaKey IN (:ids)")
     suspend fun existingKeys(tripId: String, ids: List<String>): List<String>
 
@@ -177,6 +215,24 @@ interface TripMediaDao {
 
 @Dao
 interface UserOverrideDao {
+    // Preserve membership when several trips reuse a source ID, including legacy IDs
+    // containing '%' or '_'. VIDEO_CLIP uses the exact same prefix range as tripOverrides.
+    @Query("""
+        SELECT v.tripId AS owner, o.* FROM visits v
+        JOIN user_overrides o ON o.targetType='VISIT_NAME' AND o.targetSourceId=v.sourceId
+        WHERE v.tripId IN (:ids)
+        UNION ALL
+        SELECT m.tripId AS owner, o.* FROM movement_segments m
+        JOIN user_overrides o ON o.targetType='SEGMENT_TRANSPORT' AND o.targetSourceId=m.sourceId
+        WHERE m.tripId IN (:ids)
+        UNION ALL
+        SELECT t.id AS owner, o.* FROM trips t
+        JOIN user_overrides o ON o.targetType='VIDEO_CLIP'
+          AND o.targetSourceId >= (t.id || ':') AND o.targetSourceId < (t.id || ';')
+        WHERE t.id IN (:ids)
+    """)
+    suspend fun pageOverrides(ids: List<String>): List<ScopedOverride>
+
     // Room can use the existing (targetType, targetSourceId) index. Colon and semicolon
     // are adjacent in BINARY order, so the range is the literal "tripId:" prefix, even
     // for old trip identifiers containing LIKE wildcards.

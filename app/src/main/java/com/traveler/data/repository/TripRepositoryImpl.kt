@@ -9,6 +9,9 @@ import com.traveler.core.model.*
 import com.traveler.core.timeline.MovementTimelineCanonicalizer
 import com.traveler.domain.repository.OrphanCleanupSummary
 import com.traveler.domain.repository.TripRepository
+import com.traveler.domain.repository.LIBRARY_PAGE_SIZE
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -98,6 +101,54 @@ class TripRepositoryImpl(
                 database.tripMediaDao().getMediaForTrip(tripId),
                 database.userOverrideDao().tripOverrides(tripId), database.tripDao().bookContent(tripId), database.tripDao().routeContent(tripId))
         } ?: return@withContext null
+        decodeTrip(rows)
+    }
+
+    override suspend fun <T : Any> projectPage(ids: List<String>, project: (Trip) -> T): Map<String, T> =
+        withContext(Dispatchers.IO) {
+            require(ids.size <= LIBRARY_PAGE_SIZE)
+            val result = linkedMapOf<String, T>()
+            suspend fun read(page: List<String>) {
+                currentCoroutineContext().ensureActive()
+                if (page.size == 1) {
+                    val id = page.single()
+                    getTripById(id)?.let { result[id] = project(it) }
+                    return
+                }
+                val rows = database.withTransaction {
+                    val dao = database.tripDao()
+                    if (dao.pageCost(page) > 2L * 1024 * 1024) return@withTransaction null
+                    val heads = dao.pageHeads(page).associateBy { it.id }
+                    val visits = database.visitDao().pageRows(page).groupBy { it.tripId }
+                    val segments = database.movementSegmentDao().pageRows(page).groupBy { it.tripId }
+                    val media = database.tripMediaDao().pageRows(page).groupBy { it.tripId }
+                    val edits = database.userOverrideDao().pageOverrides(page).groupBy({ it.owner }, { it.edit })
+                    val books = dao.pageBooks(page).associate { it.tripId to it.content }
+                    val routes = dao.pageRoutes(page).associate { it.tripId to it.content }
+                    page.mapNotNull { id ->
+                        val trip = heads[id] ?: return@mapNotNull null
+                        TripRows(trip, visits[id].orEmpty(), segments[id].orEmpty(), media[id].orEmpty(),
+                            edits[id].orEmpty(), books[id], routes[id])
+                    }
+                }
+                if (rows == null) {
+                    val half = page.size / 2
+                    read(page.take(half))
+                    read(page.drop(half))
+                } else {
+                    // Match the diary exactly. Heavy JSON decoding and file access happen after commit.
+                    for (row in rows) {
+                        currentCoroutineContext().ensureActive()
+                        result[row.trip.id] = project(decodeTrip(row))
+                    }
+                }
+            }
+            if (ids.isNotEmpty()) read(ids.distinct())
+            result
+        }
+
+    private fun decodeTrip(rows: TripRows): Trip {
+        val tripId = rows.trip.id
         val (tripEntity,visitEntities,segmentEntities,mediaEntities) = rows
         val durableOverrides = rows.overrides.associateBy { Pair(it.targetType, it.targetSourceId) }
 
@@ -197,7 +248,7 @@ class TripRepositoryImpl(
         val days = reconstructDays(visits, segments, confidentMediaItems, tripEntity.startDateIso, tripEntity.endDateIso)
         val visitPhotoCounts = confidentMediaItems.mapNotNull { it.matchedVisitId }.groupingBy { it }.eachCount()
 
-        Trip(
+        return Trip(
             id = tripEntity.id,
             title = tripEntity.title,
             startDateIso = tripEntity.startDateIso,
@@ -428,7 +479,7 @@ class TripRepositoryImpl(
         editVisit(tripId, visitSourceId, name, true)
 
     suspend fun editVisit(tripId: String, visitSourceId: String, name: String, remember: Boolean) = withContext(Dispatchers.IO) {
-        database.withTransaction {
+        val affected = database.withTransaction {
             database.visitDao().updateVisitName(tripId, visitSourceId, name)
             database.tripDao().recordChange(tripId, if (remember) "장소 이름 변경 · 같은 원본에 적용" else "장소 이름 변경 · 이 여행만")
             if (remember) database.userOverrideDao().insertOverride(
@@ -439,15 +490,16 @@ class TripRepositoryImpl(
                     overrideValue = name
                 )
             )
+            if (remember) database.visitDao().containing(visitSourceId) else emptyList()
         }
-        com.traveler.feature.home.LibraryIndex.changed(tripId)
+        (affected + tripId).distinct().forEach { com.traveler.feature.home.LibraryIndex.changed(it) }
     }
 
     override suspend fun updateTransportMode(tripId: String, segmentSourceId: String, mode: TransportMode) =
         editTransport(tripId, segmentSourceId, mode, true)
 
     suspend fun editTransport(tripId: String, segmentSourceId: String, mode: TransportMode, remember: Boolean) = withContext(Dispatchers.IO) {
-        database.withTransaction {
+        val affected = database.withTransaction {
             database.movementSegmentDao().updateTransportMode(tripId, segmentSourceId, mode.name)
             database.tripDao().recordChange(tripId, "이동 수단 · ${mode.displayName}" + if (remember) " · 같은 원본에 적용" else " · 이 여행만")
             if (remember) database.userOverrideDao().insertOverride(
@@ -458,8 +510,9 @@ class TripRepositoryImpl(
                     overrideValue = mode.name
                 )
             )
+            if (remember) database.movementSegmentDao().containing(segmentSourceId) else emptyList()
         }
-        com.traveler.feature.home.LibraryIndex.changed(tripId)
+        (affected + tripId).distinct().forEach { com.traveler.feature.home.LibraryIndex.changed(it) }
     }
 
     override suspend fun updateMediaVisit(tripId: String, mediaKey: String, visitSourceId: String?) = withContext(Dispatchers.IO) {

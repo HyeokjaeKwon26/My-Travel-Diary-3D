@@ -8,6 +8,7 @@ import com.traveler.core.common.geo.GeodesicUtils
 import com.traveler.core.media.*
 import com.traveler.core.model.*
 import com.traveler.domain.repository.TripRepository
+import com.traveler.feature.home.LibraryIndex
 import com.traveler.feature.trip.PhotoBook
 import kotlinx.coroutines.*
 import java.time.LocalDate
@@ -133,21 +134,11 @@ internal data class TravelArchive(val days: List<AtlasDay>, val failed: Int = 0)
 
         suspend fun load(context: Context, repo: TripRepository, rows: List<Trip>, progress: (Int) -> Unit) =
             withContext(Dispatchers.IO) {
-                val result = mutableListOf<AtlasDay>()
                 val taste = PhotoTaste.read(context)
-                var missing = 0
-                for ((i, row) in rows.withIndex()) {
-                    ensureActive()
-                    try {
-                        result += com.traveler.feature.home.LibraryIndex.atlas(context,row,taste) {
-                            val trip = requireNotNull(repo.getTripById(row.id))
-                            index(tripMemoryStore(context, trip.id).withCachedFeatures(trip), taste) {
-                                TripMediaFiles.resolveMedia(context, trip.id, it)
-                            }
-                        }
-                    } catch (e: CancellationException) { throw e }
-                    catch (_: Exception) { missing++ }
-                    progress(i+1)
+                val (result,missing) = LibraryIndex.atlasPage(context,rows,repo,taste,progress) { trip ->
+                    index(tripMemoryStore(context,trip.id).withCachedFeatures(trip),taste) {
+                        TripMediaFiles.resolveMedia(context,trip.id,it)
+                    }
                 }
                 TravelArchive(result.sortedByDescending { day -> day.date.takeIf { day.year != null } }, missing)
             }
