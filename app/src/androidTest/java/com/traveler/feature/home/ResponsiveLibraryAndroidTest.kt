@@ -20,6 +20,18 @@ import org.junit.Test
 class ResponsiveLibraryAndroidTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
+    @Test fun offlineNotesAndUpdateCheckRemainReachable() {
+        var checks = 0
+        compose.activityRule.scenario.onActivity { activity ->
+            activity.setContent { MaterialTheme { AppInfoTitle { checks++ } } }
+        }
+        compose.onNodeWithContentDescription("앱 정보").performClick()
+        compose.onNodeWithText("이번 버전에서 달라진 점").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("이 기기의 성능 기록").performScrollTo().performClick()
+        compose.onNodeWithText("업데이트 확인").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(1, checks) }
+    }
+
     @Test fun splitPhoneAndTabletKeepControlsAndSeekAccessible() {
         val viewport = mutableStateOf(320 to 2f)
         var unit = 0f

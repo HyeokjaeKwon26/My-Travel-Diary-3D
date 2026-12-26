@@ -32,6 +32,7 @@ import com.traveler.R
 import com.traveler.core.update.UpdatePolicy
 import com.traveler.feature.map.Atlas
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AppInfoTitle(compact: Boolean = false, onCheckUpdate: () -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
@@ -70,6 +71,17 @@ internal fun AppInfoTitle(compact: Boolean = false, onCheckUpdate: () -> Unit) {
                         }
                         Column(Modifier.padding(horizontal = 22.dp, vertical = 18.dp)) {
                             Text(stringResource(R.string.app_summary), style = MaterialTheme.typography.bodyMedium)
+                            Spacer(Modifier.height(12.dp))
+                            Surface(color = Atlas.pine.copy(alpha = .07f), shape = RoundedCornerShape(14.dp)) {
+                                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text("이번 버전에서 달라진 점", color = Atlas.pine,
+                                        style = MaterialTheme.typography.titleSmall)
+                                    Text("서재의 ‘백업’에서 저장 폴더를 선택하면 충전 중에 변경된 여행을 자동으로 백업합니다.",
+                                        style = MaterialTheme.typography.bodySmall)
+                                    Text("영상 제작이 중단되면 ‘작업’에서 완성된 파일을 확인하고 이어서 처리할 수 있습니다.",
+                                        style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
                             HorizontalDivider(Modifier.padding(vertical = 16.dp))
                             Text("제작자", style = MaterialTheme.typography.labelLarge, color = Atlas.copper)
                             Text("Hyeokjae Kwon, M.D., Ph.D.", style = MaterialTheme.typography.titleMedium)
@@ -78,8 +90,7 @@ internal fun AppInfoTitle(compact: Boolean = false, onCheckUpdate: () -> Unit) {
                             SessionReport()
                             InfoLink("GitHub 프로젝트", "https://github.com/${UpdatePolicy.repository(BuildConfig.APPLICATION_ID)}")
                             Spacer(Modifier.height(10.dp))
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End,
-                                verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                 TextButton(onClick = { open = false }) { Text("닫기") }
                                 Spacer(Modifier.width(10.dp))
                                 Button(onClick = { open = false; onCheckUpdate() }) { Text("업데이트 확인") }
