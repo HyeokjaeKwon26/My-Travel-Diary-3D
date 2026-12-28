@@ -1,13 +1,21 @@
 """Offline regression checks for the same release policy used before publishing."""
 import json
+import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from release_gate import check_manifest, checksum_lines, passed_ci, reports
+from release_gate import ROOT, current_summary, check_manifest, checksum_lines, passed_ci, reports
 
 
 class ReleaseGateTest(unittest.TestCase):
+    def test_about_summary_matches_the_build(self):
+        config = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
+        version, = re.findall(r'^\s*versionName\s*=\s*"([^"]+)"', config, re.M)
+        self.assertTrue(current_summary(version))
+        with self.assertRaises(ValueError):
+            current_summary(version + "-stale")
+
     def setUp(self):
         self.apk = dict(applicationId="com.traveler.next", versionName="14.0.0", versionCode=100,
                         minSdk=26, apkBytes=90, sha256="a" * 64, apkUrl="https://github.com/u.apk",

@@ -71,15 +71,14 @@ internal fun AppInfoTitle(compact: Boolean = false, onCheckUpdate: () -> Unit) {
                         }
                         Column(Modifier.padding(horizontal = 22.dp, vertical = 18.dp)) {
                             Text(stringResource(R.string.app_summary), style = MaterialTheme.typography.bodyMedium)
-                            Spacer(Modifier.height(12.dp))
-                            Surface(color = Atlas.pine.copy(alpha = .07f), shape = RoundedCornerShape(14.dp)) {
-                                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("이번 버전에서 달라진 점", color = Atlas.pine,
-                                        style = MaterialTheme.typography.titleSmall)
-                                    Text("지명과 경로가 겹치는지 확인하고, 영상에서 지도가 잘리지 않도록 확대 범위를 조정합니다.",
-                                        style = MaterialTheme.typography.bodySmall)
-                                    Text("사진 분석 중 기기 상태에 맞춰 처리량을 조절합니다. 분할 백업을 저장할 때는 복원 과정도 미리 확인합니다.",
-                                        style = MaterialTheme.typography.bodySmall)
+                            if (stringResource(R.string.release_summary_version) == BuildConfig.VERSION_NAME) {
+                                Spacer(Modifier.height(12.dp))
+                                Surface(color = Atlas.pine.copy(alpha = .07f), shape = RoundedCornerShape(14.dp)) {
+                                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text("이번 버전에서 달라진 점", color = Atlas.pine,
+                                            style = MaterialTheme.typography.titleSmall)
+                                        Text(stringResource(R.string.release_summary), style = MaterialTheme.typography.bodySmall)
+                                    }
                                 }
                             }
                             HorizontalDivider(Modifier.padding(vertical = 16.dp))

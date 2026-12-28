@@ -93,6 +93,15 @@ def checksum_lines(signed, notes, manifest):
     return lines
 
 
+def current_summary(version):
+    values = ET.parse(ROOT / "app/src/main/res/values/release_notes.xml").getroot()
+    require(values.findtext("string[@name='release_summary_version']") == version,
+            "Update the App Info summary for this version")
+    summary = (values.findtext("string[@name='release_summary']") or "").strip()
+    require(summary, "Empty App Info summary")
+    return summary
+
+
 def release(args):
     config = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
 
@@ -113,7 +122,7 @@ def release(args):
     arm64 = assets / f"{prefix}-arm64-v8a.apk"
     notes = assets / "RELEASE_NOTES.txt"
     text = notes.read_text(encoding="utf-8")
-    require(text.strip(), "Release notes are empty")
+    require(current_summary(version) in text, "App Info summary differs from release notes")
     manifest = assets / "update-next.json"
     checksums = assets / "SHA256SUMS.txt"
     # Always reconstruct from the bytes in the distribution directory. Never
