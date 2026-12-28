@@ -158,7 +158,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
     private val globeGrid = SurfaceGrid(64, 128)
     private val mapGrid = SurfaceGrid(64, 64)
     private var world: FloatBuffer? = null
-    private val terrain = linkedMapOf<Int,Mesh>()
+    private val terrain = TerrainSurface(scene)
     private var routes = emptyList<Mesh>()
     private val ribbonVisibility = scene.routes.map { RibbonVisibility(it.xyz) }
     private val vehicleBuffer = ByteBuffer.allocateDirect(16384 * 36).order(ByteOrder.nativeOrder()).asFloatBuffer()
@@ -335,7 +335,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
             varying vec4 vColor; varying vec2 vUv; varying vec2 vGlobeUv;
             void main(){
                 vec3 p=aPosition;
-                vColor=aColor; vUv=aUv; vGlobeUv=aUv;
+                vColor=uUseTexture==2.0 ? vec4(aColor.rrr,1.0) : aColor; vUv=aUv; vGlobeUv=aUv;
                 if(uUseTexture < -1.5) { gl_Position=vec4(aPosition,1.0); vOverview=vec2(-1.0); return; }
                 gl_Position=uMatrix*vec4(p,1.0);
                 vOverview=vec2(-1.0);
@@ -671,19 +671,18 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         // Start raster work while the globe pipeline is still being prepared.
         if (distance < .1) updateMap(center,distance,detailWidth,detailHeight,calm)
         probe?.invoke("cameraMap")
+        // Submit the opaque high surface first to avoid shading hidden base pixels.
+        if(distance<.1 && mapWindow!=null && scene.packs.isNotEmpty()) {
+            GL.glUniform1f(useTextureUniform,2f)
+            GL.glUniform1f(alphaUniform,1f)
+            terrain.draw(matrix,filmExport,positionAttribute,colorAttribute,uvAttribute)
+        }
         traceMap("Diary3D.globeDraw") {
             world?.let { drawGrid(globeGrid, it, if (regional && mapWindow != null) 3f else 1f) }
         }
         probe?.invoke("globe")
         if(distance<.1) {
             localBase?.let { drawGrid(mapGrid, it, 2f) }
-            val nearby=(if(mapWindow==null) emptyList() else scene.packs.indices.toList()).sortedBy { i ->
-                val p=scene.packs[i]
-                com.traveler.core.common.geo.GeodesicUtils.distanceMeters(center,
-                    GeoPoint(center.latitude.coerceIn(p.south,p.north),center.longitude.coerceIn(p.west,p.east)))
-            }.take(12).toSet()
-            terrain.keys.toList().filter { it !in nearby }.forEach { terrain.remove(it) }
-            for(i in nearby) draw(terrain.getOrPut(i) { buildTerrain(scene.packs[i]) },GL.GL_TRIANGLES,1f,2)
         } else if (!regional) {
             // The local mesh and globe are nearly coplanar at continental scale;
             // a 16-bit depth buffer cannot separate them and produces a checkerboard.
@@ -845,130 +844,6 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         }
         GL.glBindTexture(GL.GL_TEXTURE_2D,texture)
         GL.glBlendFunc(GL.GL_SRC_ALPHA,GL.GL_ONE_MINUS_SRC_ALPHA)
-    }
-
-    private fun buildTerrain(pack:com.traveler.core.terrain.TerrainPack):Mesh {
-            // Local daylight keeps a flat map equally legible on every continent.
-            // A fixed Earth-space light made North American maps uniformly dark.
-            val midpoint=GeoPoint((pack.north+pack.south)/2,(pack.west+pack.east)/2)
-            val light=(EarthGeometry.position(midpoint).unit()+EarthGeometry.north(midpoint)*.6+
-                EarthGeometry.forward(midpoint,90.0)*.8).unit()
-            // Bound mesh size even for a maximum-size imported pack.
-            val step=max(1,(max(pack.rows,pack.columns)-1)/128)
-            // Share the local slope at a grid vertex across its neighbouring triangles.
-            // Only sampled vertices are cached, even when the source DEM is much larger.
-            val rows=(pack.rows-2)/step+1
-            val columns=(pack.columns-2)/step+1
-            // Six vertices per cell plus up to eight apron quads per boundary edge.
-            val limit=(rows*columns+16*(rows+columns))*6
-            val stream=ByteBuffer.allocateDirect(limit*9*4).order(ByteOrder.nativeOrder()).asFloatBuffer()
-            fun emit(point:Vec3,tone:Float,u:Float,v:Float) {
-                stream.put(point.x.toFloat()).put(point.y.toFloat()).put(point.z.toFloat())
-                stream.put(tone).put(tone).put(tone).put(1f).put(u).put(v)
-            }
-            class Node(val pos:Vec3,val u:Float,val v:Float,val brightness:Float)
-            // Two rows of projected nodes, independent of the size of the source file.
-            fun row(y:Int):Array<Node?> = Array(columns+1) { index ->
-                val x=min(index*step,pack.columns-1)
-                val h=pack.heights[y*pack.columns+x] ?: return@Array null
-                fun at(r:Int,c:Int)=GeoPoint(pack.north-(pack.north-pack.south)*r/(pack.rows-1),
-                    pack.west+(pack.east-pack.west)*c/(pack.columns-1))
-                val geo=at(y,x)
-                val uv=WebMercator.project(geo)
-                val brightness=if (filmExport) 1f else {
-                    fun point(r0:Int,c0:Int):Vec3 {
-                        // At a shared DEM boundary use the adjacent pack for a
-                        // centred normal, instead of two disagreeing one-sided slopes.
-                        if (r0 !in 0 until pack.rows || c0 !in 0 until pack.columns) {
-                            val lat=pack.north-(pack.north-pack.south)*r0/(pack.rows-1)
-                            val lon=pack.west+(pack.east-pack.west)*c0/(pack.columns-1)
-                            if (lat in -85.0..85.0) {
-                                val outside=GeoPoint(lat,Math.IEEEremainder(lon,360.0))
-                                scene.ground(outside)?.let { return EarthGeometry.position(outside,it) }
-                            }
-                        }
-                        val r=r0.coerceIn(0,pack.rows-1)
-                        val c=c0.coerceIn(0,pack.columns-1)
-                        return EarthGeometry.position(at(r,c),pack.heights[r*pack.columns+c] ?: h)
-                    }
-                    val east=point(y,x+step)-point(y,x-step)
-                    val north=point(y-step,x)-point(y+step,x)
-                    val normal=east.cross(north).unit()
-                    (.71+.405*max(0.0,normal.dot(light))).toFloat()
-                }
-                Node(EarthGeometry.position(geo,h),uv.x.toFloat(),uv.y.toFloat(),brightness)
-            }
-            fun triangle(a:Node,b:Node,c:Node) {
-                val shade=if (filmExport) {
-                    var normal=(b.pos-a.pos).cross(c.pos-a.pos).unit()
-                    if(normal.dot(a.pos)<0) normal=normal*-1.0
-                    (.78+.32*max(0.0,normal.dot(light))).toFloat()
-                } else 1f
-                emit(a.pos,a.brightness*shade,a.u,a.v)
-                emit(b.pos,b.brightness*shade,b.u,b.v)
-                emit(c.pos,c.brightness*shade,c.u,c.v)
-            }
-            var upper=row(0)
-            for(r in 1..rows) {
-                val lower=row(min(pack.rows-1,r*step))
-                for(c in 0 until columns) {
-                    val a=upper[c] ?: continue
-                    val b=lower[c] ?: continue
-                    val d=upper[c+1] ?: continue
-                    val e=lower[c+1] ?: continue
-                    triangle(a,b,d)
-                    triangle(d,b,e)
-                }
-                upper=lower
-            }
-            // Blend an uncovered DEM edge back to the reference globe. Without this
-            // apron, a 2 km plateau ends abruptly and roads appear to jump at the seam.
-            // This is a visual coverage transition, never persisted as measured altitude.
-            fun apron(a:GeoPoint,ah:Double,b:GeoPoint,bh:Double,north:Double,east:Double) {
-                fun outside(p:GeoPoint,metres:Double)=GeoPoint(
-                    (p.latitude+north*metres/111_000).coerceIn(-85.0,85.0),
-                    Math.IEEEremainder(p.longitude+east*metres/(111_000*max(.15,cos(Math.toRadians(p.latitude)))),360.0))
-                val midpoint=GeoPoint((a.latitude+b.latitude)/2,(a.longitude+b.longitude)/2)
-                if(scene.ground(outside(midpoint,30.0))!=null) return
-                fun point(p:GeoPoint,h:Double,step:Int):Pair<GeoPoint,Double> {
-                    val f=step/8.0
-                    return outside(p,f*6000.0) to (h*(1-f*f*f*(10+f*(6*f-15)))-2*f)
-                }
-                fun add(ph:Pair<GeoPoint,Double>) {
-                    val uv=WebMercator.project(ph.first)
-                    emit(EarthGeometry.position(ph.first,ph.second),1f,uv.x.toFloat(),uv.y.toFloat())
-                }
-                for(k in 0..7) {
-                    if(scene.ground(outside(midpoint,(k+.5)*750))!=null) continue
-                    val p=point(a,ah,k);val q=point(b,bh,k)
-                    val r=point(a,ah,k+1);val t=point(b,bh,k+1)
-                    for(v in listOf(p,q,r,r,q,t)) add(v)
-                }
-            }
-            for(c in 0 until pack.columns-1 step step) {
-                val c1=min(pack.columns-1,c+step)
-                val x=pack.west+(pack.east-pack.west)*c/(pack.columns-1)
-                val x1=pack.west+(pack.east-pack.west)*c1/(pack.columns-1)
-                for((row,n) in listOf(0 to 1.0,pack.rows-1 to -1.0)) {
-                    val a=pack.heights[row*pack.columns+c] ?: continue
-                    val b=pack.heights[row*pack.columns+c1] ?: continue
-                    val y=if(row==0)pack.north else pack.south
-                    apron(GeoPoint(y,x),a.toDouble(),GeoPoint(y,x1),b.toDouble(),n,0.0)
-                }
-            }
-            for(r in 0 until pack.rows-1 step step) {
-                val r1=min(pack.rows-1,r+step)
-                val y=pack.north-(pack.north-pack.south)*r/(pack.rows-1)
-                val y1=pack.north-(pack.north-pack.south)*r1/(pack.rows-1)
-                for((col,e) in listOf(0 to -1.0,pack.columns-1 to 1.0)) {
-                    val a=pack.heights[r*pack.columns+col] ?: continue
-                    val b=pack.heights[r1*pack.columns+col] ?: continue
-                    val x=if(col==0)pack.west else pack.east
-                    apron(GeoPoint(y,x),a.toDouble(),GeoPoint(y1,x),b.toDouble(),0.0,e)
-                }
-            }
-            stream.flip()
-            return Mesh(stream,stream.remaining()/9)
     }
 
     private fun updateMap(center:GeoPoint,distance:Double,width:Int,height:Int,northUp:Boolean,offlineOnly:Boolean=false) {
@@ -1261,7 +1136,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         if(atlasWorker!=null) { atlasWorker?.close();atlasWorker=null }
         else if(::atlasPainter.isInitialized) atlasPainter.close()
         resident.clear()
-        streets.close();terrain.clear();routes=emptyList();world=null;localBase=null;mapWindow=null;requestedWindow=null
+        streets.close();terrain.release();routes=emptyList();world=null;localBase=null;mapWindow=null;requestedWindow=null
         ribbonPass?.release()
         ribbonPass = null
         globeGrid.release()

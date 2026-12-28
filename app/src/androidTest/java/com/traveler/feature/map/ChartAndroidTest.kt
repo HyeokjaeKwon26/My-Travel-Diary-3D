@@ -247,6 +247,89 @@ class ChartAndroidTest {
         org.junit.Assert.assertArrayEquals(sync,async)
     }
 
+    /** The ordinary scale test uses an empty scene. Exercise the real 3D height grids too.
+     * -e grids cached requires the complete, locally prepared demo corridor. Never downloads. */
+    @Test fun terrainCorridor() {
+        val args=InstrumentationRegistry.getArguments()
+        val cached=args.getString("grids")=="cached"
+        val capture=args.getString("capture")=="1"
+        val w=if(capture) 1600 else 640
+        val h=if(capture) 720 else 288
+        val items=CanyonDemo.trip().days.single().items
+        val model=TravelMapRenderModel(items.filterIsInstance<TripDayItem.VisitItem>().map { it.visit },
+            items.filterIsInstance<TripDayItem.MovementItem>().map { it.segment })
+        val timeline=TravelStoryTimeline.build(model)
+        val packs=kotlinx.coroutines.runBlocking {
+            if(cached) com.traveler.core.terrain.JourneyTerrain.load(context,model)
+            else listOf(context.assets.open("terrain/grand_canyon.terrain.json").use {
+                com.traveler.core.terrain.TerrainPack.read(it)
+            })
+        }
+        if(cached) check(packs.size==com.traveler.core.terrain.TerrainTilePlanner.plan(model).tiles.size && packs.size>12)
+        val scene=SceneGeometry(model,timeline,packs)
+        val dir=FilmDirection(timeline,null)
+        val duration=timeline.totalStoryDurationSeconds
+        val rgba=ByteBuffer.allocateDirect(w*h*4)
+        val image=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
+        val pixels=IntArray(w*h)
+        File(dest,"corridor.csv").printWriter().use { log ->
+            log.println("mode,frame,t,grids,ms")
+            for (film in listOf(false,true)) withPbuffer(w,h) {
+                val mode=if(film) "film" else "play"
+                val session=StreetMapSession(context,network=false,vectorOnly=true)
+                val renderer=TravelGlRenderer(context,scene,session,asyncMaps=!film)
+                renderer.filmExport=film
+                val flight=if(!film) null else FilmFlight(scene,w,h,30,ceil(duration*30).toInt(),
+                    { timeline.evaluateAtStoryTime(it.coerceIn(0f,duration)) },dir::shot,{})
+                renderer.flight=flight
+                try {
+                    renderer.initialize()
+                    fun draw(t:Float):Double {
+                        val state=timeline.evaluate(t)
+                        if(film) {
+                            renderer.flightIndex=flight!!.index(t*duration)
+                            renderer.filmShot=dir.shot(state,t*duration)
+                        }
+                        val start=System.nanoTime()
+                        renderer.render(w,h,state,true,1.0,w,h)
+                        rgba.rewind()
+                        GLES20.glReadPixels(0,0,w,h,GLES20.GL_RGBA,GLES20.GL_UNSIGNED_BYTE,rgba)
+                        val ms=(System.nanoTime()-start)/1e6
+                        check(GLES20.glGetError()==GLES20.GL_NO_ERROR)
+                        check((0 until w*h step 7919).map { rgba.getInt(it*4) }.distinct().size>3)
+                        return ms
+                    }
+                    fun ready(t:Float) {
+                        val end=System.nanoTime()+15_000_000_000L
+                        while(!renderer.mapFrameReady && System.nanoTime()<end) { Thread.sleep(16);draw(t) }
+                        check(renderer.mapFrameReady)
+                    }
+                    val count=if(capture) 5 else if(args.getString("sweep")=="1") 72 else 8
+                    draw(.30f)
+                    ready(.30f)
+                    repeat(count) { i ->
+                        val t=if(capture) listOf(.30f,.40f,.48f,.6f,.7f)[i] else .30f+.4f*i/(count-1)
+                        val elapsed=draw(t)
+                        log.println("$mode,$i,$t,${packs.size},$elapsed")
+                        if (capture) {
+                            ready(t)
+                            Thread.sleep(350)
+                            draw(t)
+                            val matrix=renderer.javaClass.getDeclaredField("matrix").apply { isAccessible=true }.get(renderer) as FloatArray
+                            File(dest,"$mode$i.txt").writeText(matrix.joinToString(","))
+                            rgba.rewind()
+                            image.copyPixelsFromBuffer(rgba)
+                            image.getPixels(pixels,0,w,0,0,w,h)
+                            image.setPixels(pixels,(h-1)*w,-w,0,0,w,h)
+                            File(dest,"$mode$i.png").outputStream().use { check(image.compress(Bitmap.CompressFormat.PNG,100,it)) }
+                        }
+                    }
+                } finally { renderer.release() }
+            }
+        }
+        image.recycle()
+    }
+
     private fun withPbuffer(w: Int, h: Int, draw: () -> Unit) {
         val display=EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
         assertTrue(EGL14.eglInitialize(display,IntArray(2),0,IntArray(2),1))

@@ -43,8 +43,8 @@ internal class GridVisibility(val rows: Int, val columns: Int) {
         return result
     }
 
-    fun measure(vertices: FloatBuffer) {
-        require(vertices.remaining() == (rows + 1) * (columns + 1) * 9)
+    fun measure(vertices: FloatBuffer, stride: Int = 9) {
+        require(stride >= 3 && vertices.remaining() == (rows + 1) * (columns + 1) * stride)
         var box = 0
         for (top in 0 until rows step BLOCK) for (left in 0 until columns step BLOCK) {
             for (axis in 0..2) {
@@ -52,7 +52,7 @@ internal class GridVisibility(val rows: Int, val columns: Int) {
                 boxes[box + axis + 3] = Float.NEGATIVE_INFINITY
             }
             for (r in top..top + BLOCK) for (c in left..left + BLOCK) {
-                val vertex = (r * (columns + 1) + c) * 9
+                val vertex = (r * (columns + 1) + c) * stride
                 for (axis in 0..2) {
                     val coord = vertices.get(vertex + axis)
                     val slot = box + axis
