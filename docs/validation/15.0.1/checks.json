@@ -1,0 +1,39 @@
+{
+  "applicationId": "com.traveler.threed.next",
+  "versionName": "15.0.1",
+  "versionCode": 121,
+  "previousCode": 120,
+  "signedReleaseCommit": "31ea368294a562dd49c63a7c334b89c9c3929231",
+  "unitTests": 592,
+  "lintErrors": 0,
+  "emulator": "Android 16 API 36 x86_64",
+  "unchangedRows": {
+    "trips": 1,
+    "visits": 5,
+    "movement_segments": 4,
+    "trip_media": 4,
+    "user_overrides": 0,
+    "photo_book_edits": 0,
+    "memory_commits": 0,
+    "journey_changes": 1,
+    "route_edits": 0
+  },
+  "unchangedMedia": 4,
+  "universal": "2b165d2ced41e519a8cf1e2c391fd97b926109d140946f151c9c0256e5a888b5",
+  "arm64-v8a": "b773e5465b369145e881ca01216b1b01520b96621d6fe9bb07448f7e80539ced",
+  "launchPrompt": "15.0.0 to 15.0.1",
+  "inAppDownloadSha256Matched": true,
+  "pendingAfterRestart": true,
+  "downloadedApkInstalledWithAdb": true,
+  "noRepeatAfterUpgrade": true,
+  "pngSha256": {
+    "home": "61433fdff3c26c20fcae21d0f529984771d1fad9f6c146aa977ec3026dcb9edb",
+    "diary": "fbcb0e4a3c88907748ba3aa7d6174501e305119fb081f2999a9b11b00540d6d5",
+    "export": "bb7d41f753b6b0abc7cc9b98673a59a9acca9256225bc2197b07df328ead1903",
+    "backup": "7bf664e5efb45640582c7dff703ab05c93d73d1170c5476ef9dacabf4a14b687",
+    "about": "30c9f17b7033b568e28f68683490b0a7650a09cefaf65067eea0f4e8237f409b",
+    "playback": "4455a3cbd85dc3a6339447cd9846b2910be3e156c71c12ae196f0c1bfe7c656f",
+    "notification": "406ef1d3d5c7db62798c080fa58f5d01c28132c678563cc4acc5c7a0f4799b9f",
+    "ready-to-install": "b4d1e98b407e99d5629c242357d10320618acd7448c32e023c38df85475f1bd4"
+  }
+}
