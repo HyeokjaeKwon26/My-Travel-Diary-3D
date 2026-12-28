@@ -1,32 +1,31 @@
 # My Travel Diary 3D
 
-**한국어** · [English](README.en.md) · Android 8.0 이상 · **14.0.0**
+**한국어** · [English](README.en.md) · Android 8.0 이상 · **15.0.0**
 
 휴대폰 사진이나 Google 지도 타임라인으로 여행 일기를 만드세요. 입체 지형 위에서 지나온 길을 다시 따라가고, 여러 여행에서 고른 사진을 한 권의 화보나 음악이 흐르는 영상으로 남길 수 있습니다.
 
-**[범용 APK 다운로드](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v14.0.0/My-Travel-Diary-3D-14.0.0-universal.apk)** · [ARM64용 APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v14.0.0/My-Travel-Diary-3D-14.0.0-arm64-v8a.apk) · [14.0.0 변경 사항](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v14.0.0) · [설치와 사용법](docs/INSTALLATION_3D.md) · [문제 신고](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
+**[범용 APK 다운로드](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v15.0.0/My-Travel-Diary-3D-15.0.0-universal.apk)** · [ARM64용 APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v15.0.0/My-Travel-Diary-3D-15.0.0-arm64-v8a.apk) · [15.0.0 변경 사항](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v15.0.0) · [설치와 사용법](docs/INSTALLATION_3D.md) · [문제 신고](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
 
 기종을 모르면 범용 APK를 선택하세요. 이미 3D를 사용 중이라면 앱을 지우지 말고 설치 화면에서 **업데이트**를 누르세요.
 
-<img src="docs/screenshots/14.0.0/playback.png" width="950" alt="3D 여정 재생" />
+<img src="docs/screenshots/15.0.0/playback.png" width="950" alt="3D 여정 재생" />
 
-*3D 14.0.0 여정 재생 화면* · [지도 자료와 해상도](docs/earth-surface.md)
+*3D 15.0.0 여정 재생 화면* · [지도 자료와 해상도](docs/earth-surface.md)
 
-## 14.0.0에서 달라진 점
+## 15.0.0에서 달라진 점
 
-- **충전 중 자동 백업**을 켜려면 **백업 → 자동 백업 설정**에서 폴더를 선택하세요. 앱이 변경된 여행을 저장하고 매주 원본과 백업을 대조합니다.
-- **영상 제작이 멈췄다면** 서재에서 **작업 → 완성본 확인 후 다시 시도**를 누르세요. 그 작업에서 만든 영상이 온전하면 그대로 사용합니다.
-- **파일명이나 일기 속 단어로 사진을 찾으세요.** 목록이 길면 입력을 잠시 멈췄을 때 검색합니다. 사진은 화면에 보이는 순서대로 썸네일을 불러옵니다. 서재를 불러오지 못하면 **다시 불러오기**를 누르세요.
-- **화면이 좁거나 글자가 크면** 서재의 작업과 백업 버튼이 각각 체크리스트와 구름 아이콘으로 바뀝니다. 재생 버튼 배치도 화면 너비에 맞춰 달라집니다.
-- **3D 지도**는 세계 지도 읽기와 그래픽 초기화를 동시에 진행하고, 지도 데이터가 준비되면 첫 상세 화면을 그립니다. **인터넷 상세 지도**를 켠 상태에서 재생을 멈추면 일시적인 통신 오류가 나도 지도를 움직일 필요 없이 다운로드를 다시 시도합니다.
+- **지도와 영상**에서 지명이 경로를 가리지 않도록 배치를 조정하고, 카메라가 확대될 때 경로가 잘리는 일을 줄였습니다.
+- **사진 취향**에서 선호하는 주제와 학습 강도를 선택하세요. 사진을 분석할 때 기기 상태에 맞춰 한 번에 처리하는 양을 조절합니다.
+- **장면 편집 → 이야기 자동 편집**에서 사진별 재생 시간을 제안받을 수 있습니다. 직접 지정한 시간은 유지됩니다.
+- **서재**에서 `장소:제주 여름 -카페`처럼 검색해 보세요. **사진책 → 더보기**에서 날짜별 사진을 자동으로 고르거나 인터넷 없이 열리는 HTML 파일로 저장할 수 있습니다.
+- **공개 전 위치 보호**에서 가릴 장소를 정한 뒤 경로 카드(PNG)를 확인하세요. 경로 모양으로 장소를 짐작할 수 있으며, 위치 가리기는 일반 영상에 적용되지 않습니다.
+- 자동 백업은 저장한 파일을 다시 읽어 여행과 사진, 영상 편집 정보를 확인합니다. HTML 사진책은 암호화되지 않으며, 여행 복원용으로는 사진 포함 백업을 따로 보관하세요.
 
-에뮬레이터에서 지도 준비부터 첫 화면까지 걸린 시간의 중앙값은 **1,406 → 1,227 ms**였습니다. 여행 1,000개의 서재를 처음 구성할 때 상세 조회는 **7,000회에서 504회**로 줄었습니다.
-
-[13.0.0과 비교한 검증 결과](docs/validation/14.0.0/README.md) · [이전 버전 검증 기록](docs/validation/13.0.0/README.md)
+[14.0.0과 비교한 검증 결과](docs/validation/15.0.0/README.md) · [실제 업데이트 알림](docs/validation/15.0.0/notification.png) · [이전 버전 검증 기록](docs/validation/14.0.0/README.md)
 
 <table>
 <tr><th width="33%">여행 서재</th><th width="33%">여행 일기</th><th width="33%">영상 제작 설정</th></tr>
-<tr><td valign="top"><img src="docs/screenshots/14.0.0/home.png" width="300" alt="여행 서재" /></td><td valign="top"><img src="docs/screenshots/14.0.0/diary.png" width="300" alt="여행 일기" /></td><td valign="top"><img src="docs/screenshots/14.0.0/export.png" width="300" alt="영상 제작 설정" /></td></tr>
+<tr><td valign="top"><img src="docs/screenshots/15.0.0/home.png" width="300" alt="여행 서재" /></td><td valign="top"><img src="docs/screenshots/15.0.0/diary.png" width="300" alt="여행 일기" /></td><td valign="top"><img src="docs/screenshots/15.0.0/export.png" width="300" alt="영상 제작 설정" /></td></tr>
 </table>
 
 ## 여행 일기 만들기
@@ -88,7 +87,7 @@
 
 <table>
 <tr><th width="50%">백업과 복원</th><th width="50%">앱 정보</th></tr>
-<tr><td valign="top"><img src="docs/screenshots/14.0.0/backup.png" width="300" alt="백업과 복원" /></td><td valign="top"><img src="docs/screenshots/14.0.0/about.png" width="300" alt="앱 정보" /></td></tr>
+<tr><td valign="top"><img src="docs/screenshots/15.0.0/backup.png" width="300" alt="백업과 복원" /></td><td valign="top"><img src="docs/screenshots/15.0.0/about.png" width="300" alt="앱 정보" /></td></tr>
 </table>
 
 1. 서재에서 **백업 → 자동 백업 설정 → 폴더 선택하고 켜기**를 누르세요. 선택한 폴더 아래 **MyTravelDiary-3D**에 저장하므로 2D와 3D의 백업이 섞이지 않습니다.

@@ -1,32 +1,31 @@
 # My Travel Diary 3D
 
-[한국어](README.md) · **English** · Android 8.0+ · **14.0.0**
+[한국어](README.md) · **English** · Android 8.0+ · **15.0.0**
 
 Build a travel diary from your phone's photos or Google Maps Timeline. Replay a route on 3D terrain, then gather photos from several trips into a PDF or a short film with music.
 
-**[Universal APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v14.0.0/My-Travel-Diary-3D-14.0.0-universal.apk)** · [ARM64 APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v14.0.0/My-Travel-Diary-3D-14.0.0-arm64-v8a.apk) · [Release notes](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v14.0.0) · [User guide](docs/INSTALLATION_3D.en.md) · [Report an issue](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
+**[Universal APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v15.0.0/My-Travel-Diary-3D-15.0.0-universal.apk)** · [ARM64 APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v15.0.0/My-Travel-Diary-3D-15.0.0-arm64-v8a.apk) · [Release notes](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v15.0.0) · [User guide](docs/INSTALLATION_3D.en.md) · [Report an issue](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
 
 Choose the universal APK if you are unsure which version fits your device. To update, keep your current 3D app installed and approve the update in Android.
 
-<img src="docs/screenshots/14.0.0/playback.png" width="950" alt="3D route playback" />
+<img src="docs/screenshots/15.0.0/playback.png" width="950" alt="3D route playback" />
 
-*3D route playback in 14.0.0* · [Map sources and resolution](docs/earth-surface.md)
+*3D route playback in 15.0.0* · [Map sources and resolution](docs/earth-surface.md)
 
-## What's new in 14.0.0
+## What's new in 15.0.0
 
-- **Back up trips while charging.** Pick a folder in **백업 → 자동 백업 설정**. The app saves changed trips and checks saved copies against the originals once a week. Automatic backup is off until you enable it.
-- **Recover a film after an interruption.** Open **작업 → 완성본 확인 후 다시 시도**. The app checks for a valid finished film from that job before starting another export.
-- **Find a photo.** Search by file name or diary text. Thumbnails load as you browse. On long lists, search waits for a pause in typing. The library shows when it is loading and lets you retry if it cannot read your trips.
-- **Use a small window or large text.** The library switches to a checklist icon for tasks and a cloud icon for backups when space is tight. Playback controls adapt to the available width.
-- **Replay a route.** The 3D renderer reads the world map while setting up graphics and waits for the map before requesting the first detailed view. With online detail enabled, the paused map can retry a temporary download failure without waiting for you to move the map.
+- **Replay a route.** Map labels make room for the route, and camera framing keeps more of the journey in view during zooms.
+- **Choose photos.** Set preferred subjects and the strength of your learned preferences. The app adjusts the photo analysis workload as device conditions change.
+- **Edit a film.** Open **장면 편집 → 이야기 자동 편집** for suggested timings. Photos with durations you set keep their timing.
+- **Find a trip.** Try `장소:제주 여름 -카페` to look for summer trips in Jeju and exclude café matches. In **사진책 → 더보기**, choose photos by day or save a book as an offline HTML file.
+- **Share a route card.** Preview a PNG with sensitive stretches removed. Someone may still recognize the route by its shape. These settings do not apply to MP4 exports.
+- **Check your backup.** Scheduled backups read back saved files to check trips, photos and film edits. HTML books are unencrypted. Keep a separate backup with photos for restoring trips.
 
-On the test emulator, median time from map setup to the first frame went from **1,406 to 1,227 ms**. Loading 1,000 trips into an uncached library required **504 detail queries**, down from **7,000**.
-
-[Compare 14.0.0 with 13.0.0](docs/validation/14.0.0/README.md) · [Earlier tests](docs/validation/13.0.0/README.md)
+[Compare 15.0.0 with 14.0.0](docs/validation/15.0.0/README.md) · [Update prompt](docs/validation/15.0.0/notification.png) · [Earlier tests](docs/validation/14.0.0/README.md)
 
 <table>
 <tr><th width="33%">Trip library</th><th width="33%">Travel diary</th><th width="33%">Video settings</th></tr>
-<tr><td valign="top"><img src="docs/screenshots/14.0.0/home.png" width="300" alt="Trip library" /></td><td valign="top"><img src="docs/screenshots/14.0.0/diary.png" width="300" alt="Travel diary" /></td><td valign="top"><img src="docs/screenshots/14.0.0/export.png" width="300" alt="Video settings" /></td></tr>
+<tr><td valign="top"><img src="docs/screenshots/15.0.0/home.png" width="300" alt="Trip library" /></td><td valign="top"><img src="docs/screenshots/15.0.0/diary.png" width="300" alt="Travel diary" /></td><td valign="top"><img src="docs/screenshots/15.0.0/export.png" width="300" alt="Video settings" /></td></tr>
 </table>
 
 ## Create a diary
@@ -88,7 +87,7 @@ The retrospective uses local photo classifications and trip statistics. Edit a p
 
 <table>
 <tr><th width="50%">Backup and recovery</th><th width="50%">App information</th></tr>
-<tr><td valign="top"><img src="docs/screenshots/14.0.0/backup.png" width="300" alt="Backup and recovery" /></td><td valign="top"><img src="docs/screenshots/14.0.0/about.png" width="300" alt="App information" /></td></tr>
+<tr><td valign="top"><img src="docs/screenshots/15.0.0/backup.png" width="300" alt="Backup and recovery" /></td><td valign="top"><img src="docs/screenshots/15.0.0/about.png" width="300" alt="App information" /></td></tr>
 </table>
 
 1. In the library, open **백업 → 자동 백업 설정 → 폴더 선택하고 켜기**. Choose a folder you control. The app keeps its backups in **MyTravelDiary-3D**, separate from the other edition.
