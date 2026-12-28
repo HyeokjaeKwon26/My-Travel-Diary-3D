@@ -29,7 +29,7 @@ enum class MapMotion(val label: String, val hint: String) {
 
 internal fun mixProgress(elapsed: Long, duration: Long): Float {
     val t = (elapsed.toFloat()/duration.coerceAtLeast(1L)).coerceIn(0f,1f)
-    return t*t*(3f-2f*t)
+    return (t*t*t*(10f+t*(6f*t-15f))).coerceIn(0f,1f)
 }
 
 /** Stop the level from bouncing at a tile boundary. Never exceed the visible request cap. */

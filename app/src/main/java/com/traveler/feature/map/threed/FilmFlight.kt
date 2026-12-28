@@ -44,7 +44,7 @@ internal class FilmFlight(
             channels[1][i] = p.y
             channels[2][i] = p.z
             channels[3][i] = p.length()
-            channels[4][i] = ln(frame.distance)
+            channels[4][i] = ln(frame.distance*com.traveler.feature.video.journeyFraming(state))
             val lead = if (state.currentSegment == null || state.isRecordingGap) Vec3(0.0,0.0,0.0)
                 else scene.motion(state).forward * (.075*sin(PI*shot.phase))
             channels[5][i] = lead.x

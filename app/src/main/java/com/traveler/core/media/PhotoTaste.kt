@@ -10,8 +10,25 @@ internal object PhotoTaste {
     private fun prefs(c: Context) = c.getSharedPreferences("photo_taste_v1", Context.MODE_PRIVATE)
     fun chosen(c: Context) = prefs(c).getStringSet("chosen", emptySet()).orEmpty().intersect(categories.keys)
     fun learns(c: Context) = prefs(c).getBoolean("learn", true)
-    fun set(c: Context, picked: Set<String>, learn: Boolean) {
-        prefs(c).edit().putStringSet("chosen", picked.toSet()).putBoolean("learn", learn).apply()
+    fun avoided(c:Context)=prefs(c).getStringSet("avoid",emptySet()).orEmpty().intersect(categories.keys)-chosen(c)
+    fun influence(c:Context)=prefs(c).getInt("influence",100).coerceIn(0,100)
+    fun set(c: Context, picked: Set<String>, learn: Boolean, avoid:Set<String> = emptySet(), influence:Int=100) {
+        prefs(c).edit().putStringSet("chosen",picked.intersect(categories.keys))
+            .putStringSet("avoid",avoid.intersect(categories.keys)-picked)
+            .putInt("influence",influence.coerceIn(0,100)).putBoolean("learn",learn).apply()
+    }
+    // Explicit preferences survive turning off learning. Shrink only learned signals.
+    fun personalize(picks:Set<String>, avoid:Set<String>, learned:Map<String,Int>, strength:Int):Map<String,Int> {
+        val result=learned.mapValues { (_,v)->v*strength.coerceIn(0,100)/100 }.toMutableMap()
+        for (key in categories.keys) {
+            val signal=result[key] ?: 0
+            result[key]=when (key) {
+                in picks -> (135+signal).coerceIn(45,260)
+                in avoid -> (-110+signal).coerceIn(-135,-45)
+                else -> signal.coerceIn(-135,260)
+            }
+        }
+        return result.filterValues { it!=0 }
     }
     fun clear(c: Context) { prefs(c).edit().clear().putBoolean("learn", false).apply() }
     // Generic on-device topic labels only. Never persist a face, landmark name or URI as a preference.
@@ -69,18 +86,21 @@ internal object PhotoTaste {
             ((base[key] ?: 0) + explicit*45).coerceIn(-135,260)
         }.filterValues { it!=0 }
     }
-    fun read(c: Context): Map<String, Int> {
+    fun learned(c:Context):Map<String,Int> {
+        if (!learns(c)) return emptyMap()
+        val snapshot=prefs(c).all
         val hidden = TripTrash.ids(c).map(TripMediaFiles::hash).toSet()
-        val votes = if (!learns(c)) emptyList() else prefs(c).all.mapNotNull { (key, value) ->
+        val votes = snapshot.mapNotNull { (key, value) ->
             if (key.startsWith("vote/") && key.split('/').getOrNull(1) !in hidden) value as? String else null
         }
-        val feedback=if(!learns(c)) emptyList() else prefs(c).all.mapNotNull { (key,value) ->
+        val feedback=snapshot.mapNotNull { (key,value) ->
             if(key.startsWith("hint/") && key.split('/').getOrNull(1) !in hidden) value as? String else null
         }
-        val topicVotes=if (!learns(c)) emptyList() else prefs(c).all.flatMap { (key,v) ->
+        val topicVotes=snapshot.flatMap { (key,v) ->
             if (key.startsWith("topics/") && key.split('/').getOrNull(1) !in hidden)
                 (v as? Set<*>)?.filterIsInstance<String>().orEmpty() else emptyList()
         }
-        return combine(chosen(c),votes,feedback)+topicWeights(topicVotes)
+        return combine(emptySet(),votes,feedback)+topicWeights(topicVotes)
     }
+    fun read(c:Context)=personalize(chosen(c),avoided(c),learned(c),influence(c))
 }

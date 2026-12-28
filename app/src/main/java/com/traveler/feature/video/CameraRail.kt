@@ -31,11 +31,30 @@ internal object CameraRail {
     // Anticipate the next wide view, rather than diving toward a short intermediate stop.
     // The envelope is in log scale and can only widen a shot, never crop the recorded route.
     fun zoom(samples: DoubleArray, fps: Int): DoubleArray {
-        val safe = samples.copyOf()
+        require(fps>0)
+        if (samples.size<2) return samples.copyOf()
+        val padded=samples.copyOf()
         val maxStep = ln(2.0) * 1.35 / fps
-        for (i in 1 until safe.size) safe[i] = max(safe[i], safe[i-1] - maxStep)
-        for (i in safe.lastIndex-1 downTo 0) safe[i] = max(safe[i], safe[i+1] - maxStep)
-        return smooth(safe, fps, .31)
+        // A symmetric blur rounds narrow peaks below the required field of view.
+        // Lift only the undershooting knots, then rebuild the bounded-speed rail.
+        for (pass in 0..3) {
+            for (i in 1 until padded.size) padded[i] = max(padded[i], padded[i-1] - maxStep)
+            for (i in padded.lastIndex-1 downTo 0) padded[i] = max(padded[i], padded[i+1] - maxStep)
+            val rail=smooth(padded,fps,.31)
+            var missing=0.0
+            for (i in samples.indices) {
+                val error=samples[i]-rail[i]
+                if (error>0) {
+                    padded[i]+=error
+                    missing=max(missing,error)
+                }
+            }
+            if (missing<1e-7 || pass==3) {
+                if (missing>0) for (i in rail.indices) rail[i]+=missing
+                return rail
+            }
+        }
+        error("Unreachable")
     }
 
     fun ease(x: Double): Double {

@@ -94,7 +94,7 @@ internal fun PhotoBookScreen(book: PhotoBook, initialChapter: String? = null, on
                 Text(book.title, Modifier.weight(1f), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 TextButton(onClick = { editorOpen = true }) { Text("편집", color = fern) }
                 TextButton(onClick = { indexOpen = true }) { Text("목차", color = fern) }
-                TextButton(onClick = { exportOpen = true }) { Text("PDF 저장", color = fern) }
+                BookTools(book,{ exportOpen=true },onSave)
             }
         }
         if (book.subtitle.isNotBlank()) Text(book.subtitle, Modifier.padding(horizontal = 20.dp, vertical = 4.dp),

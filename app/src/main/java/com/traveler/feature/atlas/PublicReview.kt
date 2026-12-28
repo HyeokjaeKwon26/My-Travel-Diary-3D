@@ -62,6 +62,7 @@ import kotlinx.coroutines.withContext
                         }
                         Text("다음 화면에서 공개할 사진만 선택하세요. 지도, 지명, 촬영 정보는 저장하지 않습니다. 사진 속 얼굴과 글자는 직접 확인해 주세요.")
                     }
+                    result?.first?.let { policy -> item { PublicCard(policy) } }
                     if (result?.first?.choices?.isNotEmpty()==true) item { Text("추가로 가릴 장소") }
                     itemsIndexed(result?.first?.choices.orEmpty(),key={ _, stop -> stop.id }) { i, stop ->
                         val on=stop.id in omitted

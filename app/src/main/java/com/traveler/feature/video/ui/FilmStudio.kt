@@ -243,6 +243,19 @@ internal fun FilmStudio(trip: Trip, source: TravelMapRenderModel, profile: Story
                             }
                         }
                         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        val proposal=remember(plan) { plan.storyDraft() }
+                        if (proposal.timed>0) {
+                            Surface(shape=RoundedCornerShape(14.dp),color=Atlas.pine.copy(alpha=.07f)) {
+                                Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                                    Text("이야기 자동 편집 · ${proposal.chapters}개 구간",fontWeight=FontWeight.SemiBold)
+                                    Text("이동은 짧게, 인물과 대표 사진은 길게 보여 줍니다. 사진 순서와 직접 정한 시간, 동영상은 유지합니다.",
+                                        style=MaterialTheme.typography.bodySmall)
+                                    TextButton(enabled=!loading,onClick={ focus=null; update(proposal.edit) }) {
+                                        Text("사진 ${proposal.timed}장에 적용해 보기")
+                                    }
+                                }
+                            }
+                        }
                         ReviewPanel(findings,plan,time,!loading,toBook,{ toBook=it },{ second,repeat ->
                             controls.reset()
                             seek(second)

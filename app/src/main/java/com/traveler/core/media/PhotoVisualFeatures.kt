@@ -19,7 +19,8 @@ data class PhotoVisualFeatures(val hash: Long, val sharpness: Float, val exposur
     val landmarkScreened: Boolean = false,
     val regionalLabel: String? = null,
     val regionalScore: Float = 0f,
-    val geographicHint: Boolean = false
+    val geographicHint: Boolean = false,
+    val sceneStatus: SceneStatus = SceneStatus.LEGACY
 ) {
     val qualityScore: Int get() = (min(1f, sharpness / 900f)*240 + exposure*120 + composition*60).toInt() + portraitBonus
     fun similar(other: PhotoVisualFeatures): Boolean = java.lang.Long.bitCount(hash xor other.hash) <= 6 &&

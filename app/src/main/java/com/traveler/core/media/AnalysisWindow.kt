@@ -27,6 +27,31 @@ internal enum class FramePolicy { SERIAL, PIPELINE, PREFETCH;
     }
 }
 
+/** Sample phone conditions only at drained boundaries. No in-flight task changes
+ * owner on a thermal transition, and order is preserved across windows. */
+internal suspend fun <T:Any> adaptiveAnalysis(
+    indices:List<Int>,read:(Int)->T,release:(T)->Unit,initial:FramePolicy,
+    sample:()->FramePolicy, activate:(FramePolicy)->Unit,consume:suspend (Int,T)->Unit
+) {
+    var start=0
+    var active=initial
+    var cool=0
+    while (start<indices.size) {
+        currentCoroutineContext().ensureActive()
+        if (start>0) {
+            val next=sample()
+            when {
+                next.ordinal<=active.ordinal -> { active=next; cool=0 }
+                ++cool>=2 -> { active=FramePolicy.entries[active.ordinal+1]; cool=0 }
+            }
+        }
+        activate(active)
+        val end=minOf(indices.size,start+if (active==FramePolicy.SERIAL) 16 else 48)
+        analyzeWindow(indices.subList(start,end),read,release,active,consume)
+        start=end
+    }
+}
+
 /** The consumer or the cancelled channel owns the input frame, never both. */
 internal suspend fun <T : Any> analyzeWindow(
     indices: List<Int>,

@@ -45,6 +45,16 @@ internal fun PartsBook.validateForRestore() {
     }
 }
 
+/** Exercise the actual import transformations before publishing the receipt
+ * or creating staging files. This preflight has no database or disk side effects. */
+internal fun PartsBook.rehearseRestore(id:String) {
+    val mapped=PortableTripArchive.remap(manifest.trip,id)
+    TripArchive.validate(mapped)
+    val expected=manifest.media.mapTo(HashSet()) { "$id:${it.id}" }
+    require(mapped.allMedia().mapTo(HashSet()) { it.id }==expected)
+    com.traveler.feature.video.remapDrafts(manifest.movieDrafts,id)
+}
+
 /** Rotation applies only to a verified mismatch in a file already on disk. */
 internal class DamagedStoredPart : IOException("기존 분할 백업이 손상되었습니다. 이전 파일은 유지됩니다.")
 internal data class FolderCopy(val name:String,val title:String,val photos:Int,val size:Long)
@@ -166,6 +176,8 @@ internal class FolderArchive(private val c:Context,private val root:Uri,
             }
             store(name,key,metaLimit){bytes.inputStream()}
             currentCoroutineContext().ensureActive()
+            // Re-open the provider's persisted manifest, not our in-memory object.
+            book(name).rehearseRestore(UUID.randomUUID().toString())
             BackupCatalog.recordZip(c,resolved,drafts,
                 BackupReceipt(root.toString(), key, System.currentTimeMillis(), packed.size, total, name), packed)
             name
@@ -204,6 +216,7 @@ internal class FolderArchive(private val c:Context,private val root:Uri,
     suspend fun verify(name:String,progress:suspend (Int,Int)->Unit) = withContext(Dispatchers.IO) {
         refresh()
         val doc=book(name)
+        doc.rehearseRestore(UUID.randomUUID().toString())
         doc.manifest.media.forEachIndexed { index,packed ->
             currentCoroutineContext().ensureActive()
             checkFile(doc,packed,null)
@@ -218,6 +231,7 @@ internal class FolderArchive(private val c:Context,private val root:Uri,
             if(repo.getTripById(restoreId)!=null) return@withLock restoreId
             refresh()
             val doc=book(name)
+            doc.rehearseRestore(restoreId)
             val rootDir=TripMediaFiles.root(c)
             val filesById=doc.manifest.media.associateBy { it.id }
             val transfer=RestoreFiles(c,restoreId)

@@ -67,7 +67,7 @@ import java.util.Date
                     }
                     HorizontalDivider()
                 }
-                Text("휴지통을 제외한 모든 여행이 대상입니다. 하루에 한 번 충전 중 변경된 여행을 저장하고 일주일마다 사진 원본과 백업을 대조합니다. 기기 상태에 따라 실행이 늦어질 수 있습니다.")
+                Text("휴지통을 제외한 모든 여행이 대상입니다. 하루에 한 번 충전 중 변경된 여행을 저장하고 복원할 여행과 영상 편집 정보의 구조를 확인합니다. 일주일마다 사진 원본과 백업을 대조합니다. 기기 상태에 따라 실행이 늦어질 수 있습니다.")
                 Text("선택한 폴더 아래 ${AutomaticBackup.name(c)}에 사진과 위치를 암호화 없이 저장합니다. 클라우드 폴더에는 원본이 업로드될 수 있습니다. 같은 기기에만 저장하면 분실에 대비할 수 없습니다.",
                     style = MaterialTheme.typography.bodySmall)
                 Row(verticalAlignment = Alignment.CenterVertically) {

@@ -27,6 +27,7 @@ class ResponsiveLibraryAndroidTest {
         }
         compose.onNodeWithContentDescription("앱 정보").performClick()
         compose.onNodeWithText("이번 버전에서 달라진 점").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("사진 분석 중 기기 상태",substring=true).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("이 기기의 성능 기록").performScrollTo().performClick()
         compose.onNodeWithText("업데이트 확인").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(1, checks) }

@@ -337,15 +337,26 @@ class StreetMapSession(context:Context,private val network:Boolean=false,
                 x+=round((w.left+w.right)/2-(x+.5/n))
                 val left=((x-w.left)/(w.right-w.left)*width).toFloat()
                 val top=((region.y/n-w.top)/(w.bottom-w.top)*height).toFloat()
-                val sideX=(width/(n*(w.right-w.left))).toFloat()
-                val sideY=(height/(n*(w.bottom-w.top))).toFloat()
+                // Evaluate both sides in double precision. Adjacent cells must use
+                // exactly the same boundary even across the world wrap.
+                val right=((x+1/n-w.left)/(w.right-w.left)*width).toFloat()
+                val bottom=(((region.y+1)/n-w.top)/(w.bottom-w.top)*height).toFloat()
+                val dst=RectF(left,top,right,bottom)
                 val factor=1 shl (region.z-source.z)
-                val step=256f/factor
-                val sx=(region.x-source.x*factor)*step
-                val sy=(region.y-source.y*factor)*step
-                val src=Rect(sx.toInt(),sy.toInt(),ceil(sx+step).toInt(),ceil(sy+step).toInt())
                 paint.alpha=alpha
-                canvas.drawBitmap(bitmap,src,RectF(left,top,left+sideX,top+sideY),paint)
+                if (factor==1) canvas.drawBitmap(bitmap,null,dst,paint)
+                else {
+                    // A distant parent can supply less than one texel per child.
+                    // Let bilinear filtering sample both sides of the child cut.
+                    val save=canvas.save()
+                    canvas.clipRect(dst)
+                    val dx=dst.width(); val dy=dst.height()
+                    val l=left-(region.x-source.x*factor)*dx
+                    val t=top-(region.y-source.y*factor)*dy
+                    dst.set(l,t,l+dx*factor,t+dy*factor)
+                    canvas.drawBitmap(bitmap,null,dst,paint)
+                    canvas.restoreToCount(save)
+                }
             }
             for (tile in plan.tiles) {
                 val exact = tile in bitmaps

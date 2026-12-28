@@ -6,7 +6,7 @@ import com.traveler.core.media.allMedia
 import com.traveler.core.model.*
 
 /** Stricter than the manual "photos only" workflow. The editor can only see eligible frames. */
-internal class PublicAreas(trip: Trip, excluded: Set<String> = emptySet(), private val radius: Int = 500) {
+internal class PublicAreas(private val trip: Trip, excluded: Set<String> = emptySet(), private val radius: Int = 500) {
     private val stops = trip.days.flatMap { it.items }.mapNotNull {
         when (it) {
             is TripDayItem.VisitItem -> it.visit
@@ -26,6 +26,13 @@ internal class PublicAreas(trip: Trip, excluded: Set<String> = emptySet(), priva
     }.ifEmpty { trip.allMedia().sortedBy { it.timestampEpochMs }.mapNotNull { it.location } }
     private val centers = (listOfNotNull(bounds.firstOrNull(), bounds.lastOrNull()) +
         stops.filter { it.id in excluded || shield.hidden(it) }.map { it.location }).distinct()
+    fun route():PublicRoute {
+        val paths=trip.days.asSequence().flatMap { it.items.asSequence() }.mapNotNull {
+            val leg=(it as? TripDayItem.MovementItem)?.segment ?: return@mapNotNull null
+            if (leg.isRecordingGap) null else leg.simplifiedPoints.ifEmpty { listOf(leg.startPoint,leg.endPoint) }
+        }
+        return PublicRoute.build(paths,centers,radius)
+    }
     private fun near(point: GeoPoint): Boolean = centers.isEmpty() || centers.any {
         val d = GeodesicUtils.distanceMeters(it, point)
         !d.isFinite() || d <= radius

@@ -17,6 +17,33 @@ internal class MemoryQuery(query: String, private val today: LocalDate) {
         for (raw in phrase.split(space).filter { it.isNotBlank() }.take(64)) {
             // Keep whole nouns such as 노을, 가을 and 대만. Only strip short forms if
             // the remaining syllable is itself a known query (e.g. 봄에).
+            val field=raw.substringBefore(':',"")
+            val word=raw.substringAfter(':',"")
+            val dates=if (".." in raw) raw.split("..",limit=2) else emptyList()
+            val first=if (dates.size==2) runCatching { LocalDate.parse(dates.first()) }.getOrNull() else null
+            val last=if (dates.size==2) runCatching { LocalDate.parse(dates.last()) }.getOrNull() else null
+            when {
+                raw.startsWith("-") && raw.length>1 -> {
+                    val omit=raw.drop(1)
+                    predicates += { d -> !d.containsTerm(omit) }
+                    interpretation += "$omit 제외"
+                    continue
+                }
+                first!=null && last!=null -> {
+                    predicates += { d -> d.date?.let { it in first..last } ?: false }
+                    interpretation += "$first – $last"
+                    continue
+                }
+                word.isNotBlank() && field in setOf("장소","place","제목","title","일기","note") -> {
+                    predicates += { d -> when (field) {
+                        "장소","place" -> d.chapter.places.any { word in it.normalizeSearch() }
+                        "제목","title" -> d.hasTitle(word)
+                        else -> word in d.chapter.edit.note.normalizeSearch()
+                    } }
+                    interpretation += "$field · $word"
+                    continue
+                }
+            }
             val base = raw.replace(particle, "")
             val token = when {
                 raw in synonyms || raw in seasons || raw in filler -> raw
@@ -104,8 +131,8 @@ internal fun ShelfDay.anniversaryDistance(today:LocalDate): Int {
     }
 }
 
-internal fun ShelfIndex.rediscover(today:LocalDate): List<ShelfDay> {
-    return days.asSequence().filter { it.mediaCount>0 && it.anniversaryDistance(today)<=14 }
+internal fun ShelfIndex.rediscover(today:LocalDate, excluded:Set<String> = emptySet()): List<ShelfDay> {
+    return days.asSequence().filter { it.tripId !in excluded && it.mediaCount>0 && it.anniversaryDistance(today)<=14 }
         .sortedWith(compareBy<ShelfDay> { it.anniversaryDistance(today) }
             .thenByDescending { it.starred }.thenByDescending { it.written }.thenBy { it.id })
         .distinctBy { it.tripId }.take(6).toList()

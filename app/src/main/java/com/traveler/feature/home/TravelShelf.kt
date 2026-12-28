@@ -39,6 +39,16 @@ internal data class ShelfDay(
     val year = chapter.key.takeIf { chapter.dayNumber != null }?.substringBefore('-')
     @kotlinx.serialization.Transient val date = if (year==null) null else runCatching { java.time.LocalDate.parse(chapter.key) }.getOrNull()
     internal fun containsTerm(term:String) = term in searchText
+    internal fun hasTitle(word:String):Boolean {
+        // The index starts with trip and book titles. A fallback place heading
+        // is searchable as a place, but was never an authored chapter title.
+        val title=normalized(tripTitle)
+        if (word in title || word in normalized(chapter.edit.title)) return true
+        val start=title.length+1
+        if (!searchText.startsWith(title+"\n")) return false
+        val end=searchText.indexOf('\n',start).let { if(it<0) searchText.length else it }
+        return searchText.indexOf(word,start).let { it>=start && it+word.length<=end }
+    }
     val written = chapter.edit.note.isNotBlank() || chapter.edit.title.isNotBlank()
 
     fun matches(words: List<String>, selectedYear: String?, filter: ShelfFilter): Boolean {

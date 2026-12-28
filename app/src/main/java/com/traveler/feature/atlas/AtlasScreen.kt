@@ -220,18 +220,34 @@ private fun TasteDialog(close:()->Unit, updated:()->Unit) {
     val context=LocalContext.current
     var picks by remember { mutableStateOf(PhotoTaste.chosen(context)) }
     var learn by remember { mutableStateOf(PhotoTaste.learns(context)) }
-    val profile = remember { PhotoTaste.read(context) }
+    var avoid by remember { mutableStateOf(PhotoTaste.avoided(context)) }
+    var strength by remember { mutableIntStateOf(PhotoTaste.influence(context)) }
+    val learned=remember { PhotoTaste.learned(context) }
+    val profile=remember(picks,avoid,strength,learn) {
+        PhotoTaste.personalize(picks,avoid,if(learn) learned else emptyMap(),strength)
+    }
     AlertDialog(onDismissRequest=close,title={ Text("사진 취향") },text={
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Text("여정 재생, 자동 영상과 화보 추천에서 더 자주 보고 싶은 주제를 골라 보세요. 직접 편집한 장면은 유지됩니다.")
             FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 PhotoTaste.categories.forEach { (id,name) ->
-                    FilterChip(id in picks,{ picks=if(id in picks) picks-id else picks+id },{Text(name)})
+                    FilterChip(id in picks,{ picks=if(id in picks) picks-id else picks+id; avoid=avoid-id },{Text(name)})
+                }
+            }
+            Text("덜 보고 싶은 주제",style=MaterialTheme.typography.titleSmall)
+            FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                PhotoTaste.categories.forEach { (id,name) ->
+                    FilterChip(id in avoid,{ avoid=if(id in avoid) avoid-id else avoid+id; picks=picks-id },{Text(name)})
                 }
             }
             Row(verticalAlignment=Alignment.CenterVertically) {
                 Text("대표 사진과 더 자주·덜 자주 선택에서 배우기",Modifier.weight(1f))
                 Switch(learn,{learn=it})
+            }
+            if (learn) {
+                Text("학습한 취향 반영 · $strength%",style=MaterialTheme.typography.titleSmall)
+                Slider(value=strength.toFloat(),onValueChange={ strength=it.toInt() },valueRange=0f..100f,steps=3)
+                Text("0%에서는 직접 고른 주제만 반영합니다. 대표 사진은 항상 우선합니다.",fontSize=13.sp)
             }
             Text("이 기기에 사진 주제만 기록합니다. 변경 내용은 여행을 다시 열 때 반영됩니다.",fontSize=13.sp,color=Atlas.secondary)
             val more=profile.filterValues { it>0 }.keys.mapNotNull(PhotoTaste.categories::get)
@@ -240,6 +256,6 @@ private fun TasteDialog(close:()->Unit, updated:()->Unit) {
             if(less.isNotEmpty()) Text("덜 추천   "+less.joinToString(" · "),fontSize=13.sp)
             TextButton({ PhotoTaste.clear(context); updated() }) { Text("취향 기록 지우고 학습 끄기") }
         }
-    },confirmButton={Button({PhotoTaste.set(context,picks,learn);updated()}) {Text("적용")}},
+    },confirmButton={Button({PhotoTaste.set(context,picks,learn,avoid,strength);updated()}) {Text("적용")}},
         dismissButton={TextButton(close) {Text("취소")}})
 }

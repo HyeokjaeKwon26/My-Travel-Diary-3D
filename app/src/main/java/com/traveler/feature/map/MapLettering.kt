@@ -24,8 +24,14 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
     private val retained = HashSet<String>()
     private val occupied = ArrayList<RectF>()
     private val point = FloatArray(2)
-    private val pathX = FloatArray(65)
-    private val pathY = FloatArray(65)
+    private val route=ScreenRouteIndex()
+    private data class Caption(val text:String,val bitmap:Bitmap,val rect:RectF,val x:Float,val y:Float)
+    private var previous=ArrayList<Caption>(10)
+    private var batch=ArrayList<Caption>(10)
+    private var lastWidth=0
+    private var lastHeight=0
+    private var lastProgress=0f
+    private var lastVisits: Any?=null
     private val boxes = RectF()
     private val sprites = object : android.util.LruCache<String,Bitmap>(1536) {
         override fun sizeOf(key: String, value: Bitmap) = max(1,value.allocationByteCount/1024)
@@ -124,11 +130,18 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
                center: GeoPoint, latRadius: Double, lonRadius: Double, film: Boolean, symbols: Boolean,
                project: (GeoPoint,FloatArray)->Boolean, draw: (Bitmap,RectF)->Unit, diary: DiaryJourney? = null) {
         // Hysteresis only within a prominence band, never displace a more important city.
+        val progress=state?.progress ?: -1f
+        if (lastWidth!=w || lastHeight!=h || model.visits!==lastVisits ||
+            progress<lastProgress || progress-lastProgress>.055f) {
+            previous.clear()
+            names.clear()
+        }
+        lastProgress=progress; lastWidth=w; lastHeight=h; lastVisits=model.visits
         retained.clear()
         retained.addAll(names)
         names.clear()
         if (state?.isTitleCardActive == true || state?.isEndCardActive == true ||
-            state?.isRecordingGap==true || min(w,h)<100) return
+            state?.isRecordingGap==true || min(w,h)<100) { previous.clear(); return }
         val u = min(w,h)/360f
         val wide = w>h*1.4f
         val top = if (film) 50f else if (state==null) 26f else if (wide) 65f else 77f
@@ -148,20 +161,16 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
             occupied.add(RectF(x-34*u,y-34*u,x+34*u,y+30*u))
         }
         val points = state?.currentSegment?.simplifiedPoints
-        var n=0
-        if (points!=null && points.isNotEmpty()) {
-            val samples=min(65,points.size)
-            for (i in 0 until samples) {
-                val p=points[(i.toLong()*points.lastIndex/max(1,samples-1)).toInt()]
-                if (visible(p)) { pathX[n]=point[0]; pathY[n]=point[1]; n++ }
-            }
+        route.reset(w,h)
+        if (points!=null) for (p in points) {
+            if (project(p,point)) route.add(point[0],point[1]) else route.gap()
         }
+        var self:RectF?=null
         fun free(l: Float,t: Float,r: Float,b: Float): Boolean {
             if (l<6*u || t<top*u || r>w-6*u || b>h-bottom*u) return false
             boxes.set(l-4*u,t-3*u,r+4*u,b+3*u)
-            for (other in occupied) if (RectF.intersects(other,boxes)) return false
-            for (i in 0 until n) if (boxes.contains(pathX[i],pathY[i])) return false
-            return true
+            for (other in occupied) if (other!==self && RectF.intersects(other,boxes)) return false
+            return !route.intersects(boxes.left,boxes.top,boxes.right,boxes.bottom)
         }
         fun place(text: String,kind: Kind,x: Float,y: Float): Boolean {
             if (text in names || text.isBlank()) return false
@@ -172,9 +181,7 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
             var left=if (stop) (x-width/2).coerceIn(6*u,max(6*u,w-width-6*u)) else x-7*u
             var edge=if (stop) y-(if (symbols) 42 else 11)*u-height else y-height*.5f
             if (pins.isNotEmpty()) {
-                val chosen = diaryCaption(x,y,width,height,w.toFloat(),u,stop,symbols,pins,::free) ?: return false
-                left = chosen.left
-                edge = chosen.top
+                diaryCaption(x,y,width,height,w.toFloat(),u,stop,symbols,pins,::free) ?: return false
             } else if (!free(left,edge,left+width,edge+height)) {
                 if (!stop) return false
                 edge=y+11*u
@@ -189,9 +196,9 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
                     }
                 }
             }
-            occupied += RectF(boxes)
-            boxes.set(left,edge,left+width,edge+height)
-            draw(b,boxes)
+            val rect=RectF(boxes)
+            occupied += rect
+            batch.add(Caption(text,b,rect,x,y))
             names.add(text)
             return true
         }
@@ -228,10 +235,10 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
         }
         val nearby=window.around(center,latRadius,lonRadius)
         // Keep previous labels ahead of new rivals within each band while panning.
-        for (band in 2 downTo 0) for (known in 1 downTo 0) for (place in nearby) {
+        bands@ for (band in 2 downTo 0) for (known in 1 downTo 0) for (place in nearby) {
             if (place.rank.let { if (it>=165) 2 else if (it>=110) 1 else 0 } != band) continue
             if ((place.text in retained) != (known==1)) continue
-            if (names.size>=maxNames) return
+            if (names.size>=maxNames) break@bands
             if (!visible(place.point) || names.any { it.substringBefore(" · ")==place.text ||
                     it.substringAfter(" · ")==place.text }) continue
             val x=point[0];val y=point[1]
@@ -241,5 +248,22 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
             val kind=if (place.peak) Kind.PEAK else if (place.rank>=165) Kind.CAPITAL else Kind.TOWN
             place(place.text,kind,x,y)
         }
+        // Reserve the full greedy set first. Reusing an offset can never evict a later name.
+        for (item in batch) {
+            val rect=item.rect
+            val old=previous.firstOrNull { it.text==item.text && it.bitmap===item.bitmap }
+            if (old!=null && abs(old.x-item.x)<36*u && abs(old.y-item.y)<36*u) {
+                val l=old.rect.left+(item.x-old.x)
+                val t=old.rect.top+(item.y-old.y)
+                val r=l+rect.width(); val b=t+rect.height()
+                self=rect
+                if ((abs(l-rect.left)>.02f || abs(t-rect.top)>.02f) &&
+                    pins.none { it.intersects(l,t,r,b) } && free(l+4*u,t+3*u,r-4*u,b-3*u)) rect.set(boxes)
+                self=null
+            }
+            boxes.set(rect); boxes.inset(4*u,3*u)
+            draw(item.bitmap,boxes)
+        }
+        val tmp=previous; previous=batch; batch=tmp; batch.clear()
     }
 }

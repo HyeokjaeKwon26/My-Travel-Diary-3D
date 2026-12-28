@@ -29,7 +29,7 @@ class PhotoVisualAnalyzer(private val context: Context, private val useCache: Bo
     internal var reused = 0
         private set
     internal var previous: Map<String,SavedPhotoFeatures> = emptyMap()
-    internal val imageKeys = HashMap<String,String>()
+    internal val imageKeys = java.util.concurrent.ConcurrentHashMap<String,String>()
     internal val inferenceKeys = HashMap<String,String>()
     internal var sightOnly = 0
     internal var restored = 0
@@ -114,11 +114,14 @@ class PhotoVisualAnalyzer(private val context: Context, private val useCache: Bo
                 }
             }
             currentCoroutineContext().ensureActive()
-            var labelsComputed=initial.labelsComputed
-            val labels=if(labelsComputed) initial.labels else try {
-                checkNotNull(scene).result.also { labelsComputed=true }
-                    .filter { it.confidence>=.65f }.sortedByDescending { it.confidence }.take(8).map { it.text.lowercase() }
-            } catch(_:Exception) { emptyList() }
+            val decision = if (initial.labelsComputed) null else {
+                val raw=runCatching { checkNotNull(scene).result }.getOrNull()
+                val tags=raw.orEmpty().filter { it.confidence>=.65f }.sortedByDescending { it.confidence }
+                    .take(8).map { it.text.lowercase() }
+                SceneAnalysis.decide(raw?.size,tags,previous[item.id],imageKeys[item.id])
+            }
+            val labels=decision?.labels ?: initial.labels
+            val labelsComputed=decision?.complete ?: initial.labelsComputed
             currentCoroutineContext().ensureActive()
             val direct = protect || !staged
             val boxes = runCatching { portrait?.result }.getOrNull()
@@ -151,7 +154,8 @@ class PhotoVisualAnalyzer(private val context: Context, private val useCache: Bo
                 labels.any { it in setOf("landscape","mountain","sky","water","beach","forest","nature","plant") } -> "scenery"
                 else -> "other"
             }
-            features=features.copy(category=category,labels=labels,labelsComputed=labelsComputed)
+            features=features.copy(category=category,labels=labels,labelsComputed=labelsComputed,
+                sceneStatus=decision?.status ?: initial.sceneStatus)
             if (region != null) {
                 if (plan != null && vision.failed(region)) error("명소 모델을 실행하지 못했습니다.")
                 val accepted = if(features.landmarkScreened) null else LandmarkEvidence.resolve(
@@ -187,7 +191,7 @@ class PhotoVisualAnalyzer(private val context: Context, private val useCache: Bo
             val runtime = Runtime.getRuntime()
             val window = policy.forBursts(candidates.count { it }, runtime.availableProcessors(),
                 runtime.maxMemory() - runtime.totalMemory() + runtime.freeMemory())
-            val overlap = window != FramePolicy.SERIAL && items.size > 1
+            var overlap = window != FramePolicy.SERIAL && items.size > 1
             fun read(original: Int): Frame {
                 val item = items[original]
                 if (item.isVideo) return Frame()
@@ -319,13 +323,15 @@ class PhotoVisualAnalyzer(private val context: Context, private val useCache: Bo
                 }
             }
             try {
-                analyzeWindow(order, { index ->
+                adaptiveAnalysis(order, { index ->
                     try { read(index) } catch (e: CancellationException) { throw e } catch (_: Exception) { Frame() }
-                }, ::releaseAfterTasks, window) { original, frame ->
+                }, ::releaseAfterTasks, window,
+                    sample={ FramePolicy.device(context,items.size) },
+                    activate={ overlap=it!=FramePolicy.SERIAL && items.size>1 }) { original, frame ->
                     drain()
                     progress(completed++,items.size)
                     val item = items[original]
-                    if (item.isVideo) return@analyzeWindow
+                    if (item.isVideo) return@adaptiveAnalysis
                     val region = regions[original]
                     val feature = try {
                         if (frame.saved != null) {
@@ -350,13 +356,15 @@ class PhotoVisualAnalyzer(private val context: Context, private val useCache: Bo
                                     features = infer(bitmap, frame.rgb, features, region, item, frame.firstPass,
                                         frame.firstFace, candidates[original], protect)
                                 }
-                                bursts.remember(burstKey, features)
+                                if (features.labelsComputed || features.emptyFrame) bursts.remember(burstKey, features)
                                 features
                             }
+                            if (features.labelsComputed || features.emptyFrame) {
                             val data = json.encodeToString(features)
                             journal?.record(cached.nameWithoutExtension,data)
                             val write = Write(original, cached, data)
                             if (queue == null) save(write) else queue.send(write)
+                            }
                             features
                         } else null
                     } catch(e:CancellationException) { throw e }

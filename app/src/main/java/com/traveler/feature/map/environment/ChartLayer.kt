@@ -67,10 +67,10 @@ internal class ChartLayer(private val regions:Map<Int,ChartRegion>) {
         val span=max(c.width/sx,c.height/sy)
         val t=((.032-span)/.016).coerceIn(0.0,1.0)
         if(t<=0) return 0f
-        val mix=(t*t*(3-2*t)).toFloat()
+        val mix=(t*t*t*(10+t*(6*t-15))).toFloat().coerceIn(0f,1f)
         val save=if(mix<1f) c.saveLayerAlpha(0f,0f,c.width.toFloat(),c.height.toFloat(),(255*mix).roundToInt()) else c.save()
-        var painted=0
-        var count=0
+        var painted=0.0
+        var count=0.0
         val loX=floor(left*256).toInt()
         val loY=floor(top*256).toInt().coerceAtLeast(0)
         val highX=ceil((left+c.width/sx)*256).toInt()
@@ -78,7 +78,12 @@ internal class ChartLayer(private val regions:Map<Int,ChartRegion>) {
         val unit=(min(c.width,c.height)/650f).coerceIn(.65f,2.4f)
         try {
             for (row in loY until highY) for (col in loX until highX) {
-                count++
+                // Weight by visible pixel area. A one-pixel sliver of a missing
+                // neighbour must not change river opacity across the entire map.
+                val area=(min(c.width.toDouble(),((col+1)/256.0-left)*sx)-max(0.0,(col/256.0-left)*sx))*
+                    (min(c.height.toDouble(),((row+1)/256.0-top)*sy)-max(0.0,(row/256.0-top)*sy))
+                if (area<=0) continue
+                count+=area
                 val x=Math.floorMod(col,256)
                 val region=regions[(row shr 4)*16+(x shr 4)] ?: continue
                 val key=row*256+x
@@ -121,9 +126,9 @@ internal class ChartLayer(private val regions:Map<Int,ChartRegion>) {
                     }
                 }
                 c.restoreToCount(saved)
-                painted++
+                painted+=area
             }
         } finally { c.restoreToCount(save) }
-        return if (count>0) mix*painted/count else 0f
+        return if (count>0) (mix*painted/count).toFloat() else 0f
     }
 }

@@ -877,6 +877,16 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
                 val uv=WebMercator.project(geo)
                 val brightness=if (filmExport) 1f else {
                     fun point(r0:Int,c0:Int):Vec3 {
+                        // At a shared DEM boundary use the adjacent pack for a
+                        // centred normal, instead of two disagreeing one-sided slopes.
+                        if (r0 !in 0 until pack.rows || c0 !in 0 until pack.columns) {
+                            val lat=pack.north-(pack.north-pack.south)*r0/(pack.rows-1)
+                            val lon=pack.west+(pack.east-pack.west)*c0/(pack.columns-1)
+                            if (lat in -85.0..85.0) {
+                                val outside=GeoPoint(lat,Math.IEEEremainder(lon,360.0))
+                                scene.ground(outside)?.let { return EarthGeometry.position(outside,it) }
+                            }
+                        }
                         val r=r0.coerceIn(0,pack.rows-1)
                         val c=c0.coerceIn(0,pack.columns-1)
                         return EarthGeometry.position(at(r,c),pack.heights[r*pack.columns+c] ?: h)
@@ -917,12 +927,12 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
             fun apron(a:GeoPoint,ah:Double,b:GeoPoint,bh:Double,north:Double,east:Double) {
                 fun outside(p:GeoPoint,metres:Double)=GeoPoint(
                     (p.latitude+north*metres/111_000).coerceIn(-85.0,85.0),
-                    p.longitude+east*metres/(111_000*max(.15,cos(Math.toRadians(p.latitude)))))
+                    Math.IEEEremainder(p.longitude+east*metres/(111_000*max(.15,cos(Math.toRadians(p.latitude)))),360.0))
                 val midpoint=GeoPoint((a.latitude+b.latitude)/2,(a.longitude+b.longitude)/2)
                 if(scene.ground(outside(midpoint,30.0))!=null) return
                 fun point(p:GeoPoint,h:Double,step:Int):Pair<GeoPoint,Double> {
                     val f=step/8.0
-                    return outside(p,f*6000.0) to (h*(1-f*f*(3-2*f))-2*f)
+                    return outside(p,f*6000.0) to (h*(1-f*f*f*(10+f*(6*f-15)))-2*f)
                 }
                 fun add(ph:Pair<GeoPoint,Double>) {
                     val uv=WebMercator.project(ph.first)

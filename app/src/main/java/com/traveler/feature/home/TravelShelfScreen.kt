@@ -76,7 +76,36 @@ internal fun TravelShelfScreen(viewModel: HomeViewModel, trips: List<Trip>,
         }
     }
     LaunchedEffect(term,year,filter) { grid.scrollToItem(0) }
-    val memories = remember(index,today) { index?.rediscover(today).orEmpty() }
+    var excluded by remember { mutableStateOf(prefs.getStringSet("memory_hidden",emptySet()).orEmpty().toSet()) }
+    var showMemories by remember { mutableStateOf(prefs.getBoolean("memory_enabled",true)) }
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    fun exclude(ids:Set<String>) {
+        excluded=ids
+        prefs.edit().putStringSet("memory_hidden",ids).apply()
+    }
+    val memories = remember(index,today,excluded,showMemories) {
+        if (showMemories) index?.rediscover(today,excluded).orEmpty() else emptyList()
+    }
+    if (settingsOpen) {
+        AlertDialog(onDismissRequest={settingsOpen=false},title={Text("검색과 추억 추천")},text={
+            LazyColumn(verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                item {
+                    Text("장소:제주 여름 -카페")
+                    Text("제목:가족 일기:바다")
+                    Text("2025-06-01..2025-06-30")
+                    Text("장소·제목·일기를 좁혀 찾거나, 빼고 싶은 단어 앞에 -를 붙이세요.",style=MaterialTheme.typography.bodySmall)
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        Text("지난 이맘때 추천",Modifier.weight(1f))
+                        Switch(showMemories,{ showMemories=it; prefs.edit().putBoolean("memory_enabled",it).apply() })
+                    }
+                    Text("숨긴 여행은 이 추천에서만 빠집니다. 검색과 서재에는 그대로 남습니다.")
+                }
+                items(trips.filter { it.id in excluded },key={it.id}) { trip ->
+                    TextButton({ exclude(excluded-trip.id) }) { Text("다시 추천 · "+trip.title) }
+                }
+            }
+        },confirmButton={TextButton({settingsOpen=false}){ Text("닫기") }})
+    }
     val selected = remember(draft.ids, index) { draft.ids.mapNotNull { index?.byId?.get(it) } }
     val current = draft.copy(ids = selected.map { it.id })
     val limit = PhotoExhibition.MAX_CHAPTERS
@@ -149,7 +178,10 @@ internal fun TravelShelfScreen(viewModel: HomeViewModel, trips: List<Trip>,
                     keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { submitted++; keyboard?.hide() }),
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                     leadingIcon = { Icon(Icons.Default.Search, null) },
-                    trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Default.Close, "검색어 지우기") } },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Default.Close, "검색어 지우기") }
+                        else IconButton(onClick = {settingsOpen=true}) { Icon(Icons.Default.Tune,"검색 방법과 추억 추천 설정") }
+                    },
                     placeholder = { Text("작년 여름 바다 · 장소 · 글 · 파일명", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     shape = RoundedCornerShape(16.dp))
                 if (query.isEmpty() && year==null && filter==ShelfFilter.ALL && memories.isNotEmpty()) {
@@ -159,10 +191,13 @@ internal fun TravelShelfScreen(viewModel: HomeViewModel, trips: List<Trip>,
                                 .clickable { open(day.tripId, day.chapter.key) }.padding(9.dp),
                                 verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                                 day.chapter.spread.firstOrNull()?.let { BookImage(it, Modifier.size(54.dp).clip(RoundedCornerShape(8.dp)), true) }
-                                Column {
+                                Column(Modifier.weight(1f)) {
                                     Text("지난 이맘때  ·  ${day.chapter.dateLabel}", color=fern,style=MaterialTheme.typography.labelSmall)
                                     Text(day.chapter.heading, maxLines=1,overflow=TextOverflow.Ellipsis, fontWeight=FontWeight.SemiBold)
                                     Text(day.tripTitle, maxLines=1, overflow=TextOverflow.Ellipsis, style=MaterialTheme.typography.bodySmall)
+                                }
+                                IconButton({ exclude(excluded+day.tripId) }) {
+                                    Icon(Icons.Default.Close,"이 여행을 지난 이맘때 추천에서 숨기기")
                                 }
                             }
                         }

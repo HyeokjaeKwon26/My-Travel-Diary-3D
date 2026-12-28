@@ -76,9 +76,9 @@ internal fun AppInfoTitle(compact: Boolean = false, onCheckUpdate: () -> Unit) {
                                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text("이번 버전에서 달라진 점", color = Atlas.pine,
                                         style = MaterialTheme.typography.titleSmall)
-                                    Text("서재의 ‘백업’에서 저장 폴더를 선택하면 충전 중에 변경된 여행을 자동으로 백업합니다.",
+                                    Text("지명과 경로가 겹치는지 확인하고, 영상에서 지도가 잘리지 않도록 확대 범위를 조정합니다.",
                                         style = MaterialTheme.typography.bodySmall)
-                                    Text("영상 제작이 중단되면 ‘작업’에서 완성된 파일을 확인하고 이어서 처리할 수 있습니다.",
+                                    Text("사진 분석 중 기기 상태에 맞춰 처리량을 조절합니다. 분할 백업을 저장할 때는 복원 과정도 미리 확인합니다.",
                                         style = MaterialTheme.typography.bodySmall)
                                 }
                             }
@@ -87,6 +87,12 @@ internal fun AppInfoTitle(compact: Boolean = false, onCheckUpdate: () -> Unit) {
                             Text("Hyeokjae Kwon, M.D., Ph.D.", style = MaterialTheme.typography.titleMedium)
                             Spacer(Modifier.height(8.dp))
                             InfoLink("제작자 홈페이지", "https://hyeokjaekwon26.github.io/")
+                            Text("여행을 다시 즐기는 방법",style=MaterialTheme.typography.titleMedium)
+                            Text("서재  ·  검색창 오른쪽에서 검색 방법과 지난 이맘때 추천을 관리하세요.")
+                            Text("사진 취향  ·  원하는 주제와 학습 강도를 정할 수 있습니다.")
+                            Text("영상 장면 편집  ·  이야기 자동 편집으로 사진마다 보여 줄 시간을 제안받으세요.")
+                            Text("사진책 → 더보기  ·  자동 편집, PDF와 오프라인 HTML 저장을 제공합니다.")
+                            Text("공개 전 위치 보호  ·  경로 카드를 저장하기 전에 가려진 구간을 확인하세요.")
                             SessionReport()
                             InfoLink("GitHub 프로젝트", "https://github.com/${UpdatePolicy.repository(BuildConfig.APPLICATION_ID)}")
                             Spacer(Modifier.height(10.dp))
@@ -105,15 +111,18 @@ internal fun AppInfoTitle(compact: Boolean = false, onCheckUpdate: () -> Unit) {
 
 @Composable
 private fun SessionReport() {
+    val scenes = com.traveler.core.media.SceneAnalysis
+    var photo by remember { mutableStateOf(scenes.summary()) }
     var visible by remember { mutableStateOf(false) }
     var data by remember { mutableStateOf(SessionMetrics.snapshot()) }
-    TextButton(onClick = { data = SessionMetrics.snapshot(); visible = !visible }) {
+    TextButton(onClick = { photo=scenes.summary(); data = SessionMetrics.snapshot(); visible = !visible }) {
         Text(if (visible) "성능 기록 접기" else "이 기기의 성능 기록")
     }
     if (visible) {
         Text("이번 실행 중 항목별 최근 128건까지 집계합니다. 외부로 보내지 않습니다.",
             style = MaterialTheme.typography.bodySmall)
-        if (data.isEmpty()) Text("아직 측정한 작업이 없습니다.")
+        if (photo.isNotEmpty()) Text(photo, style = MaterialTheme.typography.bodySmall)
+        if (data.isEmpty() && photo.isEmpty()) Text("아직 측정한 작업이 없습니다.")
         data.forEach { metric ->
             Text(metric.op.caption, color = Atlas.pine, fontWeight = FontWeight.Bold)
             Text("성공 ${metric.successes} · 실패 ${metric.errors} · 취소 ${metric.cancelled}",
@@ -122,8 +131,8 @@ private fun SessionReport() {
                 style = MaterialTheme.typography.bodySmall)
         }
         Row {
-            TextButton(onClick = { data = SessionMetrics.snapshot() }) { Text("새로고침") }
-            TextButton(onClick = { SessionMetrics.clear(); data = emptyList() }) { Text("기록 지우기") }
+            TextButton(onClick = { photo=scenes.summary(); data = SessionMetrics.snapshot() }) { Text("새로고침") }
+            TextButton(onClick = { SessionMetrics.clear(); scenes.clear(); photo=""; data = emptyList() }) { Text("기록 지우기") }
         }
     }
 }
