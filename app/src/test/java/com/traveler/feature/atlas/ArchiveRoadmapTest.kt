@@ -62,7 +62,9 @@ class ArchiveRoadmapTest {
         assertEquals(2,archive.dates)
         assertEquals(2,archive.year("2026").trips.size)
         assertEquals(2,archive.year("2025").media)
-        assertEquals(4,archive.highlights().size)
+        assertEquals(4,archive.frames.size) // both trips retain every frame
+        assertEquals(2,archive.highlights().size)
+        assertEquals(2,archive.memories(LocalDate.parse("2026-12-31")).size)
         assertEquals("1년 전 오늘",archive.memories(LocalDate.parse("2026-12-31")).first().reason)
         assertTrue(archive.memories(LocalDate.parse("2025-12-30")).isEmpty())
         assertEquals(2,archive.highlights(2).distinctBy { it.day }.size)

@@ -79,13 +79,17 @@ fun HomeScreen(
                 TaskCenterButton(onNavigateToTripDetail, trips, compact)
             }
         },
-        bottomBar = { if (trips.isEmpty()) MigrationButton(enabled = true, onImport = { archivePage = LibrarySection.RESTORE }) },
-        floatingActionButton = {
-            if (trips.isNotEmpty()) ExtendedFloatingActionButton(
-                onClick = onNavigateToNewTrip,
-                icon = { Icon(Icons.Default.Add, contentDescription = "New Trip") },
-                text = { Text("새 여행") }
-            )
+        bottomBar = {
+            if (trips.isEmpty()) MigrationButton(enabled = true, onImport = { archivePage = LibrarySection.RESTORE })
+            else Surface {
+                Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.End) {
+                    Button(onClick = onNavigateToNewTrip) {
+                        Icon(Icons.Default.Add, contentDescription = "New Trip")
+                        Text("새 여행")
+                    }
+                }
+            }
         }
     ) { paddingValues ->
         var tripPendingDelete by remember { mutableStateOf<Trip?>(null) }
@@ -160,7 +164,7 @@ internal fun TripCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = trip.title,
+                    text = copyTitle(trip),
                     modifier = Modifier.weight(1f),
                     fontWeight = FontWeight.Bold,
                     fontSize = 18.sp,
@@ -192,7 +196,7 @@ internal fun TripCard(
             ) {
                 val distanceKm = String.format(java.util.Locale.US, "%.1f", trip.totalDistanceMeters / 1000.0)
                 BadgeInfo(icon = "📍", label = "$distanceKm km")
-                BadgeInfo(icon = "📷", label = "${trip.totalMediaCount} photos")
+                BadgeInfo(icon = "📷", label = "사진·영상 ${trip.totalMediaCount}개")
                 BadgeInfo(icon = "📌", label = "방문 기록 ${trip.visitSummary.visitCount}회")
             }
 
@@ -275,4 +279,12 @@ internal fun EmptyStateView(onRestore: (() -> Unit)? = null, onNewTrip: () -> Un
             Text("여행 만들기")
         }
     }
+}
+
+@Composable internal fun copyTitle(trip: Trip): String {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val stamp = androidx.compose.runtime.remember(trip.id) {
+        com.traveler.core.media.BackupCatalog.copyLabel(context, trip.id)
+    }
+    return if (stamp == null) trip.title else "$stamp · ${trip.title}"
 }

@@ -320,7 +320,7 @@ fun TravelMapView(
                 PlaybackOverlays(currentActiveState, storyTimeline, tripStartDateIso,
                     if (controlsVisible) controlsHeight else 0.dp) { isPlaying = false; revealControls() }
             } else {
-                if (journey != null) DiaryPins(journey)
+                if (sceneReady && journey != null) DiaryPins(journey)
                 AtlasOverview(storyTimeline, "3D") {
                     playbackProgress = 0f
                     timeTracker.seekTo(0f)

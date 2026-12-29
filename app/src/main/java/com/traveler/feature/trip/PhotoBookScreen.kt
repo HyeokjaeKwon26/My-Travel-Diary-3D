@@ -3,6 +3,7 @@ package com.traveler.feature.trip
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -236,23 +237,33 @@ private fun PhotoBookExport(book: PhotoBook, index: Int, onClose: () -> Unit) {
                 FilterChip(selected = !one, onClick = { one = false }, label = { Text(group) })
                 FilterChip(selected = one, onClick = { one = true }, label = { Text("보고 있는 장만") })
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = places, onCheckedChange = { places = it; if (!it) route=false })
-                Text("방문 장소명 포함")
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(value = places,
+                    role = androidx.compose.ui.semantics.Role.Checkbox, onValueChange = { places = it; if (!it) route=false }),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = places, onCheckedChange = null, modifier = Modifier.padding(end=12.dp))
+                    Text("방문지 목록 포함")
             }
             if (places) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked=route,onCheckedChange={ route=it })
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(value = route,
+                    role = androidx.compose.ui.semantics.Role.Checkbox, onValueChange = { route=it }),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = route, onCheckedChange = null, modifier = Modifier.padding(end=12.dp))
                     Text("여정 요약 지도 추가")
                 }
                 Text("선택한 장에서 위치가 다른 공개 방문지가 두 곳 이상일 때만 대략적인 지도를 넣습니다.",style=MaterialTheme.typography.bodySmall)
             }
             if (!places && !book.trip.bookEdits.tripSubtitle.isNullOrBlank())
-                Text("장소명 포함을 끄면 직접 쓴 부제도 제외합니다.", style = MaterialTheme.typography.bodySmall)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = writing, onCheckedChange = { writing = it })
-                Text("여행 제목과 직접 쓴 글 포함")
+                Text("방문지 목록 포함을 끄면 직접 쓴 부제도 제외합니다.", style = MaterialTheme.typography.bodySmall)
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(value = writing,
+                    role = androidx.compose.ui.semantics.Role.Checkbox, onValueChange = { writing = it }),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = writing, onCheckedChange = null, modifier = Modifier.padding(end=12.dp))
+                    Text("여행 제목과 직접 쓴 글 포함")
             }
+            if (!places && writing) Text("방문지 목록만 제외됩니다. 제목과 일기 초안에 남은 지명을 빼려면 글 포함도 꺼 주세요.",
+                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            Text("저장 항목 · 사진과 날짜" + (if (places) " · 방문지 목록" else "") +
+                (if (places && route) " · 지도" else "") + (if (writing) " · 제목과 일기" else ""))
             Text("선택한 ${selection.size}개 장의 사진으로 표지를 만듭니다. 공유 전에 사진과 글에 개인 정보가 없는지 확인하세요.", style = MaterialTheme.typography.bodySmall)
             if (task != null) {
                 if (task.active) LinearProgressIndicator(progress = { task.progress }, modifier = Modifier.fillMaxWidth())

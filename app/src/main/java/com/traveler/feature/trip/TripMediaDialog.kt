@@ -138,7 +138,7 @@ fun TripMediaDialog(trip: Trip, onDismiss: () -> Unit) {
                     runCatching { com.traveler.core.tasks.TravelTasks.enqueue(context, com.traveler.core.tasks.TravelTask(kind = "KEEP", label = "사진 백그라운드 보관", trips = listOf(trip.id))); message = "작업 목록에서 진행 상황을 확인하세요." }.onFailure { message = it.message ?: "작업을 시작하지 못했습니다." }
                 }) { Text("다른 화면에서도 계속 보관") }
                 HorizontalDivider()
-                Text("사진 포함 백업은 2D·3D 앱의 첫 화면 Restore에서 복원할 수 있습니다. 위치 기록과 원본 미디어가 포함되므로 안전한 곳에 보관하세요.")
+                Text("사진 포함 백업은 서재 → 백업 → 복원에서 복원할 수 있습니다. 위치 기록과 원본 미디어가 포함되므로 안전한 곳에 보관하세요.")
                 Text("앱 보관은 파일당 8 GB, 여행당 32 GB까지 가능합니다. ZIP은 파일당 512 MB, 미디어 합계 2 GB까지 지원합니다. 더 큰 여행은 서재에서 분할 백업을 선택하세요. ZIP 준비에는 비슷한 크기의 임시 공간이 필요합니다. 읽을 수 없는 파일이 있으면 완료로 처리하지 않습니다.")
                 Button(enabled = !busy && audit?.missing?.isEmpty() == true, onClick = { photoBackup.launch("journey-${trip.startDateIso}.travel.zip") },
                     modifier = Modifier.fillMaxWidth()) { Text("사진·동영상 포함 백업") }

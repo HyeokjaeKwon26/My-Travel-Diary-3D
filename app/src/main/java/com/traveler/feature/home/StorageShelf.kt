@@ -102,16 +102,6 @@ private fun usage(c: Context): Usage {
         else LazyColumn(Modifier.heightIn(max=540.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
             item {
                 Text("남은 공간  " + Formatter.formatFileSize(c,data.free),style=MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(12.dp))
-                data.lines.forEach { (title,bytes) ->
-                    Row(Modifier.fillMaxWidth().padding(vertical=3.dp)) {
-                        Text(title,Modifier.weight(1f))
-                        Text(Formatter.formatFileSize(c,bytes))
-                    }
-                }
-                Text("지도 캐시는 저장 영상에도 쓰입니다. 원본과 완성 영상은 자동으로 지우지 않습니다.",style=MaterialTheme.typography.bodySmall)
-                TextButton({ clearing=true },enabled=!busy && tasks.none { it.active }) { Text("다운로드한 지도 정리") }
-                if (data.films.isEmpty()) Text("아직 완성 영상이 없습니다.",Modifier.padding(top=14.dp))
             }
             items(data.films,key={it.absolutePath}) { file ->
                 val prefs = FinishedFilms.prefs(c)
@@ -146,6 +136,18 @@ private fun usage(c: Context): Usage {
                         "사진첩에 저장했습니다."
                     }
                 },enabled=!busy){ Text("사진첩에 저장") }
+            }
+            item {
+                Spacer(Modifier.height(12.dp))
+                data.lines.forEach { (title,bytes) ->
+                    Row(Modifier.fillMaxWidth().padding(vertical=3.dp)) {
+                        Text(title,Modifier.weight(1f))
+                        Text(Formatter.formatFileSize(c,bytes))
+                    }
+                }
+                Text("지도 캐시는 저장 영상에도 쓰입니다. 원본과 완성 영상은 자동으로 지우지 않습니다.",style=MaterialTheme.typography.bodySmall)
+                TextButton({ clearing=true },enabled=!busy && tasks.none { it.active }) { Text("다운로드한 지도 정리") }
+                if (data.films.isEmpty()) Text("아직 완성 영상이 없습니다.",Modifier.padding(top=14.dp))
             }
         }
     },confirmButton={TextButton(close,enabled=!busy){ Text("닫기") }},dismissButton={

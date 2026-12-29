@@ -17,7 +17,9 @@ internal class RebuildPreview(
     val changes: List<PhotoDiff>, val previous: Map<String,List<PhotoStoryMoment>>,
     private val commit: suspend (Set<String>) -> Unit
 ) {
-    suspend fun applyConfirmed(accepted: Set<String> = changes.mapTo(mutableSetOf()) { it.id }) = commit(accepted)
+    suspend fun applyConfirmed(accepted: Set<String> = changes.mapTo(mutableSetOf()) { it.id }) {
+        if (changes.any { it.id in accepted }) commit(accepted)
+    }
 }
 
 internal object TripRebuild {

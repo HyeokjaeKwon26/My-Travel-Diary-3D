@@ -42,6 +42,20 @@ enum class TransportMode {
             FERRY -> "Ferry"
             UNKNOWN -> "Movement"
         }
+
+    val diaryLabel: String
+        get() = when (this) {
+            WALK -> "도보"
+            RUN -> "달리기"
+            BICYCLE -> "자전거"
+            CAR -> "자동차"
+            BUS -> "버스"
+            TRAIN -> "열차"
+            SUBWAY -> "지하철"
+            AIRPLANE -> "비행기"
+            FERRY -> "배"
+            UNKNOWN -> "이동"
+        }
 }
 
 @Serializable

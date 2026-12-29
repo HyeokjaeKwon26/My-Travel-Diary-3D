@@ -46,7 +46,7 @@ class ImportTripViewModel(application: Application) : AndroidViewModel(applicati
         if (trip.allMedia().none { !it.isVideo }) return
         try {
             TravelTasks.enqueue(getApplication(), TravelTask(kind=INITIAL_CURATE,
-                label="사진 고르는 중",trips=listOf(trip.id)))
+                label="사진 분석",trips=listOf(trip.id)))
         } catch (_: Exception) {
             // A full queue or background restriction falls back to preparation on first open.
         }
@@ -123,7 +123,7 @@ class ImportTripViewModel(application: Application) : AndroidViewModel(applicati
                 _uiState.value = ImportUiState.Success(trip.id, draft)
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: Exception) {
-                _uiState.value = ImportUiState.Error(e.message ?: "Failed to generate travel story")
+                _uiState.value = ImportUiState.Error("Google 지도에서 내보낸 타임라인 JSON과 여행 기간을 확인한 뒤 다시 선택해 주세요.")
             }
         }
     }

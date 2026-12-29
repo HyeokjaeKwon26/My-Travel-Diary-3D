@@ -6,6 +6,10 @@ import kotlin.math.*
 
 /** The cartographic hierarchy is independent of feature order in the downloaded tile. */
 internal object DaylightInk {
+    // An inland water feature covers only its polygon. Clearing its whole tile
+    // hides the terrain beneath one tile but not the neighbouring tiles.
+    fun coastal(kind: String) = kind == "ocean" || kind == "sea"
+
     // Widths are in 384 px tile coordinates. Layered strokes stay below the journey ribbon.
     enum class Road(val core: Float, val casing: Float, val color: Int, val rim: Int) {
         TRAIL(.74f,0f,0xffb4aa90.toInt(),0),
@@ -149,7 +153,7 @@ internal object VectorInk {
         // different shoreline. Keep transparent interiors on non-coastal line tiles.
         val hybrid = theme == JourneyTheme.HYBRID
         if (!hybrid && layers.any { it.name=="water" && it.features.isNotEmpty() &&
-                it.values.any { name -> name=="ocean" || name=="sea" || name=="lake" || name=="river" } })
+                it.values.any(DaylightInk::coastal) })
             canvas.drawColor(theme.land)
         val path = Path()
         val ink = theme.ink
@@ -386,11 +390,11 @@ internal object VectorInk {
                         line(if (kind == "rail") ink else mix(paper,Color.WHITE,160),w,230)
                     }
                     else -> if (type == 3) when (kind) {
-                        "wood","forest","grass","park","meadow","scrub" -> fill(green,136)
+                        "wood","forest","grass","park","meadow","scrub" -> fill(green,84)
                         "residential","industrial","commercial","railway" -> fill(mix(paper,ink,52),165)
                         "sand","farmland","agriculture" -> fill(mix(paper,0xffc3a264.toInt(),155),130)
                         "ice","glacier","snow" -> fill(Color.WHITE,174)
-                        else -> if (layer.name == "park") fill(green,75)
+                        else -> if (layer.name == "park") fill(green,44)
                     }
                 }
             }

@@ -140,7 +140,7 @@ class TravelTaskService : Service() {
                 val restored=FolderArchive(this,Uri.parse(task.destination)).restore(name,task.operationId) { n,total ->
                     progress(task.id,n.toFloat()/maxOf(1,total),"분할 복원 · $n/$total")
                 }
-                withContext(NonCancellable) { done(task,name,"trip:$restored") }
+                withContext(NonCancellable) { BackupCatalog.markCopy(this@TravelTaskService, restored); done(task,name,"trip:$restored") }
             }
             "OFFLINE" -> {
                 val id=task.trips.single()

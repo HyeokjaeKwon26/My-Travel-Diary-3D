@@ -72,17 +72,17 @@ private fun scan(c: Context, model: TravelMapRenderModel, styled:Boolean):List<C
     val covered = rows.orEmpty().sumOf { it.matches }
     val overview = rows.orEmpty().sumOf { it.overview }
     OutlinedButton({ revision++; expanded=true },Modifier.fillMaxWidth()){
-        Text("지도 준비 상태   ·   " + if (covered+overview==0) "기본 지도"
+        Text("상세 지도 저장 상태   ·   " + if (covered+overview==0) "상세 지도 미저장"
             else "확대 $covered/$samples · 개요만 $overview/$samples")
     }
     if (expanded) AlertDialog(onDismissRequest={expanded=false}, title={Text("구간별 지도 준비 상태")},text={
         Column {
-            Text("구간당 최대 다섯 지점에서 저장된 지도 배율을 확인합니다. 개요만 있는 지점은 크게 확대하면 기본 지도가 보입니다.",style=MaterialTheme.typography.bodySmall)
+            Text("선택한 테마는 유지됩니다. 구간당 최대 다섯 지점에서 기기에 저장된 지도 배율을 확인합니다.",style=MaterialTheme.typography.bodySmall)
             LazyColumn(Modifier.heightIn(max=328.dp)) {
                 items(rows.orEmpty()) { row ->
                     HorizontalDivider(Modifier.padding(vertical=10.dp))
                     Text(row.label,style=MaterialTheme.typography.titleSmall)
-                    val label = if (row.matches+row.overview==0) "기본 지도"
+                    val label = if (row.matches+row.overview==0) "상세 지도 미저장"
                         else "확대 ${row.matches}/${row.count} · 개요만 ${row.overview}/${row.count}"
                     Text(label + if(row.heights<0) "" else "  ·  지형 타일 ${row.heights}/${row.count}")
                 }

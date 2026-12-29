@@ -35,6 +35,13 @@ object MediaLibraryEditor {
         return trip
     }
 
+    private suspend fun TravelerDatabase.validateDay(id: String, visit: VisitEntity?, date: String?) {
+        if (visit == null) return
+        val trip = checkNotNull(tripDao().getTripById(id))
+        val expected = DiaryReviewRules.visitDay(visit.startTimestampEpochMs, visit.timezoneId, trip.startDateIso, trip.endDateIso)
+        require(date == expected) { "방문일 $expected 과 사진 날짜가 다릅니다. 날짜 또는 장소를 다시 선택하세요." }
+    }
+
     private suspend fun TravelerDatabase.target(tripId: String, visitId: String?): VisitEntity? =
         visitId?.let { checkNotNull(visitDao().visit(tripId, it)) { "이 여행의 방문지를 다시 선택하세요." } }
 
@@ -56,6 +63,7 @@ object MediaLibraryEditor {
             val selected = sources.distinct().associateBy { "$tripId:added:${TripMediaFiles.hash(it.toString())}" }
             val head = db.editable(c, tripId, date)
             val visit = db.target(tripId, where)
+            db.validateDay(tripId, visit, date)
             val saved = db.tripMediaDao().existingKeys(tripId, selected.keys.toList()).toHashSet()
             val count = selected.size - saved.size
             if (count > 0) check(db.tripMediaDao().countForTrip(tripId) + count <= TripMediaFiles.MAX_MEDIA) {
@@ -135,6 +143,7 @@ object MediaLibraryEditor {
         db.withTransaction {
             db.editable(c, tripId, day)
             val visit = db.target(tripId, visitId)
+            db.validateDay(tripId, visit, day)
             val confidence = if (day == null) DayAssignmentConfidence.UNKNOWN else DayAssignmentConfidence.EXACT
             val updated = db.tripMediaDao().place(tripId, ids, day, confidence.name,
                 visitId, visit?.latitude, visit?.longitude, allowManual)

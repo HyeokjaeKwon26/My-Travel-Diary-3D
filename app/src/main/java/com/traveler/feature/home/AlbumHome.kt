@@ -150,7 +150,7 @@ internal fun AlbumLibrary(vm: HomeViewModel, trips: List<Trip>, sort: TripSort, 
         LayoutMode.LIST -> GridCells.Fixed(1)
     }
     LazyVerticalGrid(columns=columns,
-        state=grid,contentPadding=PaddingValues(start=16.dp,end=16.dp,bottom=100.dp),
+        state=grid,contentPadding=PaddingValues(start=16.dp,end=16.dp,bottom=18.dp),
         horizontalArrangement=Arrangement.spacedBy(10.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         item(span={GridItemSpan(maxLineSpan)},key="tools") {
             Column {
@@ -203,7 +203,7 @@ internal fun AlbumLibrary(vm: HomeViewModel, trips: List<Trip>, sort: TripSort, 
                             Spacer(Modifier.height(40.dp))
                             Text(if(gridMode) trip.startDateIso else trip.startDateIso.replace('-','.')+"   —   "+trip.endDateIso.replace('-','.'),
                                 color=Color.White,fontSize=12.sp,letterSpacing=.6.sp)
-                            Text(trip.title,color=Color.White,fontFamily=FontFamily.Serif,fontWeight=FontWeight.Bold,
+                            Text(copyTitle(trip),color=Color.White,fontFamily=FontFamily.Serif,fontWeight=FontWeight.Bold,
                                 fontSize=if(gridMode) 18.sp else 25.sp,lineHeight=if(gridMode) 23.sp else 33.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
                             if(!gridMode) {
                                 val distance=String.format(Locale.KOREA,"%,.1f km",trip.totalDistanceMeters/1000.0)

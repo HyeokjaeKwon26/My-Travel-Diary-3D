@@ -27,7 +27,21 @@ object BackupCatalog {
     private fun prefs(c: Context) = c.getSharedPreferences("backup_catalog", 0)
     fun lastBackup(c: Context, id: String) = prefs(c).getLong("last:$id", 0)
     fun recordedImport(c: Context, digest: String): String? = prefs(c).getString("import:$digest", null)
-    fun recordImport(c: Context, digest: String, id: String) { check(prefs(c).edit().putString("import:$digest", id).commit()) }
+    fun recordImport(c: Context, digest: String, id: String) {
+        check(prefs(c).edit().putString("import:$digest", id)
+            .putLong("copy:$id", System.currentTimeMillis()).commit())
+    }
+
+    fun copyLabel(c: Context, id: String): String? {
+        val store = prefs(c)
+        val stamp = store.getLong("copy:$id", 0)
+        if (stamp == 0L) return if (store.all.any { it.key.startsWith("import:") && it.value == id }) "복원 사본" else null
+        return "복원 사본 " + java.text.SimpleDateFormat("MM.dd HH:mm", java.util.Locale.KOREA).format(java.util.Date(stamp))
+    }
+
+    fun markCopy(c: Context, id: String) {
+        prefs(c).edit().putLong("copy:$id", System.currentTimeMillis()).apply()
+    }
     fun recordBackup(c: Context, id: String) { check(prefs(c).edit().putLong("last:$id", System.currentTimeMillis()).commit()) }
     internal fun fingerprint(trip: Trip, drafts: Map<String,FilmEdit>): String {
         val stable = trip.mapMedia { it.copy(visualFeatures = null, contentUriString = "") }

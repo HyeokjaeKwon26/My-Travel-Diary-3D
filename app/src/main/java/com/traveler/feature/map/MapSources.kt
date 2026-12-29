@@ -38,7 +38,11 @@ internal fun MapSourceButton(sources: MapSources, modifier: Modifier, onOpen: ()
                     .border(1.dp, Atlas.edge, CircleShape).padding(6.dp))
         }
         // Standard tile service policy requires visible attribution, including during playback.
-        if (visible) Text("© OpenStreetMap", fontSize = 11.sp, lineHeight = 14.sp,
+        // Keep the credit and the play button in separate touch targets on small maps.
+        val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+        val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 400
+        val creditSize = if (narrow) (11f / scale.coerceAtLeast(1f)).sp else 11.sp
+        if (visible) Text("© OpenStreetMap", fontSize = creditSize, lineHeight = 14.sp,
             color = Atlas.card, textDecoration = TextDecoration.Underline,
             modifier = Modifier.testTag("osm-visible").background(Atlas.hud, RoundedCornerShape(7.dp))
                 .clickable { runCatching { uri.openUri(osm) } }.padding(horizontal = 6.dp, vertical = 5.dp))

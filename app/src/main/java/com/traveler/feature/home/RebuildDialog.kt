@@ -50,7 +50,11 @@ internal fun RebuildDialog(trips: List<Trip>, dismiss: ()->Unit, openTrip: (Stri
             finally { work=null }
         }
     }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { scan() }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        if (MediaAccessCapabilities.checkCapabilities(context).images == MediaAccessCapabilities.AccessLevel.DENIED)
+            error = "사진 접근이 꺼져 있습니다. 설정에서 사진과 동영상 접근을 허용한 뒤 다시 시도하세요."
+        else scan()
+    }
     fun inspect() {
         if (MediaAccessCapabilities.checkCapabilities(context).images != MediaAccessCapabilities.AccessLevel.DENIED) scan()
         else permission.launch(buildList {
@@ -74,6 +78,13 @@ internal fun RebuildDialog(trips: List<Trip>, dismiss: ()->Unit, openTrip: (Stri
             }
         }){Text("되돌리기")}},dismissButton={TextButton({confirmUndo=false}){Text("취소")}})
     val result=preview
+    val selectedCount = result?.changes?.count { it.id !in excluded } ?: 0
+    val additions = remember(result) {
+        if (result == null) emptySet<String>() else {
+            val ids = result.original.allMedia().mapTo(hashSetOf()) { it.id }
+            result.changes.mapNotNullTo(hashSetOf<String>()) { if (it.id !in ids) it.id else null }
+        }
+    }
     AlertDialog(onDismissRequest=::cancel, title={ Text(if (result!=null) "변경안 확인" else "여행 사진 관리") },
         text={
             LazyColumn(Modifier.fillMaxWidth().heightIn(max=500.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -83,7 +94,11 @@ internal fun RebuildDialog(trips: List<Trip>, dismiss: ()->Unit, openTrip: (Stri
                         Text("${trip.startDateIso}  –  ${trip.endDateIso}")
                     }
                 }
-                if (error.isNotBlank()) item { Text(error,color=MaterialTheme.colorScheme.error) }
+                if (error.isNotBlank()) item {
+                Text(error,color=MaterialTheme.colorScheme.error)
+                if (MediaAccessCapabilities.checkCapabilities(context).images == MediaAccessCapabilities.AccessLevel.DENIED)
+                    TextButton({ com.traveler.feature.importtrip.openPhotoSettings(context) }) { Text("앱 설정 열기") }
+            }
                 when {
                     work!=null -> item {
                         LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -129,6 +144,9 @@ internal fun RebuildDialog(trips: List<Trip>, dismiss: ()->Unit, openTrip: (Stri
                             }
                         }
                         Spacer(Modifier.height(8.dp))
+                        if (forecast?.photos == 0 || selected?.totalMediaCount == 0) {
+                            Text("분석할 사진이 없습니다. 일기에서 사진을 추가하거나 갤러리에서 찾아보세요.")
+                        } else {
                         OutlinedButton({ queue("사진만 다시 고르기",mapOf("ranking" to "true")) },
                             Modifier.fillMaxWidth().testTag("rank-only"),enabled=forecast?.ranked==true) { Text("사진만 다시 고르기") }
                         Text(if(forecast?.ranked==false) "저장된 분석이 부족합니다. 일반 재분석을 먼저 실행하세요."
@@ -155,6 +173,7 @@ internal fun RebuildDialog(trips: List<Trip>, dismiss: ()->Unit, openTrip: (Stri
                                 Text("모델을 받지 않고 분석")
                             }
                         HorizontalDivider(Modifier.padding(vertical=14.dp))
+                        }
                         Text("갤러리에서 여행 기간에 찍은 사진을 다시 찾고 시간과 위치로 배치를 제안합니다. 변경안을 확인한 뒤 적용할 수 있습니다.")
                         OutlinedButton(::inspect,Modifier.fillMaxWidth().testTag("rebuild-preview")) { Text("전체 재구성 · 변경안 만들기") }
                         if (remember(selected?.id){PhotoHistory.available(context,selected!!.id)}) {
@@ -165,10 +184,13 @@ internal fun RebuildDialog(trips: List<Trip>, dismiss: ()->Unit, openTrip: (Stri
                     else -> {
                         item {
                             val before=result.original.allMedia().count { !it.isVideo }
-                            val after=result.proposed.allMedia().count { !it.isVideo }
+                            val after=DiaryReviewRules.resultingCount(before, additions, excluded)
                             Text("사진 ${before}장 → ${after}장 · 중복 제외 ${result.duplicates}장")
                             if (result.partial) Text("접근이 허용된 사진만 검색했습니다.")
                             Text("경로, 일기와 직접 정한 대표 사진은 유지됩니다.")
+                            if (excluded.isNotEmpty()) {
+                                Text("변경 후보 "+result.changes.size+"개 중 "+selectedCount+"개 선택 · 선택한 사진으로 추천을 다시 계산합니다.")
+                            } else {
                             for ((i,profile) in StoryDurationProfile.entries.withIndex()) {
                                 val old=result.previous[profile.name]
                                 val next=result.proposed.memorySnapshot?.selections?.get(profile.name).orEmpty()
@@ -198,6 +220,8 @@ internal fun RebuildDialog(trips: List<Trip>, dismiss: ()->Unit, openTrip: (Stri
                                     }
                                 }
                             }
+                            }
+                            if(result.changes.isEmpty()) Text("변경할 사진이 없습니다.")
                             if(result.changes.isNotEmpty()) Text("적용할 사진을 체크하세요. 일부를 빼면 추천을 다시 계산합니다.")
                             Text("사진별 변경 ${result.changes.size}건",style=MaterialTheme.typography.titleMedium)
                         }
@@ -215,7 +239,7 @@ internal fun RebuildDialog(trips: List<Trip>, dismiss: ()->Unit, openTrip: (Stri
                 }
             }
         },confirmButton={
-            if (result!=null) Button(enabled=work==null,onClick={
+            if (result!=null) Button(enabled=work==null && selectedCount>0,onClick={
                 saving=true
                 progress="변경 내용 저장 중"
                 work=scope.launch {
@@ -227,6 +251,6 @@ internal fun RebuildDialog(trips: List<Trip>, dismiss: ()->Unit, openTrip: (Stri
                     catch (e: Exception) { error=e.message ?: "변경 사항을 저장하지 못했습니다." }
                     finally { saving=false;work=null }
                 }
-            },modifier=Modifier.testTag("rebuild-apply")) { Text("변경안 적용") }
+            },modifier=Modifier.testTag("rebuild-apply")) { Text("변경안 적용 · "+selectedCount+"개") }
         },dismissButton={ TextButton(::cancel,enabled=!saving) { Text(if (work==null && result==null) "닫기" else "취소") } })
 }

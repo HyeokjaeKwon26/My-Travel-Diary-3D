@@ -112,7 +112,9 @@ internal fun PlaybackOverlays(state: TravelPlaybackState, timeline: TravelStoryT
                         Icon(icon, null, tint = Atlas.brass, modifier = Modifier.size(16.dp))
                         Text(if (displayArea && !broad) PlaybackOverlayContent.distance(state) else mode,
                             Modifier.weight(1f), color = Atlas.paper,
-                            fontSize = 13.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            fontSize = if (this@BoxWithConstraints.maxWidth < 360.dp)
+                                (13f / density.fontScale.coerceIn(1f, 1.7f)).sp else 13.sp,
+                            lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     if (!displayArea || broad) Text(PlaybackOverlayContent.distance(state), color = Atlas.brass, fontSize = 12.sp, lineHeight = 15.sp,
                             fontWeight = FontWeight.SemiBold, maxLines = 1)

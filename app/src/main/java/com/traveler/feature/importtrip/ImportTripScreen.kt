@@ -1,6 +1,8 @@
 package com.traveler.feature.importtrip
 
 import android.Manifest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -58,7 +60,7 @@ fun ImportTripScreen(
     var photoOptions by rememberSaveable { mutableStateOf(false) }
     var fallback by rememberSaveable { mutableStateOf("") }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isNotEmpty()) viewModel.fromPhotos(uris, runCatching { LocalDate.parse(fallback) }.getOrNull(), tripTitle, localTime)
+        if (uris.isNotEmpty()) viewModel.fromPhotos(uris, runCatching { LocalDate.parse(fallback) }.getOrNull(), "", localTime)
     }
 
     // SAF File Picker
@@ -67,18 +69,40 @@ fun ImportTripScreen(
     ) { uri: Uri? ->
         if (uri != null) {
             selectedFileUri = uri
-            selectedFileName = uri.lastPathSegment ?: "Timeline.json"
+            selectedFileName = null
         }
     }
 
+    LaunchedEffect(selectedFileUri) {
+        val uri = selectedFileUri ?: return@LaunchedEffect
+        selectedFileName = withContext(Dispatchers.IO) {
+            runCatching {
+                val key = android.provider.OpenableColumns.DISPLAY_NAME
+                context.contentResolver.query(uri,arrayOf(key),null,null,null)?.use {
+                    if (it.moveToFirst()) it.getString(it.getColumnIndexOrThrow(key)) else null
+                }
+            }.getOrNull()?.takeIf { it.isNotBlank() } ?: "선택한 타임라인 JSON"
+        }
+    }
+    var blocked by rememberSaveable { mutableStateOf(false) }
+    val settings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        mediaCapabilities = MediaAccessCapabilities.checkCapabilities(context)
+    }
     // Permissions launcher (P1-15)
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { _ ->
         mediaCapabilities = MediaAccessCapabilities.checkCapabilities(context)
+        val image = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES else Manifest.permission.READ_EXTERNAL_STORAGE
+        blocked = mediaCapabilities.images == MediaAccessCapabilities.AccessLevel.DENIED &&
+            (context as? android.app.Activity)?.shouldShowRequestPermissionRationale(image) != true
     }
 
     fun requestMediaPermissions() {
+        if (blocked && mediaCapabilities.images == MediaAccessCapabilities.AccessLevel.DENIED) {
+            settings.launch(photoSettings(context))
+            return
+        }
         val permissions = mutableListOf<String>()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             permissions.add(Manifest.permission.READ_MEDIA_IMAGES)
@@ -180,17 +204,32 @@ fun ImportTripScreen(
                 verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
                 val style = com.traveler.feature.map.Atlas
-                Text("무엇으로 여행을 만들까요?",fontWeight=FontWeight.Bold,fontSize=22.sp,color=style.deep)
+                val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360 ||
+                    androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.35f
+                Text("무엇으로 여행을 만들까요?",fontWeight=FontWeight.Bold,fontSize=if(compact) 16.sp else 22.sp,color=style.deep)
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
                     listOf("사진","타임라인","백업 복원").forEachIndexed { i, label ->
-                        FilterChip(selected=method==i,onClick={if(i==2) restore=true else method=i},
-                            label={Text(label,fontSize=14.sp)},modifier=Modifier.weight(1f))
+                        val choose = { if (i == 2) restore = true else method = i }
+                        if (compact) {
+                            // Standard chip insets consume a third of each narrow tab.
+                            val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+                            val type = (11f / (scale / 1.6f).coerceAtLeast(1f)).sp
+                            OutlinedButton(onClick = choose, modifier = Modifier.weight(if (i == 0) .72f else 1f),
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = if (method == i) style.deep else Color.Transparent,
+                                    contentColor = if (method == i) style.paper else style.deep),
+                                contentPadding = PaddingValues(horizontal = 2.dp, vertical = 8.dp)) {
+                                Text(label, fontSize = type, maxLines = 1)
+                            }
+                        } else FilterChip(selected = method == i, onClick = choose,
+                            label = { Text(label, fontSize = 14.sp) }, modifier = Modifier.weight(1f))
                     }
                 }
                 if (method==0) {
                 Surface(color = style.deep, shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)) {
                     Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("사진으로 여행 만들기", fontSize = 20.sp, color = style.paper, fontWeight = FontWeight.Bold)
+                        Text(if (compact) "사진으로 만들기" else "사진으로 여행 만들기", fontSize = 20.sp, color = style.paper, fontWeight = FontWeight.Bold)
                         Text("타임라인 없이 촬영일별로 정리합니다. 위치가 있는 사진은 지도에 표시하고 촬영 지점을 추정 경로로 잇습니다.",
                             color = style.tint, fontSize = 14.sp)
                         if (photoOptions) {
@@ -203,11 +242,14 @@ fun ImportTripScreen(
                             TextField(fallback, { fallback = it.take(10) }, label = { Text("날짜가 없는 사진용 · YYYY-MM-DD") },
                                 modifier = Modifier.fillMaxWidth(), singleLine = true,
                                 isError = fallback.isNotBlank() && runCatching { LocalDate.parse(fallback) }.isFailure)
+                            if (fallback.isNotBlank() && runCatching { LocalDate.parse(fallback) }.isFailure)
+                                Text("올바른 날짜를 입력하거나 날짜를 비워 주세요. 예) 2026-02-28", color = Color(0xFFFFC3AE))
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             FilledTonalButton({
                                 if (!photoOptions) photoOptions = true else photoPicker.launch(arrayOf("image/*"))
-                            }, enabled = uiState !is ImportUiState.Loading && (!photoOptions || fallback.isBlank() ||
+                            }, colors = ButtonDefaults.filledTonalButtonColors(disabledContainerColor = Color(0xFFE2E5DE), disabledContentColor = Color(0xFF45544B)),
+                                enabled = uiState !is ImportUiState.Loading && (!photoOptions || fallback.isBlank() ||
                                 runCatching { LocalDate.parse(fallback) }.isSuccess)) {
                                 Text(if (photoOptions) "사진 선택 후 만들기" else "사진만 불러오기")
                             }
@@ -237,7 +279,7 @@ fun ImportTripScreen(
                                     Text("사진은 볼 수 있지만 위치 정보는 읽을 수 없습니다. 위치를 허용하면 여행 경로와 더 정확히 연결할 수 있습니다.", fontSize = 12.sp)
                                 }
                                 TextButton(onClick = { requestMediaPermissions() }) {
-                                    Text("허용하기")
+                                    Text(if (blocked) "앱 설정 열기" else "허용하기")
                                 }
                             }
                         }
@@ -302,14 +344,14 @@ fun ImportTripScreen(
                                 Icon(Icons.Default.PhotoLibrary, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("사진 권한 필요", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                    Text("촬영한 사진을 여행 경로에 연결하려면 접근을 허용하세요.", fontSize = 12.sp)
+                                    Text(if(compact) "사진 접근" else "사진 권한 필요", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                    Text("사진 없이도 여행을 만들 수 있습니다.", fontSize = 12.sp)
                                 }
                                 Button(
                                     onClick = { requestMediaPermissions() },
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                                 ) {
-                                    Text("허용하기", fontSize = 12.sp)
+                                    Text(if (blocked) "앱 설정 열기" else "허용하기", fontSize = 12.sp)
                                 }
                             }
                         }
@@ -518,3 +560,8 @@ fun ImportTripScreen(
         }
     }
 }
+
+private fun photoSettings(context: Context) = android.content.Intent(
+    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:"+context.packageName)
+)
+internal fun openPhotoSettings(context: Context) { context.startActivity(photoSettings(context)) }

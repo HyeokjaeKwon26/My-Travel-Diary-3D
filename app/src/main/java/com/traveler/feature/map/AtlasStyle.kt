@@ -96,6 +96,9 @@ internal fun BoxScope.AtlasOverview(timeline: TravelStoryTimeline, edition: Stri
         shape = RoundedCornerShape(18.dp), contentPadding = PaddingValues(horizontal = 13.dp, vertical = 9.dp)) {
         Icon(Icons.Default.PlayArrow, "Start Playback", tint = Atlas.brass, modifier = Modifier.size(24.dp))
         Spacer(Modifier.width(4.dp))
-        Text(if (selected == null) "여정 재생" else "여기서 재생", color = Atlas.card, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+        val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+        val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 400
+        Text(if (selected == null) "여정 재생" else "여기서 재생", color = Atlas.card, fontWeight = FontWeight.SemiBold,
+            fontSize = if (narrow) (14f / scale.coerceAtLeast(1f)).sp else 14.sp)
     }
 }

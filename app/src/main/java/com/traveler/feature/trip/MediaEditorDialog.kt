@@ -35,7 +35,12 @@ import kotlinx.coroutines.*
         }
     }
     val visits = remember(trip) { trip.days.flatMap { it.items }.filterIsInstance<TripDayItem.VisitItem>().map { it.visit }.distinctBy { it.id } }
+    val visitDays = remember(trip) {
+        trip.days.flatMap { d -> d.items.filterIsInstance<TripDayItem.VisitItem>().map { it.visit.id to d.dateIso } }.toMap()
+    }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        day = trip.startDateIso; visit = null
         pending = uris; uris.forEach { BackupCatalog.retain(context, it) }; editing = null
     }
     AlertDialog(onDismissRequest = { if (!busy) onDismiss() }, title = { Text("사진·동영상 추가와 편집") }, text = {
@@ -47,16 +52,23 @@ import kotlinx.coroutines.*
                 OutlinedTextField(value = day, onValueChange = { day = it }, label = { Text("날짜 YYYY-MM-DD · 비우면 미확정") })
                 var expanded by remember { mutableStateOf(false) }
                 Box {
-                    TextButton(onClick = { expanded = true }) { Text(visits.firstOrNull { it.id == visit }?.placeName ?: "장소 미지정 ▾") }
+                    TextButton(onClick = { expanded = true }) { Text(visits.firstOrNull { it.id == visit }?.let { v -> "${visitDays[v.id]} · ${v.placeName ?: "방문지"} ▾" } ?: "장소 미지정 ▾") }
                     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                         DropdownMenuItem(text = { Text("장소 미지정") }, onClick = { visit = null; expanded = false })
-                        visits.forEach { v -> DropdownMenuItem(text = { Text(v.placeName ?: "이름 없는 방문지") }, onClick = { visit = v.id; expanded = false }) }
+                        visits.forEach { v -> DropdownMenuItem(text = { Text("${visitDays[v.id]} · ${v.placeName ?: "이름 없는 방문지"}") }, onClick = { visit = v.id; expanded = false }) }
                     }
                 }
-                Button(enabled = !busy, onClick = {
+                val expected = visit?.let { visitDays[it] }
+                val mismatch = visit != null && day.trim() != expected
+                if (mismatch) {
+                    Text("선택한 장소의 방문일과 날짜가 다릅니다.", color = MaterialTheme.colorScheme.error)
+                    if (expected != null) TextButton({ day = expected }) { Text("방문일 $expected 로 맞추기") }
+                    TextButton({ visit = null }) { Text("날짜 유지하고 장소 해제") }
+                }
+                Button(enabled = !busy && !mismatch, onClick = {
                     val date = day.trim().takeIf { it.isNotBlank() }
                     if (editing == null) runCatching {
-                        TravelTasks.enqueue(context, TravelTask(kind = "ADD_MEDIA", label = "여행에 사진 추가", trips = listOf(trip.id), uris = pending.map { it.toString() },
+                        TravelTasks.enqueue(context, TravelTask(kind = "ADD_MEDIA", label = "사진·동영상 추가 · "+pending.size+"개", trips = listOf(trip.id), uris = pending.map { it.toString() },
                             options = mapOf("day" to (date ?: ""), "visit" to (visit ?: ""))))
                         pending = emptyList(); error = "작업 목록에서 추가 결과를 확인하세요."
                     }.onFailure { error = it.message ?: "추가하지 못했습니다." }

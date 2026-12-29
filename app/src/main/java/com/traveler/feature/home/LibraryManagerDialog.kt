@@ -83,7 +83,7 @@ import java.util.Date
                 parts=FolderArchive(context,tree).list()
                 message=if(parts.isEmpty()) "이 폴더에 읽을 수 있는 분할 백업이 없습니다." else "아래 분할 백업 목록에서 복원할 버전을 누르세요."
             } catch(e:CancellationException){throw e}
-            catch(e:Exception){message=e.message ?: "분할 백업을 확인하지 못했습니다."}
+            catch(e:Exception){message="분할 백업 폴더와 조각을 확인하세요."}
             finally {busy=false}
         }
     }
@@ -111,7 +111,7 @@ import java.util.Date
                 restoreSelected = previews.filterNot { it.similar || BackupCatalog.recordedImport(context, it.digest) != null }.map { it.uri }.toSet()
                 message = "복원할 여행을 확인하세요. JSON은 사진 원본을 포함하지 않습니다. 중복 표시된 항목을 선택하면 새 여행으로 복원합니다."
             } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { message = e.message ?: "백업을 읽지 못했습니다." }
+            catch (e: Exception) { message = "백업을 읽을 수 없습니다. 파일이 손상됐거나 접근할 수 없습니다. 원본 ZIP 또는 JSON을 다시 선택하세요." }
             finally { busy = false }
         }
     }
@@ -177,7 +177,7 @@ import java.util.Date
                     Row {
                         Checkbox(checked = trip.id in selected, onCheckedChange = { selected = if (it) selected + trip.id else selected - trip.id })
                         Column(Modifier.weight(1f)) {
-                            Text(trip.title); Text("${trip.startDateIso} ~ ${trip.endDateIso} · 미디어 ${trip.totalMediaCount}개", style = MaterialTheme.typography.bodySmall)
+                            Text(copyTitle(trip)); Text("${trip.startDateIso} ~ ${trip.endDateIso} · 미디어 ${trip.totalMediaCount}개", style = MaterialTheme.typography.bodySmall)
                             val receipt by produceState("백업 상태 확인 중", trip, finished) {
                                 value = withContext(Dispatchers.IO) {
                                     try {
@@ -190,6 +190,10 @@ import java.util.Date
                             Text(receipt, style = MaterialTheme.typography.bodySmall)
                             val copies by produceState(emptyList<BackupReceipt>(), trip.id, finished) {
                                 value = withContext(Dispatchers.IO) { BackupCatalog.history(context,trip.id) }
+                            }
+                            copies.firstOrNull()?.let { last ->
+                                Text("최근 검증본 · 미디어 "+last.photos+"개 · "+android.text.format.Formatter.formatFileSize(context,last.bytes),
+                                    style = MaterialTheme.typography.bodySmall)
                             }
                             if (copies.isNotEmpty()) TextButton(enabled = !busy, onClick = {
                                 versions = trip.title to copies
@@ -227,8 +231,8 @@ import java.util.Date
                                     total+=journey
                                     if(journey>TripMediaFiles.MAX_TOTAL_BYTES) large=true
                                 }
-                                "원본 합계 약 "+android.text.format.Formatter.formatFileSize(context,total)+
-                                    (if(missing>0) " · 원본 확인 필요 ${missing}개" else "")+
+                                "크기를 확인한 원본만 약 "+android.text.format.Formatter.formatFileSize(context,total)+
+                                    (if(missing>0) " · 용량 추정 제외 ${missing}개 (백업 검증과 별도)" else "")+
                                     (if(unknown>0) " · 크기 미확인 ${unknown}개" else "")+
                                     (if(large) "\nZIP 한도를 넘는 여행은 분할 백업을 이용하세요." else "")
                             }
@@ -283,7 +287,7 @@ import java.util.Date
                                 }
                                 message="${item.title} · 미디어 ${item.photos}개와 모든 조각을 확인했습니다."
                             } catch(e:CancellationException){message="검사를 중단했습니다.";throw e}
-                            catch(e:Exception){message=e.message ?: "백업 검사 실패"}
+                            catch(e:Exception){message="백업을 검사하지 못했습니다. 파일과 읽기 권한을 확인하세요."}
                             finally {busy=false;verifying=null}
                         }
                     }) {Text("복원 없이 무결성 검사")}
@@ -296,7 +300,7 @@ import java.util.Date
                         style = MaterialTheme.typography.bodySmall)
                 }
                 items(all.filter { it.id in trash }, key = { "trash-"+it.id }) { trip -> Column {
-                    Text(trip.title)
+                    Text(copyTitle(trip))
                     FlowRow { TextButton(enabled = !busy, onClick = { TripTrash.restore(context, trip.id); trash = TripTrash.ids(context) }) { Text("되살리기") }
                         TextButton(enabled = !busy && tasks.none { it.active && trip.id in it.trips }, onClick = { deleting = trip.id }) { Text("영구 삭제") } }
                 } }

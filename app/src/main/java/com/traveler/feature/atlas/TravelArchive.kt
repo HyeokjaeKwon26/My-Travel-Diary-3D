@@ -68,13 +68,14 @@ internal data class TravelArchive(val days: List<AtlasDay>, val failed: Int = 0)
                 Math.floorMod((today.toString()+day.trip+day.date+"/"+rotation).hashCode(), 150)
             Memory(day.copy(frames=listOf(selected)+(safe-selected)), label) to score
         }.sortedByDescending { it.second }.map { it.first }
+            .distinctBy { it.day.frames.first().photo.suggestionIdentity() }
         return (available.distinctBy { it.day.trip } + available).distinctBy { it.day.trip to it.day.date }.take(6)
     }
 
     // Balance months first, then trips and days. The final cut is always chronological.
     fun highlights(limit: Int = 24): List<Plate> {
         val eligible = frames.filterNot { it.sensitive }
-        val ranked = eligible.sortedByDescending { it.rank }
+        val ranked = eligible.sortedByDescending { it.rank }.distinctBy { it.photo.suggestionIdentity() }
         val choices = linkedMapOf<String, Plate>()
         for (pass in listOf(ranked.distinctBy { it.day.take(7) }, ranked.distinctBy { it.trip },
             ranked.distinctBy { it.trip to it.day }, ranked)) {

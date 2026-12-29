@@ -57,8 +57,21 @@ class TravelShelfTest {
         assertEquals("CHAPTER 02",frames.last().label)
     }
 
+    @Test fun restoredDayIsOnlySkippedForAutomaticSuggestions() {
+        val a = day("A")
+        val copy = a.copy(tripId = "copy")
+        val draft = ShelfDraft().highlights(listOf(a, copy))
+        assertEquals(1, draft.ids.size)
+        assertEquals(2, ShelfDraft().toggle(a.id).toggle(copy.id).ids.size)
+    }
+
     @Test fun automaticPicksAreStableBoundedAndIncludeOtherTrips() {
-        val many = (1..18).map { day("A","2025-12-"+it.toString().padStart(2,'0')) }
+        val many = (1..18).map {
+            val day = day("A","2025-12-"+it.toString().padStart(2,'0'))
+            day.copy(chapter = day.chapter.copy(spread = day.chapter.spread.map { photo ->
+                photo.copy(contentUriString = photo.contentUriString + "/" + day.id)
+            }))
+        }
         val other = day("B","2022-01-01",written = false)
         val days = many + other
         val draft = ShelfDraft().highlights(days)

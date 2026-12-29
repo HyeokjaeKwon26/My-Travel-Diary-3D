@@ -97,7 +97,7 @@ fun Map3DLayer(model:TravelMapRenderModel,timeline:TravelStoryTimeline,state:Tra
             ) { Travel3DSurface(scene!!,state,calm,Modifier.fillMaxSize(),mapScale,internetMaps && !offline && !playing,{mapStatus=it},{sceneReady=it},qualityMode,{qualityStatus=it},
                 motion, if (playing) playbackSpeed else 0f) {
                 message=it;use3D=false
-            } } else CircularProgressIndicator(Modifier.align(Alignment.Center))
+            } }
         } else androidx.compose.runtime.CompositionLocalProvider(
             LocalEcology provides ecology, LocalFallbackChart provides charts
         ) { fallback() }
@@ -179,13 +179,13 @@ fun Map3DLayer(model:TravelMapRenderModel,timeline:TravelStoryTimeline,state:Tra
             TextButton(onClick={uriHandler.openUri("https://www.openstreetmap.org/fixthemap")}) { Text("Report a map issue") }
             message?.let { Text(it,fontSize=11.sp) }
         }
-    },confirmButton={TextButton(onClick=onDismissOptions) { Text("Done") }})
+    },confirmButton={TextButton(onClick=onDismissOptions) { Text("완료") }})
     if(credits) {
         val text by produceState("") { value=withContext(Dispatchers.IO) { context.assets.open("terrain_attribution.md").bufferedReader().use { it.readText() } } }
         AlertDialog(onDismissRequest={credits=false},title={Text("Terrain credits")},
             text={Text("Mapzen Terrain Tiles. Grids resampled to 65 × 65 and rounded to metres; tile edges averaged. No agency endorsement.\n\n"+text,
                 modifier=Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),fontSize=11.sp)},
-            confirmButton={TextButton(onClick={credits=false}) { Text("Done") }})
+            confirmButton={TextButton(onClick={credits=false}) { Text("완료") }})
     }
 
 }

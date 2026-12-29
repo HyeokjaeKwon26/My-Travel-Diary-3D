@@ -298,10 +298,15 @@ fun TravelDiaryScreen(
                                         Text("사진 고르기가 중단됐습니다. 작업 메뉴에서 이어갈 수 있어요.", color = Atlas.secondary)
                                     } else if (photoPreparation.isNotBlank()) Text(photoPreparation, color = Atlas.secondary)
                                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                                        OutlinedButton({ editRoute=true }, Modifier.weight(1f),enabled=analysis?.active!=true) {
-                                            Text(if (recorded.routeEdits==RouteEdits()) "여정 다듬기" else "여정 편집됨")
+                                        val compactLabels = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp <
+                                            255 * androidx.compose.ui.platform.LocalDensity.current.fontScale
+                                        val insets = if (compactLabels) PaddingValues(4.dp) else ButtonDefaults.ContentPadding
+                                        OutlinedButton({ editRoute=true }, Modifier.weight(1f),enabled=analysis?.active!=true, contentPadding=insets) {
+                                            Text(if (recorded.routeEdits==RouteEdits()) "여정 편집" else "편집한 여정")
                                         }
-                                        FilledTonalButton({ offlineKit=true },Modifier.weight(1f)) { Text("오프라인 준비") }
+                                        FilledTonalButton({ offlineKit=true },Modifier.weight(1f), contentPadding=insets) {
+                                            Text(if (compactLabels) "오프라인" else "오프라인 준비")
+                                        }
                                     }
                                     DiaryIndex(trip) { targetRow = it }
                                     TripSummaryHeader(trip)
@@ -411,7 +416,7 @@ fun TravelDiaryScreen(
                                                 )
                                                 Spacer(modifier = Modifier.weight(1f))
                                                 Text(
-                                                    text = "${trip.uncertainDateMedia.size} photos",
+                                                    text = "${trip.uncertainDateMedia.size}개",
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
@@ -586,7 +591,7 @@ private fun VisitCard(
                         Spacer(modifier = Modifier.width(4.dp))
                         Icon(
                             Icons.Default.Edit,
-                            contentDescription = "Edit place name",
+                            contentDescription = "장소 이름 수정",
                             modifier = Modifier.size(16.dp),
                             tint = MaterialTheme.colorScheme.primary
                         )
@@ -692,7 +697,7 @@ private fun MovementCard(
                     Text(displayMode.emoji, fontSize = 16.sp)
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = displayMode.displayName + if (segment.isUserOverride) " (직접 선택)" else "",
+                        text = displayMode.diaryLabel + if (segment.isUserOverride) " (직접 선택)" else "",
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSecondaryContainer
@@ -700,7 +705,7 @@ private fun MovementCard(
                     Spacer(modifier = Modifier.width(4.dp))
                     Icon(
                         Icons.Default.Edit,
-                        contentDescription = "Edit transport",
+                        contentDescription = "이동 수단 변경",
                         modifier = Modifier.size(12.dp),
                         tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.6f)
                     )
@@ -918,8 +923,8 @@ private fun ConfidencePill(photo: MediaItem, modifier: Modifier = Modifier) {
     val badgeEmoji = when (photo.locationConfidence) {
         LocationConfidenceLevel.GPS_EXACT -> "🎯 EXIF GPS"
         LocationConfidenceLevel.VISIT_INFERRED -> if (photo.location == null) "앞뒤 사진으로 추정" else "방문 시간으로 추정"
-        LocationConfidenceLevel.TIMELINE_INTERPOLATED -> "〰️ Route"
-        else -> "⏱️ Time"
+        LocationConfidenceLevel.TIMELINE_INTERPOLATED -> "〰️ 경로"
+        else -> "⏱️ 시각"
     }
     Box(
         modifier = modifier
@@ -1084,7 +1089,7 @@ fun FullscreenPhotoDialog(
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                 ) {
                     Text(
-                        text = if (photo.isRepresentative) "★ Representative Memory" else "☆ Use as Representative Photo",
+                        text = if (photo.isRepresentative) "★ 대표 사진으로 지정됨" else "☆ 대표 사진으로 지정",
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp
@@ -1120,7 +1125,7 @@ private fun EditTransportDialog(
                         Text(mode.emoji, fontSize = 18.sp)
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = mode.displayName,
+                            text = mode.diaryLabel,
                             fontWeight = if (mode == currentMode) FontWeight.Bold else FontWeight.Normal,
                             color = if (mode == currentMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                         )

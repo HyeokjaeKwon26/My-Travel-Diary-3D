@@ -1,16 +1,24 @@
 # My Travel Diary 3D
 
-**한국어** · [English](README.en.md) · Android 8.0 이상 · **15.0.1**
+**한국어** · [English](README.en.md) · Android 8.0 이상 · **15.0.2**
 
 휴대폰 사진이나 Google 지도 타임라인으로 여행 일기를 만드세요. 입체 지형 위에서 지나온 길을 다시 따라가고, 여러 여행에서 고른 사진을 한 권의 화보나 음악이 흐르는 영상으로 남길 수 있습니다.
 
-**[범용 APK 다운로드](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v15.0.1/My-Travel-Diary-3D-15.0.1-universal.apk)** · [ARM64용 APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v15.0.1/My-Travel-Diary-3D-15.0.1-arm64-v8a.apk) · [15.0.1 변경 사항](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v15.0.1) · [설치와 사용법](docs/INSTALLATION_3D.md) · [문제 신고](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
+**[범용 APK 다운로드](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v15.0.2/My-Travel-Diary-3D-15.0.2-universal.apk)** · [ARM64용 APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v15.0.2/My-Travel-Diary-3D-15.0.2-arm64-v8a.apk) · [15.0.2 변경 사항](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v15.0.2) · [설치와 사용법](docs/INSTALLATION_3D.md) · [문제 신고](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
 
 **앱 실행 시 업데이트 확인**이 켜져 있으면 기존 3D 앱을 온라인에서 열 때 새 버전 안내가 뜹니다. **업데이트 다운로드 → 설치**를 누르고 Android에서 승인하세요. 직접 설치할 때는 기존 앱을 지우지 마세요. 기종을 모르면 범용 APK를 선택하세요.
 
 <img src="docs/screenshots/15.0.1/playback.png" width="950" alt="3D 여정 재생" />
 
 *3D 15.0.1 여정 재생 화면* · [지도 자료와 해상도](docs/earth-surface.md)
+
+## 15.0.2에서 달라진 점
+
+여행 재구성에서 체크한 사진 수와 적용 결과가 일치합니다. 날짜와 방문지가 다르면 저장 전에 날짜를 맞추거나 장소를 해제할 수 있습니다. 복원한 여행에는 사본 표시가 붙고 자동 추천은 겹치는 사진을 걸러냅니다.
+
+사진 권한을 두 번 거절해도 앱 설정에서 다시 허용할 수 있습니다. 사진책 PDF에서 장소 이름을 빼려면 **방문지 목록**과 **여행 제목과 직접 쓴 글**을 모두 해제한 뒤 결과를 확인하세요.
+
+[31개 항목과 수정 전후 화면](docs/validation/15.0.2/README.md)
 
 ## 15.0.1에서 달라진 점
 

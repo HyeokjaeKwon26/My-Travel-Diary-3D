@@ -1,6 +1,7 @@
 package com.traveler.feature.home
 
 import android.content.Context
+import com.traveler.core.media.suggestionIdentity
 import com.traveler.core.media.TripMediaFiles
 import com.traveler.core.media.tripMemoryStore
 import com.traveler.core.model.Trip
@@ -138,6 +139,10 @@ internal data class ShelfDraft(val title: String = "", val ids: List<String> = e
         val ranked = days.sortedWith(compareByDescending<ShelfDay> { it.chapter.spread.isNotEmpty() }
             .thenByDescending { it.written }.thenByDescending { it.starred }
             .thenByDescending { it.chapter.spread.size }.then(ShelfIndex.recent))
+            .distinctBy { day ->
+                day.chapter.spread.ifEmpty { day.chapter.media }
+                    .map { it.suggestionIdentity() }.toSet().ifEmpty { setOf("entry:" + day.id) }
+            }
         val picked = linkedSetOf<ShelfDay>()
         fun addUntilFull(candidates: List<ShelfDay>) {
             for (day in candidates) {

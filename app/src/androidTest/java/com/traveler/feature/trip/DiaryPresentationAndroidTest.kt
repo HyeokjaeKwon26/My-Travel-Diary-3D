@@ -44,7 +44,7 @@ class DiaryPresentationAndroidTest {
                 MaterialTheme { FullscreenPhotoDialog(photo,onToggleRepresentative={clicked=true},onDismiss={}) }
             }
         } }
-        val button=compose.onNodeWithText("☆ Use as Representative Photo")
+        val button=compose.onNodeWithText("☆ 대표 사진으로 지정")
         button.assertIsDisplayed().performClick()
         assertTrue(clicked)
         val bounds=button.fetchSemanticsNode().boundsInWindow
