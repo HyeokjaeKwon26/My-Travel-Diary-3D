@@ -67,7 +67,26 @@ internal fun PlaybackOverlays(state: TravelPlaybackState, timeline: TravelStoryT
             RegionMark(region!!,country,Modifier.align(Alignment.TopCenter)
                 .padding(top = 8.dp).widthIn(max = (maxWidth-364.dp).coerceAtMost(340.dp)))
         }
-        if (compact) {
+        if (maxWidth < 360.dp && state.activePhoto == null) {
+            // Reserve two short rows across the full map. Separate side cards can
+            // starve the region label and collide with attribution above controls.
+            val scale = density.fontScale.coerceAtLeast(1f)
+            val place = region ?: state.currentVisit?.placeName ?: PlaybackOverlayContent.day(state, timeline, tripStartDateIso)
+            Column(Modifier.align(Alignment.TopCenter).padding(6.dp).fillMaxWidth()
+                .onSizeChanged { headerHeight = with(density) { it.height.toDp() } }
+                .testTag("playback-info").background(cardColor, RoundedCornerShape(10.dp))
+                .padding(horizontal = 9.dp, vertical = 4.dp)) {
+                Text(place, Modifier.testTag("journey-region"), color = Atlas.paper,
+                    fontWeight = FontWeight.Bold, fontSize = (15f / scale).sp, lineHeight = (18f / scale).sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(PlaybackOverlayContent.distance(state), color = Atlas.brass,
+                        fontSize = (13f / scale).sp, lineHeight = (16f / scale).sp, maxLines = 1)
+                    Text(PlaybackOverlayContent.date(state, timeline), Modifier.testTag("playback-date"),
+                        color = Atlas.paper, fontSize = (12f / scale).sp, lineHeight = (16f / scale).sp, maxLines = 1)
+                }
+            }
+        } else if (compact) {
             Row(Modifier.align(Alignment.TopCenter).padding(horizontal = 8.dp, vertical = 4.dp)
                 .fillMaxWidth().background(cardColor, RoundedCornerShape(10.dp))
                 .padding(horizontal = 9.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {

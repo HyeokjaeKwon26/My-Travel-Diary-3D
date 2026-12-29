@@ -11,6 +11,7 @@ const frames = ["표지", "첫 번째 장", "야경"].map((name, i) =>
     try {
         for (const [width, height] of [[320, 605], [412, 800], [800, 412]]) {
             const page = await browser.newPage({ viewport: { width, height } });
+            await page.evaluate(() => { window.ExhibitionScreen = { showing() {} }; });
             await page.setContent(source.replace("<!--EXHIBITION-->", frames));
             const positions = [];
             for (let i = 0; i < 3; i++) {
@@ -18,7 +19,7 @@ const frames = ["표지", "첫 번째 장", "야경"].map((name, i) =>
                 const button = await page.locator("#play").boundingBox();
                 const photo = await page.locator("article:not([hidden]) .image").boundingBox();
                 assert(photo && photo.height > 50 && photo.y + 50 < button.y, "missing photo");
-                assert(button.y + button.height <= height && button.y > height * .55, "controls offscreen");
+                assert(button.y + button.height <= height - 62 && button.y > height * .50, "controls offscreen");
                 positions.push(button.y);
             }
             assert.equal(new Set(positions).size, 1, "play button moved");
