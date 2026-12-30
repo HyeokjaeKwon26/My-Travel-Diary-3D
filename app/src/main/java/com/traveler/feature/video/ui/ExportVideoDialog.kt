@@ -383,7 +383,7 @@ fun ExportVideoDialog(
                                                     StudioSwitch("배경 음악", "여정에 맞춰 음악을 넣습니다.", includeMusic) { includeMusic = it }
                                             if (includeMusic) StudioSwitch("음악에 맞춰 사진 전환", "사진이 겹쳐 바뀌는 순간을 음악의 강한 소리에 맞춥니다. 자동으로 정한 사진 길이만 최대 0.18초 조정합니다.", followMusic) { followMusic = it }
                                                 HorizontalDivider(color = Atlas.rule)
-                                                StudioSwitch("집·직장과 주소 가리기", "영상에서 이름을 가립니다. 이동 경로와 사진은 표시됩니다.", generalizeHomeAddress) { generalizeHomeAddress = it }
+                                                StudioSwitch("집·직장과 주소 가리기", "감지한 장소 주변 500m와 연결된 이동 구간, 해당 사진을 영상에서 제외합니다. 사진 속 글자나 풍경은 직접 확인하세요.", generalizeHomeAddress) { generalizeHomeAddress = it }
                                                 if (generalizeHomeAddress) {
                                                     val hidden = remember(renderModel) { renderModel.visits.filter {
                                                         com.traveler.feature.video.ExportPrivacy.label(it) == "Private place"
@@ -392,7 +392,7 @@ fun ExportVideoDialog(
                                                     if (hidden.isNotEmpty()) {
                                                         TextButton({ inspect = !inspect }) { Text(if (inspect) "목록 접기" else "가려질 장소 "+hidden.size+"곳 확인") }
                                                         if (inspect) hidden.forEach { stop ->
-                                                            Text((stop.placeName ?: "이름 없는 장소")+"  →  Private place", fontSize = 13.sp)
+                                                            Text((stop.placeName ?: "이름 없는 장소")+"  →  보호 구간 제외", fontSize = 13.sp)
                                                         }
                                                     }
                                                 }

@@ -81,7 +81,10 @@ class VectorInkAndroidTest {
             check(house.getPixel(192,192)==0)
             check(house.getPixel(85,85) ushr 24==255)
             check(house.getPixel(192,320)!=0 && house.getPixel(192,324)==0)
-            check(water.getPixel(192,192)==theme.water && water.getPixel(15,15)==theme.land)
+            check(water.getPixel(192,192)==theme.water)
+            // Inland lakes must not erase the underlying terrain outside the polygon.
+            check(water.getPixel(15,15)==android.graphics.Color.TRANSPARENT)
+            check(DaylightInk.coastal("ocean") && !DaylightInk.coastal("lake"))
             check(forest.getPixel(192,192)==DaylightInk.cover("landcover","forest"))
             check(forest.getPixel(15,15)==0)
         } finally {

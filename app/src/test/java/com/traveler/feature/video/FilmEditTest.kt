@@ -33,7 +33,7 @@ class FilmEditTest {
     }
 
     @Test fun manualPicksSupersedeCachedAutomaticChoicesWithoutMutatingSource() {
-        val cached = model.copy(photoSelections = mapOf(profile.name to movieCandidates(model).take(1)))
+        val cached = model.copy(visits = listOf(visit.copy(placeName = "Museum")), photoSelections = mapOf(profile.name to movieCandidates(model).take(1)))
         val edit = FilmEdit(listOf(moving.id, q.id), mapOf(moving.id to 5, q.id to 4))
         val plan = planFilm(trip, cached, profile, true, FilmEdit.decode(edit.encode()))
         assertEquals(listOf(q.id, moving.id), plan.photos.map { it.mediaId })
@@ -41,8 +41,8 @@ class FilmEditTest {
         assertEquals(5f, plan.photos.last().durationStorySeconds, .01f)
         assertEquals("Home", trip.title)
         assertNotEquals("Home", plan.trip.title)
-        assertEquals("Home", cached.visits.single().placeName)
-        assertNotEquals("Home", plan.model.visits.single().placeName)
+        assertEquals("Museum", cached.visits.single().placeName)
+        assertEquals("Museum", plan.model.visits.single().placeName)
         assertEquals(listOf(p.id), cached.photoSelections!!.getValue(profile.name).map { it.mediaId })
         assertTrue(plan.scenes().zipWithNext().all { (a, b) -> a.seconds < b.seconds })
         for (scene in plan.scenes()) scene.moment?.let {
@@ -61,7 +61,21 @@ class FilmEditTest {
         assertEquals(start.currentPosition, end.currentPosition)
     }
 
+    @Test fun protectedSelectionCannotSilentlyBecomeADifferentFilm() {
+        val edit = FilmEdit(listOf(p.id, moving.id))
+        val conflict = runCatching { planFilm(trip, model, profile, true, edit) }.exceptionOrNull()
+        assertTrue(conflict is IllegalStateException && conflict.message!!.contains("보호 구간"))
+        val mixed = FilmEdit(listOf(p.id, "park", moving.id), mapOf("park" to 5, p.id to 4))
+        assertEquals(FilmEdit(listOf("park"), mapOf("park" to 5)), (conflict as ProtectedSelection).remaining(mixed))
+        assertEquals(3, mixed.ids.size)
+        val empty = runCatching { planFilm(trip, model, profile, true, FilmEdit(emptyList())) }.exceptionOrNull()
+        assertTrue(empty is IllegalArgumentException && empty.message!!.contains("표시할 경로"))
+        assertEquals(edit.ids.toSet(), planFilm(trip, model, profile, false, edit).photos.map { it.mediaId }.toSet())
+        assertEquals("Home", model.visits.single().placeName)
+    }
+
     @Test fun emptySelectionMeansMapOnlyAndMissingMediaCannotSilentlyChangeTheCut() {
+        val model = this.model.copy(visits = listOf(visit.copy(placeName = "Museum")))
         val plan = planFilm(trip, model, profile, true, FilmEdit(emptyList()))
         assertTrue(plan.photos.isEmpty())
         assertTrue(plan.scenes().any { it.key.startsWith("map-") })

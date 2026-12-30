@@ -60,7 +60,7 @@ class PlaybackOverlayAndroidTest {
         compose.activityRule.scenario.onActivity { activity -> activity.setContent {
             CompositionLocalProvider(LocalMapTheme provides JourneyTheme.REALM) {
                 MaterialTheme { Box(Modifier.fillMaxSize().safeDrawingPadding()) {
-                    Box(Modifier.size(350.dp,285.dp).testTag("small-stage")) { PlaybackOverlays(state,timeline,null,96.dp) }
+                    Box(Modifier.size(350.dp,285.dp).testTag("small-stage")) { PlaybackOverlays(state,timeline,null,96.dp,browse=null) }
                 } }
             }
         } }
@@ -79,7 +79,7 @@ class PlaybackOverlayAndroidTest {
         compose.activityRule.scenario.onActivity { activity -> activity.setContent {
             CompositionLocalProvider(LocalMapTheme provides JourneyTheme.REALM) {
                 MaterialTheme { Box(Modifier.fillMaxSize().safeDrawingPadding().testTag("stage")) {
-                    PlaybackOverlays(state,timeline,null) { pauses.incrementAndGet() }
+                    PlaybackOverlays(state,timeline,null,browse=null) { pauses.incrementAndGet() }
                 } }
             }
         } }
@@ -107,7 +107,7 @@ class PlaybackOverlayAndroidTest {
             val original = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(original.density,1.5f)) {
                 MaterialTheme { Box(Modifier.fillMaxSize().safeDrawingPadding()) {
-                    Box(Modifier.width(360.dp).height(320.dp)) { PlaybackOverlays(state,timeline,"2026-08-16") }
+                    Box(Modifier.width(360.dp).height(320.dp)) { PlaybackOverlays(state,timeline,"2026-08-16",browse=null) }
                 } }
             }
         } }
@@ -140,17 +140,18 @@ class PlaybackOverlayAndroidTest {
 
     @Test fun dateConfirmationStaysAboveSystemNavigationAndRemainsClickable() {
         compose.onNodeWithContentDescription("New Trip",useUnmergedTree=true).performClick()
-        compose.onNodeWithText("Select dates",substring=true).performScrollTo().performClick()
-        compose.onNodeWithText("Use dates").assertIsDisplayed().assertIsEnabled()
-        val button=compose.onNodeWithText("Use dates").fetchSemanticsNode().boundsInWindow
+        compose.onNodeWithText("타임라인").performClick()
+        compose.onNodeWithText("날짜 선택",substring=true).performScrollTo().performClick()
+        compose.onNodeWithText("날짜 적용").assertIsDisplayed().assertIsEnabled()
+        val button=compose.onNodeWithText("날짜 적용").fetchSemanticsNode().boundsInWindow
         val insets=compose.activity.run { ViewCompat.getRootWindowInsets(window.decorView) }
         val bottom=insets?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
         val device=UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         saveScreenshot("rc7-date-picker.png")
         assertTrue("Confirmation under system navigation: $button, inset=$bottom",button.bottom < device.displayHeight-bottom)
         saveScreenshot("rc7-date-picker.png")
-        compose.onNodeWithText("Use dates").performClick()
-        compose.onNodeWithText("Select travel dates").assertDoesNotExist()
+        compose.onNodeWithText("날짜 적용").performClick()
+        compose.onNodeWithText("여행 날짜 선택").assertDoesNotExist()
     }
 
     @Test fun seekingToStartKeepsDateUntilPlaybackIsClosed() {
@@ -166,14 +167,19 @@ class PlaybackOverlayAndroidTest {
                         modifier=Modifier.fillMaxWidth().height(320.dp))
                 } }
             } }
-            compose.onNodeWithText("2026.07.01").assertIsDisplayed()
-            compose.onNodeWithText("Day 1").assertIsDisplayed()
+            compose.onNodeWithText("2026.07.01",substring=true,useUnmergedTree=true).assertIsDisplayed()
+            compose.onNodeWithText("Day 1",substring=true,useUnmergedTree=true).assertIsDisplayed()
             compose.onNode(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.SetProgress))
                 .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(0f) }
             compose.onNodeWithContentDescription("Play").assertIsDisplayed()
-            compose.onNodeWithText("2026.07.01").assertIsDisplayed()
-            compose.onNodeWithText("Day 1").assertIsDisplayed()
+            compose.onNodeWithText("2026.07.01",substring=true,useUnmergedTree=true).assertIsDisplayed()
+            compose.onNodeWithText("Day 1",substring=true,useUnmergedTree=true).assertIsDisplayed()
             compose.onNodeWithText("3D • Terrain").assertDoesNotExist()
+            compose.onNodeWithTag("playback-date").performClick()
+            compose.onNodeWithTag("route-directory").assertIsDisplayed()
+            compose.onNodeWithText("전체 경로 보기").performClick()
+            compose.onNodeWithText("이날만 보기").assertIsDisplayed()
+            compose.onNodeWithText("닫기").performClick()
             compose.onNodeWithContentDescription("Exit Playback").performClick()
             compose.onNodeWithTag("playback-date").assertDoesNotExist()
         } finally { prefs.edit().putBoolean("internetMaps",previous).commit() }

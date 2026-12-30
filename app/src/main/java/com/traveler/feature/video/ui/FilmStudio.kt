@@ -80,9 +80,11 @@ internal fun FilmStudio(trip: Trip, source: TravelMapRenderModel, profile: Story
     var focus by rememberSaveable { mutableStateOf<String?>(null) }
     var time by rememberSaveable { mutableFloatStateOf(-1f) }
     var failure by remember { mutableStateOf<String?>(null) }
+    var conflict by remember { mutableStateOf<ProtectedSelection?>(null) }
     var findings by remember { mutableStateOf(emptyList<ReviewFinding>()) }
     var ready by remember { mutableStateOf<FilmPlan?>(null) }
-    var inventory by remember { mutableStateOf<List<PhotoStoryMoment>?>(null) }
+    var originals by remember(source) { mutableStateOf<List<PhotoStoryMoment>?>(null) }
+    var inventory by remember(source, privacy) { mutableStateOf<List<PhotoStoryMoment>?>(null) }
     var loading by remember { mutableStateOf(true) }
     fun update(next: FilmEdit?) {
         controls.reset()
@@ -107,14 +109,21 @@ internal fun FilmStudio(trip: Trip, source: TravelMapRenderModel, profile: Story
         confirmButton = { TextButton(onClick = close) { Text("변경 취소") } },
         dismissButton = { TextButton({ discard = false }) { Text("계속 편집") } })
 
-    LaunchedEffect(trip, source, edit) {
+    LaunchedEffect(trip, source, edit, privacy) {
+        conflict = null
+        ready = null
         failure = null
         loading = true
         try {
-            val candidates = inventory ?: withContext(Dispatchers.Default) { movieCandidates(source) }.also { inventory = it }
+            val candidates = originals ?: withContext(Dispatchers.Default) { movieCandidates(source) }.also { originals = it }
             val next = withContext(Dispatchers.Default) { planFilm(trip, source, profile, privacy, edit, candidates, music && followMusic).copy(aerial=aerial) }
             val scenes = withContext(Dispatchers.Default) { next.scenes() }
-            findings = withContext(Dispatchers.Default) { next.review(candidates) }
+            val available = if (!next.model.omittedPlaces) candidates else withContext(Dispatchers.Default) {
+                val kept = next.model.photos.mapTo(hashSetOf()) { it.id }
+                candidates.filter { it.mediaId in kept }
+            }
+            inventory = available
+            findings = withContext(Dispatchers.Default) { next.review(available) }
             val target = scenes.find { it.key == focus }
                 ?: if (time < 0) scenes.firstOrNull { it.moment != null } ?: scenes.firstOrNull() else null
             time = (target?.seconds ?: time).coerceIn(0f, next.seconds)
@@ -122,6 +131,7 @@ internal fun FilmStudio(trip: Trip, source: TravelMapRenderModel, profile: Story
             ready = next
             loading = false
         } catch (e: CancellationException) { throw e }
+        catch (e: ProtectedSelection) { conflict = e; failure = e.message; loading = false }
         catch (e: Exception) { failure = e.message ?: "편집 내용을 불러오지 못했습니다."; loading = false }
     }
 
@@ -150,6 +160,11 @@ internal fun FilmStudio(trip: Trip, source: TravelMapRenderModel, profile: Story
         }
         if (error != null) {
             Text(error, Modifier.padding(18.dp), color = MaterialTheme.colorScheme.error)
+            val blocked = conflict
+            if (blocked != null && edit != null) {
+                Button({ update(blocked.remaining(edit)) }) { Text("보호 구간 사진 ${blocked.excluded.size}장만 빼기") }
+                Text("다른 사진의 순서와 길이는 유지합니다. 완료를 눌러야 저장됩니다.")
+            }
             Button({ update(null) }, enabled = edit != null) { Text("자동 선택으로 복원") }
         } else if (plan == null) {
             LinearProgressIndicator(Modifier.fillMaxWidth())

@@ -1,0 +1,145 @@
+package com.traveler.feature.map
+
+import com.traveler.core.common.geo.GeoPoint
+import com.traveler.core.model.GeometryProvenance
+import com.traveler.core.model.Visit
+import com.traveler.feature.map.renderer.TravelPlaybackState
+import com.traveler.feature.map.story.StoryEpisode
+import com.traveler.feature.map.story.TravelStoryTimeline
+import kotlin.math.*
+
+internal val TravelPlaybackState.isOverflight: Boolean
+    get() = currentVisit == null && (currentSegment?.effectiveMode ?: currentTransportMode) ==
+        com.traveler.core.model.TransportMode.AIRPLANE
+
+internal enum class PlaceEvidence { MANUAL, RECORD, ESTIMATE, ROAD, MOVE, GAP, PRIVATE }
+internal data class PlaceCue(val headline: String, val line: String, val evidence: PlaceEvidence)
+internal fun Visit.publicCaption() = placeName?.trim()?.takeUnless {
+    it.isEmpty() || it=="Private place" || it.equals("Stop",true) || it.equals("Unknown",true)
+}
+
+/** Previous and following diary entries, never across a missing segment, hidden stop or local day. */
+internal class PlaceChapters(val timeline: TravelStoryTimeline) {
+    private val episodes=timeline.episodes
+    val days=episodes.map { ep ->
+        java.time.Instant.ofEpochMilli(ep.startTimestampEpochMs)
+            .atZone(timeline.zoneAt(ep,ep.startTimestampEpochMs) ?: java.time.ZoneOffset.UTC).toLocalDate()
+    }
+    private val before=arrayOfNulls<String>(episodes.size)
+    private val after=arrayOfNulls<String>(episodes.size)
+    private fun fill(order:IntProgression,out:Array<String?>) {
+        var last:String?=null
+        var prior:java.time.LocalDate?=null
+        for (i in order) {
+            if(days[i]!=prior) last=null
+            prior=days[i]
+            val ep=episodes[i]
+            out[i]=last
+            when(ep) {
+                is StoryEpisode.VisitEpisode -> last=ep.visit.publicCaption()
+                is StoryEpisode.MovementEpisode -> if(ep.segment.isRecordingGap) last=null
+            }
+        }
+    }
+    init {
+        fill(episodes.indices,before)
+        fill(episodes.indices.reversed(),after)
+    }
+    private val legs = Array(episodes.size, ::describe)
+    fun leg(i:Int):String? = legs.getOrNull(i)
+    private fun describe(i:Int):String? {
+        val a=before.getOrNull(i)
+        val b=after.getOrNull(i)
+        return when {
+            a!=null && b!=null && a!=b -> "$a → $b"
+            b!=null -> "다음 기록 · $b"
+            a!=null -> "이전 기록 · $a"
+            else -> null
+        }
+    }
+}
+
+/** A centre point may only be a proximity hint. Never persist it or use it as evidence of a stop. */
+internal class PlaceResolver(private val atlas:JourneyPlaces, private val towns:Localities, val chapters:PlaceChapters, private val map:PlaceAtlas?=null) {
+    private val window=towns.Window()
+    private var key=Long.MIN_VALUE
+    private var hint:String?=null
+    fun proximity(point:GeoPoint):String? {
+        val y=(point.latitude*500).roundToInt()
+        val x=(point.longitude*500).roundToInt()
+        val cell=(y.toLong() shl 32) xor (x.toLong() and 0xffffffffL)
+        if (cell==key) return hint
+        val p=GeoPoint(y/500.0,x/500.0)
+        val scale=cos(Math.toRadians(p.latitude)).coerceAtLeast(.001)
+        var best=Double.POSITIVE_INFINITY
+        var second=Double.POSITIVE_INFINITY
+        var winner:Localities.Place?=null
+        for(site in window.around(p,.042,.042/scale)) {
+            if(site.peak) continue
+            val d=111.195*hypot(site.point.latitude-p.latitude,
+                Math.IEEEremainder(site.point.longitude-p.longitude,360.0)*scale)
+            if(d<best) {second=best;best=d;winner=site} else if (d<second) second=d
+        }
+        val area=atlas.area(p)
+        hint=winner?.takeIf { best<=3 && second-best>=.8 && area!=null && area==atlas.area(it.point) }
+            ?.let { it.text+" 인근" }
+        key=cell
+        return hint
+    }
+
+    private var roadSegment:com.traveler.core.model.MovementSegment?=null
+    private var roadTime=Long.MIN_VALUE
+    private var roadHint:String?=null
+    private fun road(s:TravelPlaybackState):String? {
+        val seg=s.currentSegment ?: return null
+        if(map==null || seg.rawPoints.size<3) return null
+        val bucket=s.storyTimeMs/5000
+        if(roadSegment!==seg || bucket!=roadTime) {
+            roadSegment=seg
+            roadTime=bucket
+            roadHint=map.road(seg,bucket*5000+2500)
+        }
+        return roadHint
+    }
+    fun cue(s:TravelPlaybackState):PlaceCue? {
+        if(s.isTitleCardActive || s.isEndCardActive) return null
+        val visit=s.currentVisit
+        if(visit?.placeName=="Private place") return PlaceCue("비공개 장소","위치 숨김",PlaceEvidence.PRIVATE)
+        if(s.isRecordingGap) return PlaceCue("위치 기록 없음","다음 기록부터 표시",PlaceEvidence.GAP)
+        val area=atlas.area(s.currentPosition)
+        val label=visit?.publicCaption()
+        if(visit!=null) {
+            val kind=when {
+                visit.isUserOverride && label!=null -> PlaceEvidence.MANUAL
+                visit.confidence<.75f || label==null -> PlaceEvidence.ESTIMATE
+                else -> PlaceEvidence.RECORD
+            }
+            val source=when(kind) {
+                PlaceEvidence.MANUAL -> "직접 기록"
+                PlaceEvidence.RECORD -> "방문 기록"
+                else -> "추정 방문지"
+            }
+            return PlaceCue(label ?: proximity(s.currentPosition) ?: area ?: "머문 곳",
+                listOfNotNull(source,area?.takeUnless{it==label}).joinToString(" · "),kind)
+        }
+        val leg=chapters.leg(s.episodeIndex)
+        val seg=s.currentSegment
+        if(seg!=null && seg.geometryProvenance !in observed)
+            return PlaceCue(leg ?: "이동 구간","추정 경로",PlaceEvidence.ESTIMATE)
+        // A town under a flight is not a nearby stop. Also avoid loading a new
+        // neighbourhood on every tick of a high-speed flight.
+        if (s.isOverflight) {
+            return PlaceCue(leg ?: "항공 이동", area?.let { "$it 상공" } ?: "비행 중", PlaceEvidence.MOVE)
+        }
+        val near=proximity(s.currentPosition)
+        road(s)?.let { return PlaceCue("$it 인근",leg ?: near ?: area ?: "이동 중",PlaceEvidence.ROAD) }
+        return PlaceCue(leg ?: near ?: area ?: "이동 중",
+            listOfNotNull(near?.takeIf{leg!=null},area?.takeIf{leg!=null || near!=null})
+                .joinToString(" · ").ifBlank{"이동 중"},PlaceEvidence.MOVE)
+    }
+    companion object {
+        private val observed=setOf(GeometryProvenance.OBSERVED,GeometryProvenance.SIMPLIFIED_OBSERVED)
+        fun load(context:android.content.Context,timeline:TravelStoryTimeline)=
+            PlaceResolver(JourneyPlaces.load(context),Localities.load(context),PlaceChapters(timeline),PlaceAtlas.load(context))
+    }
+}

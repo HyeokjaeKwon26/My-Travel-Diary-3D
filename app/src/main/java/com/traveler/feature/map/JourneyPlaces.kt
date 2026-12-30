@@ -54,6 +54,8 @@ internal class JourneyPlaces(input: InputStream, private val countries: List<Str
         return displayCountries[key]?.takeIf { it.isNotBlank() }
     }
 
+    fun area(point:GeoPoint):String? = names[regionIndex(point.latitude,point.longitude)].ifBlank { null }
+
     fun at(point: GeoPoint): String? {
         val lat = point.latitude
         val lon = point.longitude

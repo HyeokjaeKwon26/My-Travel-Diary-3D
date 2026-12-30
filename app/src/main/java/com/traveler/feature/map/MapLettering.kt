@@ -25,6 +25,8 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
     private val occupied = ArrayList<RectF>()
     private val point = FloatArray(2)
     private val route=ScreenRouteIndex()
+    private val signs=SignWindow()
+    var lineOfSight:((GeoPoint)->Boolean)?=null
     private data class Caption(val text:String,val bitmap:Bitmap,val rect:RectF,val x:Float,val y:Float)
     private var previous=ArrayList<Caption>(10)
     private var batch=ArrayList<Caption>(10)
@@ -37,7 +39,7 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
         override fun sizeOf(key: String, value: Bitmap) = max(1,value.allocationByteCount/1024)
     }
     var detail: com.traveler.feature.map.environment.GeoDetail?=null
-    private enum class Kind { STOP, CAPITAL, TOWN, PEAK, STREET, WATER }
+    private enum class Kind { STOP, CAPITAL, TOWN, PEAK, STREET, WATER, FLOATING }
     private fun image(text: String, kind: Kind): Bitmap {
         val key = kind.name+text
         sprites[key]?.let { return it }
@@ -101,7 +103,7 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
                 ink.style = Paint.Style.FILL
                 ink.color = dark
                 c.drawPath(triangle,ink)
-            } else if(kind!=Kind.STREET && kind!=Kind.WATER) {
+            } else if(kind!=Kind.STREET && kind!=Kind.WATER && kind!=Kind.FLOATING) {
                 ink.color = ivory
                 c.drawCircle(7f,y,if (big) 6f else 4.6f,ink)
                 ink.color = dark
@@ -141,10 +143,10 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
         retained.addAll(names)
         names.clear()
         if (state?.isTitleCardActive == true || state?.isEndCardActive == true ||
-            state?.isRecordingGap==true || min(w,h)<100) { previous.clear(); return }
+            state?.isRecordingGap==true || state?.currentVisit?.placeName=="Private place" || min(w,h)<100) { previous.clear(); return }
         val u = min(w,h)/360f
         val wide = w>h*1.4f
-        val top = if (film) 50f else if (state==null) 26f else if (wide) 65f else 77f
+        val top = if (film) 54f else if (state==null) 26f else if (wide) 78f else 94f
         val bottom = if (film) 85f else if (state==null) 42f else if (wide) 85f else min(150f,h/u*.32f)
         val maxNames = if (wide) 10 else 7
         occupied.clear()
@@ -172,10 +174,10 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
             for (other in occupied) if (other!==self && RectF.intersects(other,boxes)) return false
             return !route.intersects(boxes.left,boxes.top,boxes.right,boxes.bottom)
         }
-        fun place(text: String,kind: Kind,x: Float,y: Float): Boolean {
+        fun place(text: String,kind: Kind,x: Float,y: Float,anchor:GeoPoint): Boolean {
             if (text in names || text.isBlank()) return false
             val stop=kind==Kind.STOP
-            val b=image(text,kind)
+            var b=image(text,kind)
             val width=b.width/3f*u
             val height=b.height/3f*u
             var left=if (stop) (x-width/2).coerceIn(6*u,max(6*u,w-width-6*u)) else x-7*u
@@ -183,7 +185,12 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
             if (pins.isNotEmpty()) {
                 diaryCaption(x,y,width,height,w.toFloat(),u,stop,symbols,pins,::free) ?: return false
             } else if (!free(left,edge,left+width,edge+height)) {
-                if (!stop) return false
+                if (!stop) {
+                    if (state?.isOverflight == true || !alternateLabel(x,y,width,height,u,::free)) return false
+                    // The old dot is baked into the left of a town sprite. A moved
+                    // caption must not place a false settlement on the opposite side.
+                    if(kind==Kind.TOWN || kind==Kind.CAPITAL || kind==Kind.PEAK) b=image(text,Kind.FLOATING)
+                } else {
                 edge=y+11*u
                 if (!free(left,edge,left+width,edge+height)) {
                     // The incoming or outgoing leg can run right under the landmark.
@@ -196,6 +203,8 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
                     }
                 }
             }
+            }
+            if (lineOfSight?.invoke(anchor)==false) return false
             val rect=RectF(boxes)
             occupied += rect
             batch.add(Caption(text,b,rect,x,y))
@@ -213,11 +222,29 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
             if (privateStop || names.size>=min(4,maxNames-2)) break
             val text=v.placeName ?: continue
             if (text=="Private place" || text=="Stop" || !visible(v.location)) continue
-            place(text,Kind.STOP,point[0],point[1])
+            place(text,Kind.STOP,point[0],point[1],v.location)
+        }
+        // Reserve context even when all the high zoom tile anchors lie offscreen.
+        // Deliberately prefer only one of each type before filling the other slots.
+        val prepared=model.regionalNames
+        if (prepared!=null && state!=null && !state.isOverflight && names.size<maxNames-2) {
+            val candidates=signs.around(prepared,center,latRadius,lonRadius)
+            var occupiedKinds=0
+            for (sign in candidates) {
+                if(names.size>=maxNames-2 || Integer.bitCount(occupiedKinds)>=3) break
+                val category=1 shl sign.kind
+                if(occupiedKinds and category!=0 || sign.name in names || !visible(sign.point)) continue
+                val kind=when(sign.kind) {
+                    PlaceAtlas.LAKE,PlaceAtlas.RIVER -> Kind.WATER
+                    PlaceAtlas.LANDMARK -> Kind.FLOATING
+                    else -> Kind.STREET
+                }
+                if(place(sign.name,kind,point[0],point[1],sign.point)) occupiedKinds=occupiedKinds or category
+            }
         }
         // The regional index fills offline gaps. Reserve at most two slots for
         // nearby streets and waterways, and avoid repeating translated town names.
-        if (!privateStop && max(latRadius,lonRadius)<.35) {
+        if (!privateStop && state?.isOverflight != true && max(latRadius,lonRadius)<.35) {
             var streetNames=0
             var towns=0
             for (item in detail?.names().orEmpty()) {
@@ -227,8 +254,14 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
                 if (abs(item.point.latitude-center.latitude)>latRadius ||
                     abs(Math.IEEEremainder(item.point.longitude-center.longitude,360.0))>lonRadius ||
                     !visible(item.point)) continue
-                val kind=if(town) Kind.TOWN else if(item.layer=="water_name") Kind.WATER else Kind.STREET
-                if(place(item.text,kind,point[0],point[1])) {
+                val kind=when(item.layer) {
+                    "place" -> Kind.TOWN
+                    "water_name" -> Kind.WATER
+                    "mountain_peak" -> Kind.PEAK
+                    "poi" -> Kind.FLOATING
+                    else -> Kind.STREET
+                }
+                if(place(item.text,kind,point[0],point[1],item.point)) {
                     if (town) towns++ else streetNames++
                 }
             }
@@ -246,7 +279,7 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
             if (occupied.any { it.contains(x,y) } && pins.none {
                     it.intersects(x-12*u,y-12*u,x+12*u,y+12*u) }) continue
             val kind=if (place.peak) Kind.PEAK else if (place.rank>=165) Kind.CAPITAL else Kind.TOWN
-            place(place.text,kind,x,y)
+            place(place.text,kind,x,y,place.point)
         }
         // Reserve the full greedy set first. Reusing an offset can never evict a later name.
         for (item in batch) {

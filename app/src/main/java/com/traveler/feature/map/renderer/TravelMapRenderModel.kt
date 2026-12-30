@@ -12,5 +12,9 @@ data class TravelMapRenderModel(
     val focusedLocation: GeoPoint? = null,
     val photoSelections: Map<String, List<com.traveler.core.media.PhotoStoryMoment>>? = null,
     val filmDurations: Map<String, Int> = emptyMap(),
-    val hasExplicitCut: Boolean = false
-)
+    val hasExplicitCut: Boolean = false,
+    val omittedPlaces:Boolean = false
+) {
+    // Rendering cache, never part of trip identity or persisted data.
+    @Volatile internal var regionalNames: com.traveler.feature.map.RegionalNames? = null
+}

@@ -44,6 +44,12 @@ internal class GlLettering(context: Context, private val style: JourneyTheme, pr
         GL.glDisable(GL.GL_DEPTH_TEST)
         GL.glBlendFunc(GL.GL_ONE,GL.GL_ONE_MINUS_SRC_ALPHA)
         val moving = state?.let { scene.motion(it).position }
+        // Check only surviving label candidates, never every route vertex. Reuse
+        // the ground-projected anchor. Flat views and distant globes need no DEM probe.
+        type.lineOfSight=if(scene.packs.isEmpty() || distance>.055) null else { point ->
+            val target=anchors[point]
+            target==null || labelInSight(target,eye,scene::ground)
+        }
         type.layout(width,height,scene.model,state,center,radius,longitudeRadius,film,style.styled,
             project@{ point,out ->
                 val p=if (point===state?.currentPosition && moving!=null) moving

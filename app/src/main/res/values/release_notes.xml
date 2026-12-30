@@ -1,4 +1,4 @@
 <resources>
-    <string name="release_summary_version" translatable="false">15.0.2</string>
-    <string name="release_summary" translatable="false">사진 접근을 다시 허용하는 방법과 백업 사본을 표시합니다. 여행 재구성에서 고른 사진 수가 바로 바뀌며, 날짜와 방문지가 맞지 않으면 저장 전에 확인합니다. 지도 경계와 큰 글자 화면, 사진전 조작 버튼도 다듬었습니다.</string>
+    <string name="release_summary_version" translatable="false">16.0.0</string>
+    <string name="release_summary" translatable="false">방문한 장소와 이동 구간을 지도와 영상에서 확인하세요. 날짜를 누르면 하루 또는 전체 경로를 펼치고, 원하는 장면으로 이동할 수 있습니다. 집·직장과 주소 가리기를 켜면 보호 구간과 해당 사진을 영상에서 제외합니다.</string>
 </resources>

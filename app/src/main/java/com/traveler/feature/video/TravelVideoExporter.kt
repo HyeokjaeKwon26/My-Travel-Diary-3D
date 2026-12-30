@@ -60,19 +60,21 @@ object TravelVideoExporter {
         followMusic: Boolean = false
     ): TravelStoryTimeline {
         val totalDays = runCatching { java.time.temporal.ChronoUnit.DAYS.between(LocalDate.parse(trip.startDateIso), LocalDate.parse(trip.endDateIso)).toInt() + 1 }.getOrDefault(trip.days.size).coerceAtLeast(1)
-        val totalDistanceKm = String.format(java.util.Locale.US, "%.1f km", trip.totalDistanceMeters / 1000.0)
-        val memoriesCount = if (trip.totalMediaCount == 1) "1 Memory" else "${trip.totalMediaCount} Memories"
+        val publicDistance=if(renderModel.omittedPlaces) renderModel.segments.sumOf{it.distanceMeters} else trip.totalDistanceMeters
+        val totalDistanceKm = String.format(java.util.Locale.US, "%.1f km", publicDistance / 1000.0)
+        val publicCount=if(renderModel.omittedPlaces) renderModel.photos.size else trip.totalMediaCount
+        val memoriesCount = if (publicCount == 1) "1 Memory" else "$publicCount Memories"
 
         val titleCard = StoryTitleCard(
-            title = trip.title,
+            title = if(renderModel.omittedPlaces) "My Travel Story" else trip.title,
             dateRangeStr = if (trip.startDateIso == trip.endDateIso) trip.startDateIso
                 else "${trip.startDateIso} — ${trip.endDateIso}",
-            subtitle = trip.resolvedSubtitle(),
+            subtitle = trip.resolvedSubtitle(includePlaces = !renderModel.omittedPlaces),
             durationSeconds = 2.0f
         )
 
         val endCard = StoryEndCard(
-            title = trip.title,
+            title = if(renderModel.omittedPlaces) "My Travel Story" else trip.title,
             totalDaysStr = "$totalDays ${if (totalDays == 1) "Day" else "Days"}",
             totalDistanceStr = totalDistanceKm,
             memoriesCountStr = memoriesCount,
@@ -107,7 +109,7 @@ object TravelVideoExporter {
         encoderRef: ((TravelVideoEncoder) -> Unit)? = null,
         onProgress: ((Float) -> Unit)? = null
     ): File? = withContext(Dispatchers.IO) {
-        val safeModel = if (generalizeHomeAddress) com.traveler.feature.video.ExportPrivacy.generalize(renderModel) else renderModel
+        val safeModel = if (generalizeHomeAddress) com.traveler.feature.video.ExportPrivacy.shared(renderModel) else renderModel
         val safeTrip = titleForExport(trip, generalizeHomeAddress)
         val timeline = buildExportTimeline(safeTrip, safeModel, profile, includeMusic && followMusic)
         filmLengthWarning(timeline.totalStoryDurationSeconds)?.let { error(it) }
@@ -141,7 +143,7 @@ object TravelVideoExporter {
         val verification = FilmVerification.from(timeline,spec.fps)
         renderer.verification = verification
         val tempDir = getExportTempDir(context)
-        val sanitizedTitle = trip.title.replace(Regex("[^a-zA-Z0-9_-]"), "_")
+        val sanitizedTitle = (if(safeModel.omittedPlaces) "Journey" else safeTrip.title).replace(Regex("[^a-zA-Z0-9_-]"), "_")
         val tempFile = File(tempDir, "temp_export_${sanitizedTitle}_${System.currentTimeMillis()}.mp4")
 
         val encoder = TravelVideoEncoder(

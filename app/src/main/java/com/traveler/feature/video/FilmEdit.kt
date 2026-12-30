@@ -124,7 +124,7 @@ internal fun planFilm(
     edit: FilmEdit?, candidates: List<PhotoStoryMoment>? = null, followMusic: Boolean = false
 ): FilmPlan {
     val raw = if (edit == null) model else model.applyEdit(profile, edit, candidates ?: movieCandidates(model))
-    val safe = if (privacy) ExportPrivacy.generalize(raw) else raw
+    val safe = if (privacy) ExportPrivacy.shared(raw) else raw
     val cover = TravelVideoExporter.titleForExport(trip, privacy)
     val timeline = TravelVideoExporter.buildExportTimeline(cover, safe, profile, followMusic)
     if (edit != null) require(timeline.photoMoments.map { it.mediaId }.toSet() == edit.ids.toSet()) {

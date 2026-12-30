@@ -1,0 +1,140 @@
+package com.traveler.feature.map
+
+import com.traveler.core.common.geo.GeoPoint
+import com.traveler.core.model.*
+import com.traveler.feature.map.renderer.*
+import com.traveler.feature.map.story.*
+import org.junit.Assert.*
+import org.junit.Test
+import java.io.File
+
+class PlaceResolverTest {
+    private val p=GeoPoint(36.91472,-111.45584)
+    private val q=GeoPoint(36.86210,-111.44064)
+    private val a=Visit("a","내가 정한 전망대",location=p,startTimestampEpochMs=100000,endTimestampEpochMs=1000000,isUserOverride=true)
+    private val b=Visit("b","다음 기록",location=q,startTimestampEpochMs=2000000,endTimestampEpochMs=4000000)
+    private val seg=MovementSegment("s",1000000,2000000,p,q,simplifiedPoints=listOf(p,q),distanceMeters=6100.0,durationMillis=1000000,
+        transport=TransportPrediction(TransportMode.CAR,1f,"test"),geometryProvenance=GeometryProvenance.OBSERVED)
+    private val tl=TravelStoryTimeline.build(TravelMapRenderModel(listOf(a,b),listOf(seg)))
+    private val i=tl.episodes.indexOfFirst { it is StoryEpisode.MovementEpisode }
+    private val state=tl.evaluate(.5f).copy(isTitleCardActive=false,isEndCardActive=false,currentVisit=null,currentSegment=seg,episodeIndex=i,currentPosition=p)
+    private val dir=File("src/main/assets/places")
+    private val atlas=File(dir,"regions.bin").inputStream().use { JourneyPlaces(it) }
+    private val towns=Localities(File(dir,"localities.bin").readBytes())
+    private val r=PlaceResolver(atlas,towns,PlaceChapters(tl))
+
+    @Test fun phase151VisitTakesPrecedence() {
+        assertEquals("애리조나",atlas.label(state))
+        val v=state.copy(currentVisit=a,currentSegment=null)
+        assertEquals(a.placeName,r.cue(v)!!.headline)
+        assertEquals(PlaceEvidence.MANUAL,r.cue(v)!!.evidence)
+        assertEquals(PlaceEvidence.ESTIMATE,r.cue(v.copy(currentVisit=b.copy(confidence=.2f)))!!.evidence)
+        assertNull(r.cue(v.copy(isTitleCardActive=true)))
+        assertEquals(PlaceEvidence.PRIVATE,r.cue(v.copy(currentVisit=a.copy(placeName="Private place")))!!.evidence)
+    }
+    @Test fun phase152OnlyVisibleNeighbours() {
+        assertTrue(i>0)
+        assertEquals("내가 정한 전망대 → 다음 기록",r.cue(state)!!.headline)
+        assertEquals(PlaceEvidence.ESTIMATE,r.cue(state.copy(currentSegment=seg.copy(geometryProvenance=GeometryProvenance.ESTIMATED_GEODESIC)))!!.evidence)
+        assertEquals(PlaceEvidence.GAP,r.cue(state.copy(currentSegment=seg.copy(id="bridge_test",geometryProvenance=GeometryProvenance.CONTINUITY_ESTIMATE)))!!.evidence)
+        val hidden=PlaceChapters(TravelStoryTimeline.build(TravelMapRenderModel(listOf(a,b.copy(placeName="Private place")),listOf(seg))))
+        assertEquals("이전 기록 · 내가 정한 전망대",hidden.leg(i))
+    }
+    @Test fun flightsNeverNameTownsBeneathThemAsNearbyStops() {
+        val plane = seg.copy(transport=TransportPrediction(TransportMode.AIRPLANE,1f,"test"))
+        val flight = state.copy(currentSegment=plane,currentTransportMode=TransportMode.AIRPLANE)
+        val cue = r.cue(flight)!!
+        assertEquals("내가 정한 전망대 → 다음 기록",cue.headline)
+        assertEquals("애리조나 상공",cue.line)
+        assertTrue(r.cue(state)!!.line.contains("페이지 인근"))
+        val atlas = PlaceAtlas(File(dir,"context.bin").readBytes())
+        assertEquals(atlas.query(p,.14,.14).filter { it.kind!=PlaceAtlas.ROAD },atlas.query(p,.14,.14,false))
+    }
+
+    @Test fun phase153BundledGrid() {
+        var old=0; var hints=0
+        val points=listOf(GeoPoint(36.91471862792969,-111.45584106445312),GeoPoint(36.86210632324219,-111.44064331054688))
+        for(c in points) for(y in -10..10) for(x in -10..10) {
+            val pt=GeoPoint(c.latitude+y*.005,c.longitude+x*.005)
+            if(atlas.at(pt)!="애리조나") old++
+            if(r.proximity(pt)!=null) hints++
+            assertEquals(PlaceEvidence.MOVE,r.cue(state.copy(currentPosition=pt))!!.evidence)
+        }
+        println("LOCATION_BASELINE old=$old nearby=$hints samples=882")
+        assertEquals(0,old)
+        assertTrue(hints in 290..375)
+        assertEquals("페이지 인근",r.proximity(p))
+        assertEquals("LeChee 인근",r.proximity(q))
+        assertNull(r.proximity(GeoPoint(36.889,-111.448)))
+    }
+    @Test fun phase154RealGeographyAndRoadEvidence() {
+        val atlas=PlaceAtlas(File(dir,"context.bin").readBytes())
+        val signs=atlas.query(p,.14,.14)
+        assertTrue(signs.any{it.name=="파월호" && it.kind==PlaceAtlas.LAKE})
+        assertTrue(signs.any{it.name.contains("콜로라도") && it.kind==PlaceAtlas.RIVER})
+        assertTrue(signs.any{it.name=="89번 도로" && it.kind==PlaceAtlas.ROAD})
+        assertNull(atlas.road(seg,1500000))
+        val label=signs.first{it.name=="89번 도로"}
+        val angle=Math.toRadians(label.heading.toDouble())
+        val points=List(3) { j ->
+            val m=j*55.0/111195
+            LocationPoint("fix$j",1500000L+(j-1)*10000,GeoPoint(label.point.latitude+m*kotlin.math.cos(angle),
+                label.point.longitude+m*kotlin.math.sin(angle)/kotlin.math.cos(Math.toRadians(label.point.latitude))))
+        }
+        val observed=seg.copy(rawPoints=points)
+        assertEquals(label.name,atlas.road(observed,1500000L))
+        assertNull(atlas.road(observed.copy(geometryProvenance=GeometryProvenance.ENDPOINT_INTERPOLATED),1500000))
+        assertNull(atlas.road(observed.copy(userOverrideMode=TransportMode.AIRPLANE),1500000))
+    }
+    @Test fun phase155DatelineIsDeterministic() {
+        val atlas=PlaceAtlas(File(dir,"context.bin").readBytes())
+        val a=atlas.query(GeoPoint(-16.0,180.0),1.0,2.0)
+        assertEquals(a,atlas.query(GeoPoint(-16.0,-180.0),1.0,2.0))
+        assertTrue(atlas.query(GeoPoint(90.0,180.0),.01,.01).isEmpty())
+        assertTrue(atlas.query(GeoPoint(37.0,-111.5),.05,.1).isNotEmpty())
+    }
+
+
+    @Test fun phase156AlternativePositionsAndRepeatability() {
+        var attempts=0
+        assertTrue(alternateLabel(90f,120f,70f,14f,1f) {_,_,_,_-> ++attempts==3 })
+        assertFalse(alternateLabel(90f,120f,70f,14f,1f) {_,_,_,_-> false })
+        val prepared=RegionalNames(PlaceAtlas(File(dir,"context.bin").readBytes()),emptyList())
+        val window=SignWindow()
+        val signs=window.around(prepared,p,.06,.09)
+        assertTrue(signs.any{it.name=="파월호"})
+        window.around(prepared,GeoPoint(0.0,0.0),.02,.02)
+        assertEquals(signs,window.around(prepared,p,.06,.09))
+    }
+
+    @Test fun phase157EveryJumpIsInsideItsCompressedEpisode() {
+        tl.episodes.indices.forEach { index -> assertEquals(index,tl.evaluate(tl.jumpTo(index)).episodeIndex) }
+        assertEquals(0f,tl.jumpTo(-1))
+    }
+    @Test fun phase159SharedCutDoesNotLeakStopsOrPhotos() {
+        val home=a.copy(placeName="Home")
+        val photo=MediaItem("one","content://one","test.jpg","image/jpeg",home.startTimestampEpochMs,matchedVisitId=home.id)
+        val original=TravelMapRenderModel(listOf(home,b),listOf(seg),listOf(photo))
+        val safe=com.traveler.feature.video.ExportPrivacy.shared(original)
+        assertTrue(safe.omittedPlaces)
+        val end = com.traveler.feature.video.TravelVideoExporter.buildExportTimeline(
+            Trip("x","Home","2026-07-01","2026-07-01",6100.0,totalMediaCount=1),
+            safe,com.traveler.core.media.StoryDurationProfile.SHORT
+        ).endCard!!
+        assertEquals("My Travel Story",end.title)
+        assertEquals("0.0 km",end.totalDistanceStr)
+        assertEquals("0 Memories",end.memoriesCountStr)
+        assertTrue(safe.photos.isEmpty() && safe.segments.isEmpty())
+        assertEquals(listOf(b),safe.visits)
+        assertEquals("Home",original.visits.first().placeName)
+        assertEquals(listOf(photo),original.photos)
+        assertEquals(1,original.segments.size)
+        assertTrue(runCatching{com.traveler.feature.video.ExportPrivacy.shared(original.copy(visits=listOf(home)))}.isFailure)
+    }
+    @Test fun phase159SeekAndFilmUseTheSameWords() {
+        val film=PlaceResolver(atlas,towns,PlaceChapters(tl))
+        val forwards=(0..100).map{film.cue(tl.evaluate(it/100f))}
+        for(k in 100 downTo 0) assertEquals(forwards[k],r.cue(tl.evaluate(k/100f)))
+    }
+
+}

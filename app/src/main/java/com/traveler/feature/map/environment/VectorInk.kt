@@ -104,7 +104,8 @@ internal object VectorInk {
 
     private class Layer(val name: String, val size: Int, val features: List<Reader>,
                         val key: Int, val values: List<String>, val keys:List<String>)
-    private val order = listOf("landcover","landuse","park","water","waterway","building","transportation","water_name","transportation_name","place")
+    private val sights=setOf("park","attraction","viewpoint","museum","monument","castle","stadium","airport","zoo","dam","national_park")
+    private val order = listOf("landcover","landuse","park","water","waterway","building","transportation","water_name","transportation_name","place","poi","mountain_peak")
 
     private fun layer(r: Reader): Layer? {
         var name = ""
@@ -223,8 +224,9 @@ internal object VectorInk {
             }
         }
         for (layer in sorted) {
-            val textLayer=layer.name=="place" || layer.name.endsWith("_name")
+            val textLayer=layer.name=="place" || layer.name=="mountain_peak" || layer.name=="poi" || layer.name.endsWith("_name")
             if (textLayer && anchors==null) continue
+            val refKey=layer.keys.indexOf("ref")
             val localKey=layer.keys.indexOf("name")
             val koreanKey=layer.keys.indexOf("name:ko")
             val brunnelKey=if (daylight && layer.name=="transportation") layer.keys.indexOf("brunnel") else -1
@@ -232,6 +234,7 @@ internal object VectorInk {
             for (feature in layer.features) {
                 var kind = ""
                 var brunnel=""
+                var ref=""
                 var local=""
                 var korean=""
                 var type = 0
@@ -245,6 +248,7 @@ internal object VectorInk {
                                 val value = tags.number()
                                 val word=layer.values.getOrNull(value).orEmpty()
                                 if (key == layer.key) kind=word
+                                if (key == refKey) ref=word
                                 if (key == localKey) local=word
                                 if (key == brunnelKey) brunnel=word
                                 if (key == koreanKey) korean=word
@@ -261,6 +265,10 @@ internal object VectorInk {
                     if (output.size>=64 || type !in 1..2) continue
                     if (layer.name=="transportation_name" &&
                         kind !in listOf("motorway","primary","trunk","secondary","tertiary")) continue
+                    if(layer.name=="poi" && kind !in sights) continue
+                    if(layer.name=="transportation_name" && ref.isNotBlank() && ref.length<=14) {
+                        local=if(local.isBlank() || local==ref) ref else "$ref · $local"
+                    }
                     val title=when {
                         korean.isBlank() -> local
                         local.isBlank() || local==korean || (local.length+korean.length)>22 -> korean

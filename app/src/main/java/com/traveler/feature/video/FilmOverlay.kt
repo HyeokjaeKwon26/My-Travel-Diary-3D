@@ -112,7 +112,7 @@ internal class FilmOverlay {
             val detail = shot.title.takeUnless { it.isBlank() || it=="Stop" || it==region }
             // Keep place and itinerary on separate baselines, even on a portrait export.
             val y = h-35f
-            val area = if (country.isNullOrBlank() || country==region) region else country+"   /   "+region
+            val area = if (country.isNullOrBlank() || country==region || region.length>17) region else region+"   /   "+country
             if (detail != null) {
                 canvas.drawRect(18f,y-43f,39f,y-41f,fill(amber))
                 title(canvas,detail,47f,y-38f,titleWidth-33,13.4f,1f,sans,.025f)

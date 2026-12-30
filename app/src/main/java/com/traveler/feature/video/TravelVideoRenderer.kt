@@ -141,6 +141,11 @@ class TravelVideoRenderer(
     private val filmTitles = FilmTitles()
     private val direction = FilmDirection(timeline, tripStartDateIso)
     private val regions = com.traveler.feature.map.JourneyPlaces.load(context)
+    private val resolver = com.traveler.feature.map.PlaceResolver.load(context,timeline)
+    init {
+        if(renderModel.regionalNames==null)
+            renderModel.regionalNames=com.traveler.feature.map.RegionalNames.prepare(context,renderModel)
+    }
     private val overlay = FilmOverlay()
 
     fun renderFrame(canvas: Canvas, width: Int, height: Int, storyTimeSeconds: Float, renderMap: Boolean = true) {
@@ -177,7 +182,17 @@ class TravelVideoRenderer(
                 }
                 val media = shot.photo?.let(::decode)
                 val prior = if (shot.crossfade < 1f) shot.previousPhoto?.let(::decode) else null
-                overlay.draw(canvas,width,height,shot,media,prior,false,regions.label(state),regions.country(state))
+                val cue=resolver.cue(state)
+                val frame=if(cue!=null) shot.copy(title=cue.line) else shot
+                val country=when(cue?.evidence) {
+                    com.traveler.feature.map.PlaceEvidence.PRIVATE,
+                    com.traveler.feature.map.PlaceEvidence.GAP,
+                    com.traveler.feature.map.PlaceEvidence.ESTIMATE -> null
+                    else -> regions.country(state)
+                }
+                if(state.isRecordingGap && renderModel.omittedPlaces)
+                    canvas.drawColor(0xff123d36.toInt())
+                overlay.draw(canvas,width,height,frame,media,prior,false,cue?.headline,country)
                 shot.photo?.let { photo ->
                     val opacity = if (prior != null) shot.crossfade else shot.media
                     verification?.presented(photo.id, minOf(shot.media, opacity), media != null, storyTimeSeconds)
