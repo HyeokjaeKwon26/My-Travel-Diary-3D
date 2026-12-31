@@ -35,29 +35,53 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
     private var lastProgress=0f
     private var lastVisits: Any?=null
     private val boxes = RectF()
-    private val sprites = object : android.util.LruCache<String,Bitmap>(1536) {
-        override fun sizeOf(key: String, value: Bitmap) = max(1,value.allocationByteCount/1024)
+    private data class Label(val text: String, val kind: Kind)
+    private data class Metrics(val name: String, val width: Int, val height: Int)
+    // Bounds are cheap to retain even when a dense city has hundreds of overlapping
+    // candidates. Rejected placements must never evict a visible bitmap.
+    private val bounds = android.util.LruCache<Label, Metrics>(512)
+    private val sprites = object : android.util.LruCache<Label, Bitmap>(1536) {
+        override fun sizeOf(key: Label, value: Bitmap) = max(1,value.allocationByteCount/1024)
     }
+    internal val rasterizedCount: Int get() = sprites.putCount()
     var detail: com.traveler.feature.map.environment.GeoDetail?=null
     private enum class Kind { STOP, CAPITAL, TOWN, PEAK, STREET, WATER, FLOATING }
-    private fun image(text: String, kind: Kind): Bitmap {
-        val key = kind.name+text
+    private val pixel = style == JourneyTheme.PIXEL
+    private val face = if (pixel) Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+        else Typeface.create(if (style == JourneyTheme.SCROLL) "serif" else "sans-serif", Typeface.BOLD)
+
+    private fun configure(kind: Kind) {
+        ink.typeface = face
+        ink.textSize = when (kind) {
+            Kind.STOP -> 14.4f
+            Kind.CAPITAL -> 15f
+            Kind.STREET -> 11.5f
+            else -> 12.9f
+        }
+        ink.letterSpacing = if (kind == Kind.STOP) .012f else .02f
+        ink.style = Paint.Style.FILL
+    }
+
+    private fun measure(key: Label): Metrics {
+        bounds[key]?.let { return it }
+        configure(key.kind)
+        val stop = key.kind == Kind.STOP
+        val name = TextUtils.ellipsize(key.text, ink, if (stop) 146f else 117f, TextUtils.TruncateAt.END).toString()
+        val width = ceil(ink.measureText(name)).toInt() + if (stop) 27 else 21
+        return Metrics(name, width, if (stop) 29 else 23).also { bounds.put(key, it) }
+    }
+
+    private fun image(key: Label): Bitmap {
         sprites[key]?.let { return it }
+        val kind = key.kind
+        val (name, w, h) = measure(key)
+        configure(kind)
         val stop = kind == Kind.STOP
         val big = kind == Kind.CAPITAL
         val peak = kind == Kind.PEAK
-        val pixel = style == JourneyTheme.PIXEL
         val dark = style.hud or -0x1000000
         val ivory = 0xfffff8e4.toInt()
         val gold = 0xffffce75.toInt()
-        ink.typeface = if (pixel) Typeface.create(Typeface.MONOSPACE,Typeface.BOLD)
-            else Typeface.create(if (style==JourneyTheme.SCROLL) "serif" else "sans-serif",Typeface.BOLD)
-        ink.textSize = if (stop) 14.4f else if (big) 15f else if(kind==Kind.STREET) 11.5f else 12.9f
-        ink.letterSpacing = if (stop) .012f else .02f
-        ink.style = Paint.Style.FILL
-        val name = TextUtils.ellipsize(text,ink,if (stop) 146f else 117f,TextUtils.TruncateAt.END).toString()
-        val w = ceil(ink.measureText(name)).toInt() + if (stop) 27 else 21
-        val h = if (stop) 29 else 23
         val b = Bitmap.createBitmap(w*3,h*3,Bitmap.Config.ARGB_8888)
         val c = Canvas(b)
         c.scale(3f,3f)
@@ -177,9 +201,10 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
         fun place(text: String,kind: Kind,x: Float,y: Float,anchor:GeoPoint): Boolean {
             if (text in names || text.isBlank()) return false
             val stop=kind==Kind.STOP
-            var b=image(text,kind)
-            val width=b.width/3f*u
-            val height=b.height/3f*u
+            var label = Label(text, kind)
+            val metrics = measure(label)
+            val width = metrics.width * u
+            val height = metrics.height * u
             var left=if (stop) (x-width/2).coerceIn(6*u,max(6*u,w-width-6*u)) else x-7*u
             var edge=if (stop) y-(if (symbols) 42 else 11)*u-height else y-height*.5f
             if (pins.isNotEmpty()) {
@@ -189,7 +214,7 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
                     if (state?.isOverflight == true || !alternateLabel(x,y,width,height,u,::free)) return false
                     // The old dot is baked into the left of a town sprite. A moved
                     // caption must not place a false settlement on the opposite side.
-                    if(kind==Kind.TOWN || kind==Kind.CAPITAL || kind==Kind.PEAK) b=image(text,Kind.FLOATING)
+                    if(kind==Kind.TOWN || kind==Kind.CAPITAL || kind==Kind.PEAK) label = Label(text, Kind.FLOATING)
                 } else {
                 edge=y+11*u
                 if (!free(left,edge,left+width,edge+height)) {
@@ -207,7 +232,7 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
             if (lineOfSight?.invoke(anchor)==false) return false
             val rect=RectF(boxes)
             occupied += rect
-            batch.add(Caption(text,b,rect,x,y))
+            batch.add(Caption(text,image(label),rect,x,y))
             names.add(text)
             return true
         }

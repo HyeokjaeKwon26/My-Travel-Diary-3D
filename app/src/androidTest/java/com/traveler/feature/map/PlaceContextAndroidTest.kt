@@ -26,7 +26,17 @@ class PlaceContextAndroidTest {
                     true
                 }, { _, _ -> })
             }
+            // Everything occluded. Measure candidates but allocate no sprites.
+            lettering.lineOfSight = { false }
             draw(state)
+            assertTrue(lettering.visibleNames.isEmpty())
+            assertEquals(0, lettering.rasterizedCount)
+            lettering.lineOfSight = null
+            draw(state)
+            val count = lettering.rasterizedCount
+            assertEquals(lettering.visibleNames.size, count)
+            draw(state)
+            assertEquals(count, lettering.rasterizedCount)
             assertTrue("$theme ${lettering.visibleNames}", "파월호" in lettering.visibleNames)
             val gap = MovementSegment("bridge_test", 1L, 10001L, p, p, distanceMeters = 0.0,
                 durationMillis = 10000L, transport = TransportPrediction(TransportMode.CAR, 0f, "test"),

@@ -13,7 +13,7 @@ import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 
 @Composable
-fun Travel3DSurface(scene: SceneGeometry, state: TravelPlaybackState?, calm: Boolean, modifier: Modifier,
+fun Travel3DSurface(scene: SceneGeometry, frames: State<TravelPlaybackState>?, calm: Boolean, modifier: Modifier,
                     mapScale:Double=1.0, internetMaps:Boolean=true,onMapStatus:(String)->Unit={},onReady:(Boolean)->Unit={},
                     qualityMode: QualityMode = QualityMode.AUTO, onQualityStatus: (String) -> Unit = {},
                     motion:MapMotion=MapMotion.BALANCED, speed:Float=0f, onError: (String) -> Unit) {
@@ -71,7 +71,13 @@ fun Travel3DSurface(scene: SceneGeometry, state: TravelPlaybackState?, calm: Boo
             bridge.sources=sources
             bridge.theme=theme
             bridge.motion=motion;bridge.speed=speed
-            bridge.state=state;bridge.calm=calm;bridge.mapScale=mapScale;bridge.internetMaps=internetMaps;bridge.updateNetwork()
+            bridge.calm=calm;bridge.mapScale=mapScale
+            if (bridge.internetMaps != internetMaps) {
+                bridge.internetMaps=internetMaps
+                bridge.updateNetwork()
+            }
+            // AndroidView observes this read without recomposing the settings panel.
+            bridge.state=frames?.value
             frameRequest.request()
         })
     }

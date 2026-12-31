@@ -137,4 +137,56 @@ class PlaceResolverTest {
         for(k in 100 downTo 0) assertEquals(forwards[k],r.cue(tl.evaluate(k/100f)))
     }
 
+    @Test fun headerIgnoresMotionButFollowsSeeksBordersAndPrivacy() {
+        fun header(frame: TravelPlaybackState, broad: Boolean = false) =
+            playbackHeader(frame, tl, r, atlas, broad, short = false)
+        val moving = state.copy(progress = .6f, currentTraveledDistanceMeters = 3200.0,
+            cameraCenter = q, currentHeadingDegrees = 182f)
+        assertEquals(header(state), header(moving))
+        assertEquals("", header(moving).distance)
+        assertEquals(PlaybackOverlayContent.distance(moving), header(moving, true).distance)
+        assertNotEquals(header(state), header(state.copy(currentPosition = q)))
+        assertNotEquals(header(state), header(state.copy(storyTimeMs = state.storyTimeMs + 86400000)))
+        val hidden = state.copy(currentVisit = a.copy(placeName = "Private place"))
+        assertEquals(PlaceEvidence.PRIVATE, header(hidden).cue?.evidence)
+        assertNull(header(hidden).country)
+        assertEquals("", header(hidden, true).distance)
+        val photo = MediaItem("p","content://p","one.jpg","image/jpeg",state.storyTimeMs)
+        assertNotEquals(header(state), header(state.copy(activePhoto = photo)))
+        val reference = PlaceResolver(atlas, towns, PlaceChapters(tl))
+        for (i in (0..400) + (400 downTo 0)) {
+            val frame = tl.evaluate(i / 400f)
+            val expected = reference.cue(frame)
+            val actual = header(frame)
+            assertEquals(expected, actual.cue)
+            assertEquals(expected?.headline ?: frame.currentVisit?.publicCaption() ?: atlas.label(frame), actual.region)
+            assertEquals(PlaybackOverlayContent.date(frame, tl), actual.calendar.date())
+            assertEquals(PlaybackOverlayContent.day(frame, tl, null), actual.calendar.day(tl.firstDate))
+        }
+    }
+
+    @Test fun rankedSignsKeepTiesAndExactOrderAtCrowdedViewsAndDateline() {
+        val data = PlaceAtlas(File(dir,"context.bin").readBytes())
+        for (center in listOf(GeoPoint(37.0,-111.5), GeoPoint(42.375,-71.0), GeoPoint(-16.0,180.0))) {
+            val sites = List(96) { PlaceAtlas.Sign(center, "site-${it/6}", PlaceAtlas.LANDMARK, it) }
+            val names = RegionalNames(data, sites)
+            val window = SignWindow()
+            // Each center lies exactly on a grid cell at all three zoom levels.
+            for (span in listOf(.125,.25,.5)) {
+                val radius = span * .25 * 4.6
+                val scale = kotlin.math.cos(Math.toRadians(center.latitude))
+                val candidates = data.query(center, radius, radius, span <= .25) + sites
+                val counts = mutableMapOf<String, Int>()
+                val expected = candidates.sortedBy {
+                    kotlin.math.abs(it.point.latitude - center.latitude) +
+                        kotlin.math.abs(Math.IEEEremainder(it.point.longitude - center.longitude, 360.0)) * scale
+                }.filter {
+                    val n = counts[it.name] ?: 0
+                    counts[it.name] = n+1
+                    n < 4
+                }.take(60)
+                assertEquals(expected, window.around(names, center, span, span))
+            }
+        }
+    }
 }

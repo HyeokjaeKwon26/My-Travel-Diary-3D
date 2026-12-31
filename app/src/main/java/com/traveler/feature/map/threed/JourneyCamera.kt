@@ -31,8 +31,8 @@ class JourneyCamera(private val scene: SceneGeometry) {
     }
 
     private val spline = com.traveler.feature.video.LiveCamera<JourneyFrame>()
-    internal fun live(state: TravelPlaybackState?,width: Int,height: Int): JourneyFrame {
-        val raw = frame(state,width,height)
+    internal fun live(state: TravelPlaybackState?, width: Int, height: Int, position: Vec3? = null): JourneyFrame {
+        val raw = frameAt(state, width, height, position)
         if (state == null || state.isTitleCardActive || state.isEndCardActive) return raw
         val timeline = scene.timeline
         val start = timeline.titleCard?.durationSeconds ?: 0f
@@ -53,7 +53,10 @@ class JourneyCamera(private val scene: SceneGeometry) {
         return JourneyFrame(center,distance)
     }
 
-    fun frame(state: TravelPlaybackState?, width: Int, height: Int): JourneyFrame {
+    fun frame(state: TravelPlaybackState?, width: Int, height: Int): JourneyFrame =
+        frameAt(state, width, height, null)
+
+    internal fun frameAt(state: TravelPlaybackState?, width: Int, height: Int, position: Vec3?): JourneyFrame {
         // Reserve top/bottom space for transport, photos and playback controls.
         val aspect = max(1,width).toDouble()/max(1,height)
         val fit = max(1.0,1.0/aspect) / .68
@@ -87,15 +90,15 @@ class JourneyCamera(private val scene: SceneGeometry) {
         // Interpolate zoom ratios, avoiding a rapid scale change near the narrow end.
         val floor = max(radius, max(prior,next) * exp(-.65*duration))
         val blended=exp((ln(max(prior,floor))*(1-settle)+ln(floor)*settle)*(1-departing)+ln(max(floor,next))*departing)
-        var focus = scene.motion(state).position
+        var focus = position ?: scene.position(state)
         val seconds = state.progress * scene.timeline.totalStoryDurationSeconds
         // Only the camera bridges discontinuous episodes; the recorded route and vehicle are untouched.
         for (boundary in listOf(index, index + 1).filter { it in 1 until scene.timeline.episodes.size }) {
             val at = episodeStarts[boundary]
             val window = minOf(.65f, scene.timeline.episodes[boundary - 1].durationStorySeconds * .2f, scene.timeline.episodes[boundary].durationStorySeconds * .2f)
             if (window > 0 && seconds >= at - window && seconds <= at + window) {
-                val before = scene.motion(scene.timeline.evaluateAtStoryTime(at - window)).position
-                val after = scene.motion(scene.timeline.evaluateAtStoryTime(at + window)).position
+                val before = scene.position(scene.timeline.evaluateAtStoryTime(at - window))
+                val after = scene.position(scene.timeline.evaluateAtStoryTime(at + window))
                 focus = CameraTransition.focus(before, after, smooth(((seconds - at + window) / (2 * window)).toDouble()))
             }
         }

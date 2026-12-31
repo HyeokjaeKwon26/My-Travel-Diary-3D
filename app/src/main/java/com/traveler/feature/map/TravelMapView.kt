@@ -237,15 +237,18 @@ fun TravelMapView(
         }
     }
 
-    val currentActiveState = if (playbackSession) {
-        storyTimeline.evaluate(playbackProgress)
-    } else {
-        null
+    // One evaluation per tick. Only the renderer and the progress bar need the
+    // continuous signal. Keep the parent, settings and controls out of the draw loop.
+    val frames = if (playbackSession) remember(storyTimeline, initialPlaybackProgress) {
+        derivedStateOf(referentialEqualityPolicy()) { storyTimeline.evaluate(playbackProgress) }
+    } else null
+    val photoId by remember(frames) {
+        derivedStateOf(structuralEqualityPolicy()) { frames?.value?.activePhoto?.id }
     }
 
     // A newly scheduled photo gets the whole stage. Any subsequent tap still restores controls.
-    LaunchedEffect(currentActiveState?.activePhoto?.id) {
-        if (currentActiveState?.activePhoto != null && isPlaying && !controlsPressed && !isScrubbing &&
+    LaunchedEffect(photoId) {
+        if (photoId != null && isPlaying && !controlsPressed && !isScrubbing &&
             !showMapOptions && accessibility?.calculateRecommendedTimeoutMillis(
                 3000L, containsIcons = true, containsText = true, containsControls = true) == 3000L) {
             controlsVisible = false
@@ -267,7 +270,7 @@ fun TravelMapView(
                     if (playbackSession) onClick(label = "Show playback controls") { revealControls(); true }
                 }
         ) {
-            com.traveler.feature.map.threed.Map3DLayer(renderModel, storyTimeline, currentActiveState, isPlaying, playbackSpeed = playbackSpeed,
+            com.traveler.feature.map.threed.Map3DLayer(renderModel, storyTimeline, frames, isPlaying, playbackSpeed = playbackSpeed,
                 showOptions = showMapOptions, onDismissOptions = onDismissMapOptions,
                 onSceneReady = { sceneReady = it },
                 controlsBottomInset = if (playbackSession && controlsVisible) controlsHeight + 4.dp else 8.dp) {
@@ -291,9 +294,8 @@ fun TravelMapView(
                 val height = size.height.toInt()
                 if (regionalBasemapVersion < 0) return@ComposeCanvas // Observes state to trigger redraw when prepared
 
-                val progress = playbackProgress
                 val active = playbackSession
-                val canvasPlaybackState = if (active) storyTimeline.evaluate(progress) else null
+                val canvasPlaybackState = frames?.value
                 if (canvasPlaybackState != null && isPlaying) {
                     continuityDiagnostic.recordFrame(canvasPlaybackState, isUserScrubbing = false)
                 }
@@ -322,12 +324,12 @@ fun TravelMapView(
             }
 
             }
-            if (currentActiveState != null) {
+            if (frames != null) {
                 var directory by remember(storyTimeline) { mutableStateOf(false) }
-                PlaybackOverlays(currentActiveState, storyTimeline, tripStartDateIso,
+                PlaybackOverlays(frames, storyTimeline, tripStartDateIso,
                     if (controlsVisible) controlsHeight else 0.dp,
                     browse={ isPlaying=false; revealControls(); directory=true }) { isPlaying = false; revealControls() }
-                if(directory) RouteDirectory(storyTimeline,currentActiveState,close={directory=false}) { target ->
+                if(directory) RouteDirectory(storyTimeline,frames.value,close={directory=false}) { target ->
                     directory=false
                     timeTracker.seekTo(target)
                     playbackProgress=target

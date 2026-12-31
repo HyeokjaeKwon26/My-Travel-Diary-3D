@@ -146,19 +146,25 @@ class SceneGeometry(val model: TravelMapRenderModel, val timeline: TravelStoryTi
         return interpolate(r,i,if(span>0) ((target-r.distances[i])/span).coerceIn(0.0,1.0) else 0.0)
     }
 
+    private fun stationaryPosition(state: TravelPlaybackState) =
+        EarthGeometry.position(state.currentPosition, surface(state.currentPosition) + 12)
+
+    // Camera samples need the exact route point without the tangent, slope or turn.
+    internal fun position(state: TravelPlaybackState) = routePosition(state) ?: stationaryPosition(state)
+
     fun motion(state:TravelPlaybackState):SceneMotion {
-        val position=routePosition(state) ?: EarthGeometry.position(state.currentPosition,surface(state.currentPosition)+12)
+        val sample = bracket(state)
+        val position = sample?.let { (r, b) -> interpolate(r, b.first, b.second) } ?: stationaryPosition(state)
         val up=position.unit()
         val fallback=EarthGeometry.forward(state.currentPosition,state.currentHeadingDegrees.toDouble())
-        val bracket=bracket(state) ?: return SceneMotion(position,fallback,0.0,0.0)
-        val (r,b)=bracket
+        val (r,b) = sample ?: return SceneMotion(position,fallback,0.0,0.0)
         val d=r.distances[b.first]+(r.distances[b.first+1]-r.distances[b.first])*b.second
         val span=if(r.mode==TransportMode.AIRPLANE) 5000.0 else 150.0
         val before=atDistance(r,d-span);val after=atDistance(r,d+span)
         fun tangent(v:Vec3):Vec3 { val flat=v-up*v.dot(up);return if(flat.length()>1e-12) flat.unit() else fallback }
         val forward=tangent(after-before)
         val horizontal=((after-before)-up*(after-before).dot(up)).length()*EarthGeometry.R
-        val slope=if(uncertain(state)) 0.0 else atan2((after.length()-before.length())*EarthGeometry.R,max(1.0,horizontal))
+        val slope=if(r.uncertainEdges[b.first]) 0.0 else atan2((after.length()-before.length())*EarthGeometry.R,max(1.0,horizontal))
         val incoming=tangent(position-before);val outgoing=tangent(after-position)
         val turn=atan2(up.dot(incoming.cross(outgoing)),incoming.dot(outgoing)).coerceIn(-1.0,1.0)
         return SceneMotion(position,forward,slope,turn)

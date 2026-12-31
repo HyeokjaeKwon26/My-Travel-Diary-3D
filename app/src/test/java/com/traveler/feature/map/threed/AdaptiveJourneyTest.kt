@@ -29,6 +29,18 @@ class AdaptiveJourneyTest {
         assertEquals(portrait,s.camera.frame(state,480,800))
         assertEquals(portrait,s.camera.frame(state,960,1600))
     }
+    @Test fun sharedVehicleAnchorMatchesIndependentCameraSamplesWhenSeeking() {
+        val s = scene()
+        val separate = JourneyCamera(s)
+        for (i in (0..300) + (300 downTo 0)) {
+            val state = s.timeline.evaluate(i / 300f)
+            val anchor = s.motion(state).position
+            assertEquals(s.position(state), anchor)
+            assertEquals(separate.frame(state, 480, 800), s.camera.frameAt(state, 480, 800, anchor))
+            assertEquals(separate.live(state, 800, 480), s.camera.live(state, 800, 480, anchor))
+        }
+    }
+
     @Test fun missingAltitudeKeepsMarkerAboveEarthAndContinuous() {
         val s=scene()
         val positions=(0..100).map { s.motion(s.timeline.evaluate(it/100f)).position }

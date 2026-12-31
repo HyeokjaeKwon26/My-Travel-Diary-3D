@@ -140,6 +140,7 @@ internal class RegionalNames(val atlas:PlaceAtlas,val sites:List<PlaceAtlas.Sign
 /** The padded query is quantised by zoom and centre; the same camera returns the
  * same candidates after seeking. Limit alternates per feature and per visible class. */
 internal class SignWindow {
+    private class Ranked(val sign: PlaceAtlas.Sign, val distance: Double)
     private var source:RegionalNames?=null
     private var last:Triple<Int,Int,Int>?=null
     private var choices=emptyList<PlaceAtlas.Sign>()
@@ -155,12 +156,27 @@ internal class SignWindow {
         val dxScale=cos(Math.toRadians(focus.latitude)).coerceAtLeast(.03)
         fun distance(s:PlaceAtlas.Sign)=abs(s.point.latitude-focus.latitude)+
             abs(Math.IEEEremainder(s.point.longitude-focus.longitude,360.0))*dxScale
-        val points=names.atlas.query(focus,radius,radius,includeRoads=level<= -2).asSequence().plus(names.sites.filter { distance(it)<radius && level<= -1 })
-        val selected=HashMap<String,Int>()
-        choices=points.sortedBy(::distance).filter {
-            val n=selected[it.name] ?: 0
-            if(n>=4) false else { selected[it.name]=n+1;true }
-        }.take(60).toList()
+        // Sort stably as before, but calculate the wrapped geographic distance
+        // only once per anchor. A road may contribute many nearby anchors.
+        val points = names.atlas.query(focus, radius, radius, includeRoads = level <= -2)
+        val ranked = ArrayList<Ranked>(points.size)
+        for (sign in points) ranked.add(Ranked(sign, distance(sign)))
+        if (level <= -1) for (site in names.sites) {
+            val d = distance(site)
+            if (d < radius) ranked.add(Ranked(site, d))
+        }
+        ranked.sortWith { a, b -> a.distance.compareTo(b.distance) }
+        val selected = HashMap<String, Int>()
+        choices = buildList {
+            for (candidate in ranked) {
+                val sign = candidate.sign
+                val count = selected[sign.name] ?: 0
+                if (count >= 4) continue
+                add(sign)
+                selected[sign.name] = count + 1
+                if (size == 60) break
+            }
+        }
         source=names; last=cell
         return choices
     }

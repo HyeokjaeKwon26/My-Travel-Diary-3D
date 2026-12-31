@@ -606,8 +606,8 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         GL.glClear(GL.GL_COLOR_BUFFER_BIT or GL.GL_DEPTH_BUFFER_BIT)
         val routeIndex=scene.routeIndex(state)
         val motion=state?.let { scene.motion(it) }
-        val camera = flight?.camera(flightIndex) ?: if (asyncMaps) scene.camera.live(state,width,height)
-            else scene.camera.frame(state,width,height)
+        val camera = flight?.camera(flightIndex) ?: if (asyncMaps) scene.camera.live(state,width,height,motion?.position)
+            else scene.camera.frameAt(state,width,height,motion?.position)
         val focus=camera.focus
         val up=focus.unit()
         val centerPoint=GeoPoint(Math.toDegrees(asin(up.y)),Math.toDegrees(atan2(-up.z,up.x)))
@@ -741,7 +741,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
             if (theme.styled) drawSymbols(width,height,eye,car)
             if ((shot?.media ?: 0f) < .15f) traceMap("Diary3D.labels") {
                 val labels = placeLayer ?: GlLettering(context,theme,scene,streets.geo).also { placeLayer = it }
-                labels.render(width,height,center,distance,state,eye,matrix,filmExport,diary) { data ->
+                labels.render(width,height,center,distance,state,motion?.position,eye,matrix,filmExport,diary) { data ->
                     checkNotNull(stampPass).draw(data,4,GL.GL_TRIANGLE_STRIP)
                 }
                 GL.glBindTexture(GL.GL_TEXTURE_2D,texture)

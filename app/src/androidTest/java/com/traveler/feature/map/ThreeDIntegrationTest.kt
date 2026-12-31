@@ -78,7 +78,7 @@ class ThreeDIntegrationTest {
         val scene=SceneGeometry(model,timeline,packs)
         val errors=java.util.concurrent.CopyOnWriteArrayList<String>()
         compose.activityRule.scenario.onActivity { activity -> activity.setContent {
-            Travel3DSurface(scene,timeline.evaluate(.45f),true,Modifier.fillMaxSize(),internetMaps=false) { errors.add(it) }
+            Travel3DSurface(scene,androidx.compose.runtime.rememberUpdatedState(timeline.evaluate(.45f)),true,Modifier.fillMaxSize(),internetMaps=false) { errors.add(it) }
         }
         }
         compose.waitForIdle()

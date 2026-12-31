@@ -48,13 +48,22 @@ class LiveMapPlaybackAndroidTest {
                     androidx.compose.material3.Text("Diary remains below the map",Modifier.fillMaxSize())
                 } }
             } }
+            // The GL thread runs on wall time while this test holds the Compose clock.
+            // Deliver readiness back to Compose before timing actual playback.
+            val loading = android.os.SystemClock.elapsedRealtime()
             compose.mainClock.advanceTimeBy(1000)
-            Thread.sleep(2000)
+            compose.waitUntil(30_000) {
+                compose.mainClock.advanceTimeBy(32)
+                compose.onAllNodesWithText("지도를 준비하고 있습니다").fetchSemanticsNodes().isEmpty()
+            }
+            val readyMs = android.os.SystemClock.elapsedRealtime() - loading
             fun progress():Float=compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
                 .fetchSemanticsNodes().first { it.config[SemanticsProperties.ProgressBarRangeInfo].range.endInclusive==1f }
                 .config[SemanticsProperties.ProgressBarRangeInfo].current
             val values=mutableListOf(progress())
             compose.onNodeWithContentDescription("Play").performClick()
+            compose.mainClock.advanceTimeBy(64)
+            compose.onNodeWithContentDescription("Pause").assertIsDisplayed()
             repeat(5) {
                 Thread.sleep(600);compose.mainClock.advanceTimeBy(32)
                 values.add(progress())
@@ -65,7 +74,7 @@ class LiveMapPlaybackAndroidTest {
             compose.mainClock.advanceTimeBy(32)
             compose.onNodeWithContentDescription("Play").assertIsDisplayed()
             val paused=progress()
-            File(context.getExternalFilesDir(null),"rc6-offline-playback.txt").writeText("progress=$values paused=$paused")
+            File(context.getExternalFilesDir(null),"rc6-offline-playback.txt").writeText("readyMs=$readyMs progress=$values paused=$paused")
         } finally { device.unfreezeRotation();prefs.edit().putBoolean("internetMaps",prior).commit();compose.mainClock.autoAdvance=true }
     }
 }

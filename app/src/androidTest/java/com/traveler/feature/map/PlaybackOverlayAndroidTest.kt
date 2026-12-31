@@ -53,6 +53,29 @@ class PlaybackOverlayAndroidTest {
             LocationConfidenceLevel.GPS_EXACT,1f,matchedVisitId=visit.id,isRepresentative=true,assignedDayIso="2026-08-20")
     }
 
+    @Test fun liveHeaderTracksForwardAndBackwardSeeksWithoutParentRecomposition() {
+        val timeline = TravelStoryTimeline.build(TravelMapRenderModel(listOf(visit), emptyList()))
+        val first = timeline.evaluate(.5f).copy(currentVisit = visit, episodeIndex = 0,
+            storyTimeMs = start, isTitleCardActive = false, isEndCardActive = false)
+        val frame = androidx.compose.runtime.mutableStateOf(first)
+        compose.activityRule.scenario.onActivity { activity -> activity.setContent {
+            MaterialTheme { Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+                PlaybackOverlays(frame, timeline, "2026-08-20")
+            } }
+        } }
+        compose.onNodeWithText("Niagara Falls").assertIsDisplayed()
+        compose.onNodeWithText("2026.08.20").assertIsDisplayed()
+        compose.runOnIdle {
+            frame.value = first.copy(storyTimeMs = start + 86_400_000L,
+                currentVisit = visit.copy(placeName = "Next place"), progress = .9f)
+        }
+        compose.onNodeWithText("Next place").assertIsDisplayed()
+        compose.onNodeWithText("2026.08.21").assertIsDisplayed()
+        compose.runOnIdle { frame.value = first }
+        compose.onNodeWithText("Niagara Falls").assertIsDisplayed()
+        compose.onNodeWithText("2026.08.20").assertIsDisplayed()
+    }
+
     @Test fun smallDiaryKeepsPhotoClearOfBothControlRows() {
         val photo = photo(1600,900)
         val timeline = TravelStoryTimeline.build(TravelMapRenderModel(listOf(visit),emptyList(),listOf(photo)))
@@ -60,7 +83,7 @@ class PlaybackOverlayAndroidTest {
         compose.activityRule.scenario.onActivity { activity -> activity.setContent {
             CompositionLocalProvider(LocalMapTheme provides JourneyTheme.REALM) {
                 MaterialTheme { Box(Modifier.fillMaxSize().safeDrawingPadding()) {
-                    Box(Modifier.size(350.dp,285.dp).testTag("small-stage")) { PlaybackOverlays(state,timeline,null,96.dp,browse=null) }
+                    Box(Modifier.size(350.dp,285.dp).testTag("small-stage")) { PlaybackOverlays(rememberUpdatedState(state),timeline,null,96.dp,browse=null) }
                 } }
             }
         } }
@@ -79,7 +102,7 @@ class PlaybackOverlayAndroidTest {
         compose.activityRule.scenario.onActivity { activity -> activity.setContent {
             CompositionLocalProvider(LocalMapTheme provides JourneyTheme.REALM) {
                 MaterialTheme { Box(Modifier.fillMaxSize().safeDrawingPadding().testTag("stage")) {
-                    PlaybackOverlays(state,timeline,null,browse=null) { pauses.incrementAndGet() }
+                    PlaybackOverlays(rememberUpdatedState(state),timeline,null,browse=null) { pauses.incrementAndGet() }
                 } }
             }
         } }
@@ -107,7 +130,7 @@ class PlaybackOverlayAndroidTest {
             val original = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(original.density,1.5f)) {
                 MaterialTheme { Box(Modifier.fillMaxSize().safeDrawingPadding()) {
-                    Box(Modifier.width(360.dp).height(320.dp)) { PlaybackOverlays(state,timeline,"2026-08-16",browse=null) }
+                    Box(Modifier.width(360.dp).height(320.dp)) { PlaybackOverlays(rememberUpdatedState(state),timeline,"2026-08-16",browse=null) }
                 } }
             }
         } }

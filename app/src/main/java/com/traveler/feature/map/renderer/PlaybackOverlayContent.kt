@@ -16,21 +16,35 @@ object PlaybackOverlayContent {
         timeline.episodes.getOrNull(state.episodeIndex)
             ?: if (state.isEndCardActive) timeline.episodes.lastOrNull() else timeline.episodes.firstOrNull()
 
-    fun date(state: TravelPlaybackState, timeline: TravelStoryTimeline): String {
-        val active = episode(state, timeline) ?: return "Date unavailable"
-        val zone = timeline.zoneAt(active, state.storyTimeMs)
-        val formatted = dateFormat.format(Instant.ofEpochMilli(state.storyTimeMs).atZone(zone ?: ZoneOffset.UTC))
-        return if (zone == null) "$formatted UTC" else formatted
+    // Compare local calendar days before formatting. UTC without a known zone
+    // carries a visible suffix, even when the local date itself is unchanged.
+    internal data class CalendarDay(val local: LocalDate?, val unknownZone: Boolean) {
+        fun date(): String {
+            val formatted = local?.format(dateFormat) ?: return "Date unavailable"
+            return if (unknownZone) "$formatted UTC" else formatted
+        }
+
+        fun day(start: LocalDate?): String {
+            if (local == null || start == null) return ""
+            return "Day ${(ChronoUnit.DAYS.between(start, local) + 1).coerceAtLeast(1)}"
+        }
     }
 
-    fun day(state: TravelPlaybackState, timeline: TravelStoryTimeline, tripStartDateIso: String?): String {
-        val active = episode(state, timeline) ?: return ""
-        val zone = timeline.zoneAt(active, state.storyTimeMs) ?: ZoneOffset.UTC
-        val current = Instant.ofEpochMilli(state.storyTimeMs).atZone(zone).toLocalDate()
-        val start = tripStartDateIso?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-            ?: timeline.firstDate ?: return ""
-        return "Day ${(ChronoUnit.DAYS.between(start, current) + 1).coerceAtLeast(1)}"
+    internal fun calendar(state: TravelPlaybackState, timeline: TravelStoryTimeline): CalendarDay {
+        val active = episode(state, timeline) ?: return CalendarDay(null, true)
+        val zone = timeline.zoneAt(active, state.storyTimeMs)
+        val local = Instant.ofEpochMilli(state.storyTimeMs).atZone(zone ?: ZoneOffset.UTC).toLocalDate()
+        return CalendarDay(local, zone == null)
     }
+
+    internal fun start(timeline: TravelStoryTimeline, tripStartDateIso: String?) =
+        tripStartDateIso?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: timeline.firstDate
+
+    fun date(state: TravelPlaybackState, timeline: TravelStoryTimeline): String =
+        calendar(state, timeline).date()
+
+    fun day(state: TravelPlaybackState, timeline: TravelStoryTimeline, tripStartDateIso: String?): String =
+        calendar(state, timeline).day(start(timeline, tripStartDateIso))
 
     fun mode(state: TravelPlaybackState): String = when {
         state.isTitleCardActive || state.isEndCardActive -> "Journey"

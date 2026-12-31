@@ -26,7 +26,7 @@ internal val LocalFallbackChart = androidx.compose.runtime.compositionLocalOf<co
 internal val LocalEcology = androidx.compose.runtime.compositionLocalOf<com.traveler.feature.map.environment.Ecology?> { null }
 
 @Composable
-fun Map3DLayer(model:TravelMapRenderModel,timeline:TravelStoryTimeline,state:TravelPlaybackState?, playing:Boolean=false,
+fun Map3DLayer(model:TravelMapRenderModel,timeline:TravelStoryTimeline,frames:State<TravelPlaybackState>?, playing:Boolean=false,
                showOptions:Boolean=false, onDismissOptions:()->Unit={}, controlsBottomInset:Dp=112.dp,
                playbackSpeed:Float=1f, onSceneReady:(Boolean)->Unit={}, fallback:@Composable ()->Unit) {
     val context=LocalContext.current
@@ -40,7 +40,10 @@ fun Map3DLayer(model:TravelMapRenderModel,timeline:TravelStoryTimeline,state:Tra
     LaunchedEffect(model,theme) { EarthSurface.prime(context,model,theme) }
     val charts = com.traveler.feature.map.environment.rememberCharts(model,playing,offline)
     val environment = com.traveler.feature.map.environment.rememberEnvironment(model,theme.styled,offline,playing)
-    val ecology = environment.current?.frame(state)
+    val layers = environment.current
+    val ecology by remember(layers, frames) {
+        derivedStateOf(structuralEqualityPolicy()) { layers?.frame(frames?.value) }
+    }
     var qualityMode by remember { mutableStateOf(runCatching { QualityMode.valueOf(preferences.getString("qualityMode", "AUTO")!!) }.getOrDefault(QualityMode.AUTO)) }
     var qualityStatus by remember { mutableStateOf("자동 품질 조절") }
     val calm=true // RC4 intentionally ignores the older orbit/follow-heading preference.
@@ -94,7 +97,7 @@ fun Map3DLayer(model:TravelMapRenderModel,timeline:TravelStoryTimeline,state:Tra
         if(use3D) {
             if(scene!=null && (!theme.styled || ecology!=null)) androidx.compose.runtime.CompositionLocalProvider(
                 LocalEcology provides ecology
-            ) { Travel3DSurface(scene!!,state,calm,Modifier.fillMaxSize(),mapScale,internetMaps && !offline && !playing,{mapStatus=it},{sceneReady=it},qualityMode,{qualityStatus=it},
+            ) { Travel3DSurface(scene!!,frames,calm,Modifier.fillMaxSize(),mapScale,internetMaps && !offline && !playing,{mapStatus=it},{sceneReady=it},qualityMode,{qualityStatus=it},
                 motion, if (playing) playbackSpeed else 0f) {
                 message=it;use3D=false
             } }
@@ -117,14 +120,19 @@ fun Map3DLayer(model:TravelMapRenderModel,timeline:TravelStoryTimeline,state:Tra
             if (!use3D) sources?.streets?.value = false
         }
         // Uncertainty applies to the displayed journey, independent of data licences.
-        val estimates = buildList {
-            if (state?.isRecordingGap == false && state.currentSegment?.geometryProvenance ==
-                com.traveler.core.model.GeometryProvenance.CONTINUITY_ESTIMATE) add("추정 경로")
-            if (scene?.uncertain(state) == true && use3D) add("추정 고도")
+        val estimates by remember(frames, scene, use3D) {
+            derivedStateOf(structuralEqualityPolicy()) {
+                val state = frames?.value
+                buildList {
+                    if (state?.isRecordingGap == false && state.currentSegment?.geometryProvenance ==
+                        com.traveler.core.model.GeometryProvenance.CONTINUITY_ESTIMATE) add("추정 경로")
+                    if (use3D && scene?.uncertain(state) == true) add("추정 고도")
+                }
+            }
         }
         if (estimates.isNotEmpty()) Text(estimates.joinToString(" · "), color = Color(0xFFF4B860),
             fontSize = 11.sp, lineHeight = 14.sp, modifier = Modifier.align(Alignment.BottomStart)
-                .padding(start = 12.dp, bottom = if (state == null) 60.dp else controlsBottomInset + 52.dp)
+                .padding(start = 12.dp, bottom = if (frames == null) 60.dp else controlsBottomInset + 52.dp)
                 .background(Color(0xDE101A22), RoundedCornerShape(8.dp)).padding(horizontal = 7.dp, vertical = 4.dp))
     }
     if(showOptions) AlertDialog(onDismissRequest=onDismissOptions,title={Text("3D 지도와 지형")},text={

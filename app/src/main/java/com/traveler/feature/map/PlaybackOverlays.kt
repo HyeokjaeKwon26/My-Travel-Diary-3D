@@ -13,6 +13,10 @@ import kotlinx.coroutines.withContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.LayoutDirection
+import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.text.style.TextAlign
@@ -43,7 +47,7 @@ import com.traveler.feature.map.story.TravelStoryTimeline
 
 /** A separate overlay, never an offscreen/clipping parent of the map's SurfaceView. */
 @Composable
-internal fun PlaybackOverlays(state: TravelPlaybackState, timeline: TravelStoryTimeline, tripStartDateIso: String?,
+internal fun PlaybackOverlays(frames: State<TravelPlaybackState>, timeline: TravelStoryTimeline, tripStartDateIso: String?,
     controls: Dp = 0.dp, browse:(()->Unit)?=null, pause: () -> Unit = {}) {
     val context = LocalContext.current
     val open = if(browse!=null) Modifier.clickable(onClickLabel="여정 둘러보기",onClick=browse) else Modifier
@@ -55,19 +59,27 @@ internal fun PlaybackOverlays(state: TravelPlaybackState, timeline: TravelStoryT
         value=null
         value=withContext(Dispatchers.IO) { PlaceResolver.load(context.applicationContext,timeline) }
     }
-    val cue=resolver?.takeIf { it.chapters.timeline===timeline }?.cue(state)
-    val region = cue?.headline ?: state.currentVisit?.publicCaption() ?: atlas?.label(state)
-    var expanded by remember(state.activePhoto?.id) { mutableStateOf(false) }
+    val start = remember(timeline, tripStartDateIso) { PlaybackOverlayContent.start(timeline, tripStartDateIso) }
     val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
+        val broad = maxWidth >= 592.dp && density.fontScale <= 1.42f
+        val short = maxHeight < 370.dp && controls > 0.dp
+        val state = remember(frames, timeline, broad, short) {
+            derivedStateOf(structuralEqualityPolicy()) {
+                playbackHeader(frames.value, timeline, resolver, atlas, broad, short)
+            }
+        }.value
+        val cue = state.cue
+        val region = state.region
+        val country = state.country
+        val day = remember(state.calendar, start) { state.calendar.day(start) }
+        val date = remember(state.calendar) { state.calendar.date() }
+        var expanded by remember(state.activePhoto?.id) { mutableStateOf(false) }
         var headerHeight by remember { mutableStateOf(48.dp) }
         val cardColor = mapHud
         if (state.activePhoto != null) Box(Modifier.fillMaxSize().background(Color(0x47101A22)))
-        // In an embedded diary the two rows of player controls can consume 96 dp.
-        // Give the image the space normally used by the odometer and day counter.
-        val compact = maxHeight < 370.dp && controls > 0.dp && state.activePhoto != null
-        val country = if (cue?.evidence in setOf(PlaceEvidence.PRIVATE,PlaceEvidence.ESTIMATE,PlaceEvidence.GAP)) null else atlas?.country(state)
-        val broad = maxWidth >= 592.dp && density.fontScale <= 1.42f
+        // Leave the space normally used by the odometer to the photograph.
+        val compact = short && state.activePhoto != null
         val displayArea = !compact && region != null
         if (displayArea && broad) {
             RegionMark(region!!,country,Modifier.align(Alignment.TopCenter)
@@ -77,7 +89,7 @@ internal fun PlaybackOverlays(state: TravelPlaybackState, timeline: TravelStoryT
             // Reserve two short rows across the full map. Separate side cards can
             // starve the region label and collide with attribution above controls.
             val scale = density.fontScale.coerceAtLeast(1f)
-            val place = region ?: state.currentVisit?.placeName ?: PlaybackOverlayContent.day(state, timeline, tripStartDateIso)
+            val place = region ?: state.currentVisit?.placeName ?: day
             Column(Modifier.align(Alignment.TopCenter).padding(6.dp).fillMaxWidth()
                 .onSizeChanged { headerHeight = with(density) { it.height.toDp() } }
                 .testTag("playback-info").background(cardColor, RoundedCornerShape(10.dp))
@@ -86,9 +98,9 @@ internal fun PlaybackOverlays(state: TravelPlaybackState, timeline: TravelStoryT
                     fontWeight = FontWeight.Bold, fontSize = (15f / scale).sp, lineHeight = (18f / scale).sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(cue?.line ?: PlaybackOverlayContent.distance(state), Modifier.weight(1f), color = Atlas.brass,
+                    Text(cue?.line ?: state.distance, Modifier.weight(1f), color = Atlas.brass,
                         fontSize = (13f / scale).sp, lineHeight = (16f / scale).sp, maxLines = 1)
-                    Text(PlaybackOverlayContent.date(state, timeline)+(if(browse!=null) " ›" else ""), Modifier.testTag("playback-date").then(open),
+                    Text(date+(if(browse!=null) " ›" else ""), Modifier.testTag("playback-date").then(open),
                         color = Atlas.paper, fontSize = (12f / scale).sp, lineHeight = (16f / scale).sp, maxLines = 1)
                 }
             }
@@ -96,10 +108,10 @@ internal fun PlaybackOverlays(state: TravelPlaybackState, timeline: TravelStoryT
             Row(Modifier.align(Alignment.TopCenter).padding(horizontal = 8.dp, vertical = 4.dp)
                 .fillMaxWidth().background(cardColor, RoundedCornerShape(10.dp))
                 .padding(horizontal = 9.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(region ?: state.currentVisit?.placeName ?: PlaybackOverlayContent.day(state, timeline, tripStartDateIso),
+                Text(region ?: state.currentVisit?.placeName ?: day,
                     Modifier.weight(1f).testTag(if (region == null) "playback-info" else "journey-region"), color = Atlas.paper, fontSize = 12.sp,
                     lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(PlaybackOverlayContent.date(state, timeline)+(if(browse!=null) " ›" else ""), Modifier.testTag("playback-date").then(open),
+                Text(date+(if(browse!=null) " ›" else ""), Modifier.testTag("playback-date").then(open),
                     color = Atlas.brass, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1)
             }
         } else {
@@ -135,25 +147,30 @@ internal fun PlaybackOverlays(state: TravelPlaybackState, timeline: TravelStoryT
                             }
                         }
                         Icon(icon, null, tint = Atlas.brass, modifier = Modifier.size(16.dp))
-                        Text(cue?.line ?: if (displayArea && !broad) PlaybackOverlayContent.distance(state) else mode,
+                        Text(cue?.line ?: if (displayArea && !broad) state.distance else mode,
                             Modifier.weight(1f), color = Atlas.paper,
                             fontSize = if (this@BoxWithConstraints.maxWidth < 360.dp)
                                 (13f / density.fontScale.coerceIn(1f, 1.7f)).sp else 13.sp,
                             lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    if ((!displayArea || broad) && cue?.evidence!=PlaceEvidence.PRIVATE) Text(PlaybackOverlayContent.distance(state), color = Atlas.brass, fontSize = 12.sp, lineHeight = 15.sp,
+                    if ((!displayArea || broad) && cue?.evidence!=PlaceEvidence.PRIVATE) Text(state.distance, color = Atlas.brass, fontSize = 12.sp, lineHeight = 15.sp,
                             fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    val fraction = (state.currentTraveledDistanceMeters / maxOf(1.0, state.totalTripDistanceMeters)).toFloat().coerceIn(0f, 1f)
-                    Box(Modifier.fillMaxWidth().height(2.dp).background(Color.White.copy(alpha = .2f))) {
-                        Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(Atlas.amber))
+                    Canvas(Modifier.fillMaxWidth().height(2.dp).graphicsLayer()) {
+                        val frame = frames.value
+                        val fraction = (frame.currentTraveledDistanceMeters /
+                            maxOf(1.0, frame.totalTripDistanceMeters)).toFloat().coerceIn(0f, 1f)
+                        val width = (size.width * fraction).roundToInt().toFloat()
+                        val left = if (layoutDirection == LayoutDirection.Rtl) size.width - width else 0f
+                        drawRect(Color.White.copy(alpha = .2f))
+                        drawRect(Atlas.amber, Offset(left, 0f), Size(width, size.height))
                     }
                 }
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.widthIn(max = this@BoxWithConstraints.maxWidth * .46f).testTag("playback-date").then(open).background(cardColor, RoundedCornerShape(14.dp)).border(1.dp,mapEdge,RoundedCornerShape(14.dp))
                     .padding(horizontal = 8.dp, vertical = 5.dp), horizontalAlignment = Alignment.End) {
-                    Text(PlaybackOverlayContent.date(state, timeline)+(if(browse!=null) " ›" else ""), color = Color.White, fontSize = 13.sp, lineHeight = 16.sp,
+                    Text(date+(if(browse!=null) " ›" else ""), color = Color.White, fontSize = 13.sp, lineHeight = 16.sp,
                         fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    Text(PlaybackOverlayContent.day(state, timeline, tripStartDateIso)+(if(browse!=null) " · 경로" else ""), color = Atlas.brass,
+                    Text(day+(if(browse!=null) " · 경로" else ""), color = Atlas.brass,
                         fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1)
                     if (displayArea && !broad && country != null)
                         Text(country, color = Atlas.paper, fontSize = 12.sp, lineHeight = 15.sp,
