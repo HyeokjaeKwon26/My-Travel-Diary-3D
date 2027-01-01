@@ -37,7 +37,7 @@ internal object OfflineKit {
             add(OfflinePart("앱 보관 사진·영상",files.saved,files.total))
             add(OfflinePart("명소 인식 모델",regions.count { it.installed(c) },regions.size,
                 regions.filterNot { it.installed(c) }.sumOf { it.size }))
-            add(OfflinePart("해안선과 지명",stored.size,charts.size,
+            add(OfflinePart("상세 하천",stored.size,charts.size,
                 (charts-stored).sumOf { ChartStore.catalog(c).getValue(it).size.toLong() }))
             add(OfflinePart("경로 상세 지도",RoutePack.saved(c,keys),keys.size))
             add(OfflinePart("자연환경",env.count,planEnvironment(model).size))
@@ -60,9 +60,9 @@ internal object OfflineKit {
         for (region in trip.landmarkPlan().values.distinct()) if (!region.installed(c)) {
             step(region.title) { region.install(c) { report(it,region.title+" 명소 모델") } }
         }
-        step("해안선과 지명") {
+        step("상세 하천") {
             val ids=ChartRoute.plan(model).intersect(ChartStore.catalog(c).keys)
-            ChartStore.prepare(c,ids,{ n,t->report(n.toFloat()/maxOf(1,t),"해안선 · $n / $t") })
+            ChartStore.prepare(c,ids,{ n,t->report(n.toFloat()/maxOf(1,t),"하천 · $n / $t") })
         }
         step("자연환경") { EnvironmentStore.load(c,model,true) { n,t->report(n.toFloat()/maxOf(1,t),"자연환경 · $n / $t") } }
         step("경로 상세 지도") {

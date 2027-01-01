@@ -11,8 +11,7 @@ import kotlin.math.*
 class OfflineMapDrape(context: Context, private val theme: com.traveler.feature.map.JourneyTheme = com.traveler.feature.map.JourneyTheme.ORIGINAL) {
     internal val art = if (theme.styled) com.traveler.feature.map.MapArt(context,theme,groundOnly=true) else null
     private val maps = BundledBasemapCache.load(context)
-    private val chart by lazy { com.traveler.feature.map.environment.ChartLayer(
-        com.traveler.feature.map.environment.ChartStore.snapshot(context)) }
+    private val chart by lazy { com.traveler.feature.map.environment.ChartStore.layer(context) }
     private val base = maps.first
     private val detail = maps.second
     private val surface = if (theme.styled) null else EarthSurface(context,theme)
@@ -47,6 +46,7 @@ class OfflineMapDrape(context: Context, private val theme: com.traveler.feature.
         canvas.drawColor(theme.water)
         val scale = size / w.span
         val texture = surface?.shader(size,size,w.x,w.y,scale,scale)
+        val cityFill = if (theme.styled) null else networks.cities(canvas,w.x,w.y,scale,scale,theme,.55)
         art?.prepare(w.x,w.y,scale,size*.36f)
         fun intersects(minX: Float, maxX: Float, minY: Float, maxY: Float, shift: Int) =
             maxX + shift >= w.x && minX + shift <= w.x + w.span &&
@@ -72,7 +72,10 @@ class OfflineMapDrape(context: Context, private val theme: com.traveler.feature.
                 paint.isFilterBitmap=texture!=null
                 canvas.drawPath(path,paint)
                 paint.shader=null
-                if (!urban && !p.isLake) art?.paintLand(canvas,path)
+                if (!urban && !p.isLake) {
+                    cityFill?.onLand(canvas,path)
+                    art?.paintLand(canvas,path)
+                }
                 if (!urban) {
                     paint.style = Paint.Style.STROKE; paint.strokeWidth = 1.5f; paint.color = art?.theme?.ink ?: 0x75618383
                     canvas.drawPath(path,paint); paint.style = Paint.Style.FILL
@@ -84,7 +87,7 @@ class OfflineMapDrape(context: Context, private val theme: com.traveler.feature.
             if (theme.styled) polygons(detail.polygons,true)
             polygons(base.polygons.filter { it.isLake })
         }
-        val coastMix=chart.draw(canvas,w.x,w.y,scale,scale,theme.land,theme.water,art,texture)
+        val coastMix=chart.draw(canvas,w.x,w.y,scale,scale,theme.land,theme.water,art,texture,cityFill)
         art?.relief(canvas)
         fun lines(lines: List<PreparedBasemapBoundary>) {
             paint.style = Paint.Style.STROKE; paint.strokeJoin = Paint.Join.ROUND

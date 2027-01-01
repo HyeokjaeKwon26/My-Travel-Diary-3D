@@ -25,7 +25,7 @@ import java.security.MessageDigest
  * - Fallback Movement creation occurs ONLY when real movement is genuinely uncovered by any Activity or Visit.
  * - Alternative Visit candidates sharing identical or near-identical time intervals are canonicalized by [VisitCandidateCanonicalizer].
  */
-class GoogleTimelineJsonParser : LocationHistorySource {
+class GoogleTimelineJsonParser(private val water: (GeoPoint) -> Boolean? = { null }) : LocationHistorySource {
 
     override val sourceName: String = "Google Maps Timeline JSON"
 
@@ -63,6 +63,8 @@ class GoogleTimelineJsonParser : LocationHistorySource {
             val allObservedPathPoints = mutableListOf<LocationPoint>()
             val legacySegments = mutableListOf<MovementSegment>()
             val rawPoints = mutableListOf<LocationPoint>()
+            val devicePoints = mutableListOf<LocationPoint>()
+            val radio = hashSetOf<String>()
             val warnings = mutableListOf<String>()
 
             var summary = StreamParseSummary(0, 0, 0, false, null)
@@ -79,6 +81,8 @@ class GoogleTimelineJsonParser : LocationHistorySource {
                             allObservedPathPoints = allObservedPathPoints,
                             legacySegments = legacySegments,
                             rawPoints = rawPoints,
+                            devicePoints = devicePoints,
+                            radio = radio,
                             warnings = warnings
                         )
                         recognized
@@ -98,6 +102,7 @@ class GoogleTimelineJsonParser : LocationHistorySource {
             val canonicalVisits = VisitCandidateCanonicalizer.deduplicate(rawVisits)
 
             // Step 2: Sort observed path points chronologically
+            val signals = TimelineSignals(devicePoints,radio)
             val sortedObservedPoints = allObservedPathPoints
                 .distinctBy { Pair(it.timestampEpochMs, it.coordinate) }
                 .sortedBy { it.timestampEpochMs }
@@ -105,21 +110,29 @@ class GoogleTimelineJsonParser : LocationHistorySource {
             // Step 3: Fuse timelinePath points into Semantic Activities (P0-02, P0-03, P0-04, P1-15, P1-16, P1-17)
             val assignedPointIds = HashSet<String>()
             val fusedMovementSegments = mutableListOf<MovementSegment>()
-            val toleranceMs = 30_000L // 30-second boundary tolerance
-
-            for (act in rawActivities) {
+            val byStart=rawActivities.groupBy { it.startEpochMs }
+            fun lower(time:Long):Int {
+                var low=0
+                var high=sortedObservedPoints.size
+                while (low < high) {
+                    val mid=(low+high) ushr 1
+                    if (sortedObservedPoints[mid].timestampEpochMs < time) low=mid+1 else high=mid
+                }
+                return low
+            }
+            for (act in rawActivities.sortedBy { it.startEpochMs }) {
                 val actStart = act.startEpochMs
                 val actEnd = act.endEpochMs
-
-                // Select observational timelinePath points matching this activity interval (spanning multiple chunks seamlessly)
-                val matchingPoints = sortedObservedPoints.filter {
-                    it.timestampEpochMs in (actStart - toleranceMs)..(actEnd + toleranceMs)
-                }
-                matchingPoints.forEach { assignedPointIds.add(it.id) }
+                if (actEnd < actStart) continue
+                val next=byStart[actEnd]?.singleOrNull()?.takeIf { it !== act }
+                // Boundary samples belong to the following activity. Timestamp tolerance is
+                // only for suppressing an orphan minute-rounded point, never for drawing.
+                val matchingPoints = sortedObservedPoints.subList(lower(actStart),lower(if (next==null) actEnd+1 else actEnd))
+                    .filter { assignedPointIds.add(it.id) }
+                val endPoint=act.endPoint?.let { RoutePartition.boundary(it,next?.startPoint,matchingPoints,actEnd) }
 
                 // Assemble geometry: startPoint @ actStart + matchingPoints + endPoint @ actEnd
                 val segmentLocationPoints = mutableListOf<LocationPoint>()
-                val candidateGeoPoints = mutableListOf<GeoPoint>()
 
                 if (act.startPoint != null) {
                     val startLp = LocationPoint(
@@ -128,37 +141,27 @@ class GoogleTimelineJsonParser : LocationHistorySource {
                         act.startPoint
                     )
                     segmentLocationPoints.add(startLp)
-                    candidateGeoPoints.add(act.startPoint)
                 }
 
-                if (act.simplifiedRawPoints.isNotEmpty()) {
-                    segmentLocationPoints.addAll(act.simplifiedRawPoints)
-                    candidateGeoPoints.addAll(act.simplifiedRawPoints.map { it.coordinate })
-                } else if (matchingPoints.isNotEmpty()) {
-                    segmentLocationPoints.addAll(matchingPoints)
-                    candidateGeoPoints.addAll(matchingPoints.map { it.coordinate })
-                } else if (act.segmentTimelinePathPoints.isNotEmpty()) {
-                    segmentLocationPoints.addAll(act.segmentTimelinePathPoints)
-                    candidateGeoPoints.addAll(act.segmentTimelinePathPoints.map { it.coordinate })
+                val interior = act.simplifiedRawPoints.ifEmpty { matchingPoints }.filter {
+                    it.timestampEpochMs in actStart..actEnd &&
+                        (it.timestampEpochMs!=actStart || act.startPoint==null) &&
+                        (it.timestampEpochMs!=actEnd || endPoint==null)
+                }.sortedBy { it.timestampEpochMs }
+                segmentLocationPoints.addAll(interior)
+                if (endPoint != null) {
+                    segmentLocationPoints.add(LocationPoint(
+                        generateDeterministicId("pt_end", actEnd, actEnd, endPoint, null),actEnd,endPoint))
                 }
 
-                if (act.endPoint != null) {
-                    val endLp = LocationPoint(
-                        generateDeterministicId("pt_end", actEnd, actEnd, act.endPoint, null),
-                        actEnd,
-                        act.endPoint
-                    )
-                    segmentLocationPoints.add(endLp)
-                    candidateGeoPoints.add(act.endPoint)
-                }
-
-                val dedupGeo = deduplicateConsecutivePoints(candidateGeoPoints)
+                val refined = signals.refine(segmentLocationPoints,actStart,actEnd,act.transportMode)
+                val dedupGeo = deduplicateConsecutivePoints(refined.points.map { it.coordinate })
                 val startPt = dedupGeo.firstOrNull() ?: act.startPoint
                 val endPt = dedupGeo.lastOrNull() ?: act.endPoint ?: startPt
 
                 if (startPt != null && endPt != null && dedupGeo.isNotEmpty()) {
                     // P0-08 & P1-17: Prefer semantic activity distanceMeters when present and plausible; do not double count
-                    val calculatedDist = if (act.distanceMeters > 0.0) {
+                    val calculatedDist = if (!refined.corrected && act.distanceMeters > 0.0) {
                         act.distanceMeters
                     } else {
                         GeodesicUtils.pathDistanceMeters(dedupGeo)
@@ -166,13 +169,15 @@ class GoogleTimelineJsonParser : LocationHistorySource {
 
                     val simplified = if (dedupGeo.size > 2) DouglasPeucker.simplify(dedupGeo, 20.0) else dedupGeo
                     val provenance = when {
+                        refined.corrected -> GeometryProvenance.SIMPLIFIED_OBSERVED
+                        refined.points.any { it.source == LocationSource.DEVICE_SENSOR } -> GeometryProvenance.OBSERVED
                         act.simplifiedRawPoints.isNotEmpty() -> GeometryProvenance.SIMPLIFIED_OBSERVED
                         matchingPoints.isNotEmpty() || act.segmentTimelinePathPoints.isNotEmpty() -> GeometryProvenance.OBSERVED
                         act.transportMode == TransportMode.AIRPLANE -> GeometryProvenance.ESTIMATED_GEODESIC
                         else -> GeometryProvenance.ENDPOINT_INTERPOLATED
                     }
 
-                    val sortedRawPts = segmentLocationPoints
+                    val sortedRawPts = refined.points
                         .distinctBy { Pair(it.timestampEpochMs, it.coordinate) }
                         .sortedBy { it.timestampEpochMs }
 
@@ -215,7 +220,14 @@ class GoogleTimelineJsonParser : LocationHistorySource {
             }
 
             // Step 5: Fallback Movement creation ONLY when genuine movement is uncovered by any Activity or Visit (P0-06)
-            val uncoveredPoints = sortedObservedPoints.filter { !assignedPointIds.contains(it.id) }
+            val boundaries = rawActivities.flatMap { listOf(it.startEpochMs,it.endEpochMs) }.sorted()
+            val uncoveredPoints = sortedObservedPoints.filter { point ->
+                if (point.id in assignedPointIds) false else {
+                    val t = point.timestampEpochMs
+                    val index = boundaries.binarySearch(t).let { if (it<0) -it-1 else it }
+                    listOfNotNull(boundaries.getOrNull(index-1),boundaries.getOrNull(index)).none { kotlin.math.abs(t-it)<=30000 }
+                }
+            }
             if (uncoveredPoints.isNotEmpty()) {
                 val clusters = mutableListOf<MutableList<LocationPoint>>()
                 for (pt in uncoveredPoints) {
@@ -268,6 +280,9 @@ class GoogleTimelineJsonParser : LocationHistorySource {
             // Include legacy segments
             fusedMovementSegments.addAll(legacySegments)
 
+            // Radio observations can help check a track, but cannot override a GPS photo anchor.
+            val rawOnly = fusedMovementSegments.isEmpty() && canonicalVisits.isEmpty()
+            rawPoints.addAll(if (rawOnly) devicePoints else devicePoints.filter { it.id !in radio })
             // Step 6: If no semantic visits/segments exist, reconstruct them via dwell clustering from raw points
             val finalVisits = mutableListOf<Visit>().apply { addAll(canonicalVisits) }
             val finalSegments = mutableListOf<MovementSegment>().apply { addAll(fusedMovementSegments) }
@@ -279,7 +294,7 @@ class GoogleTimelineJsonParser : LocationHistorySource {
 
             // Sort everything chronologically
             val sortedVisits = finalVisits.sortedBy { it.startTimestampEpochMs }
-            val sortedSegments = finalSegments.sortedBy { it.startTimestampEpochMs }
+            val sortedSegments = WaterCrossings.resolve(finalSegments.sortedBy { it.startTimestampEpochMs }, water)
             val sortedPoints = rawPoints.sortedBy { it.timestampEpochMs }
 
             val totalRecovered = sortedVisits.size + sortedSegments.size + sortedPoints.size
@@ -455,6 +470,8 @@ class GoogleTimelineJsonParser : LocationHistorySource {
         allObservedPathPoints: MutableList<LocationPoint>,
         legacySegments: MutableList<MovementSegment>,
         rawPoints: MutableList<LocationPoint>,
+        devicePoints: MutableList<LocationPoint>,
+        radio: MutableSet<String>,
         warnings: MutableList<String>
     ): Boolean {
         // 1. Check if it is a container object with sub-arrays (e.g. root wrapper)
@@ -478,13 +495,13 @@ class GoogleTimelineJsonParser : LocationHistorySource {
         }
         (elem["rawSignals"] as? JsonArray)?.let { arr ->
             for (item in arr) {
-                if (item is JsonObject) parseSingleRawSignal(item, filter, rawPoints)
+                if (item is JsonObject) parseSingleRawSignal(item, filter, devicePoints, radio)
             }
             return true
         }
         (elem["locations"] as? JsonArray)?.let { arr ->
             for (item in arr) {
-                if (item is JsonObject) parseSingleRawSignal(item, filter, rawPoints)
+                if (item is JsonObject) parseSingleRawSignal(item, filter, devicePoints, radio)
             }
             return true
         }
@@ -495,7 +512,7 @@ class GoogleTimelineJsonParser : LocationHistorySource {
         } else if (elem.containsKey("placeVisit") || elem.containsKey("activitySegment")) {
             return parseSingleTimelineObject(elem, filter, rawVisits, legacySegments, rawPoints, warnings)
         } else if (elem.containsKey("position") || elem.containsKey("latitudeE7") || elem.containsKey("latLng") || elem.containsKey("LatLng")) {
-            parseSingleRawSignal(elem, filter, rawPoints)
+            parseSingleRawSignal(elem, filter, devicePoints, radio)
             return true
         }
         return false
@@ -795,17 +812,22 @@ class GoogleTimelineJsonParser : LocationHistorySource {
     private fun parseSingleRawSignal(
         elem: JsonObject,
         filter: DateRangeFilter?,
-        rawPoints: MutableList<LocationPoint>
+        devicePoints: MutableList<LocationPoint>,
+        radio: MutableSet<String>
     ) {
-        val timeStr = (elem["timestamp"] as? JsonPrimitive)?.contentOrNull
-            ?: (elem["timestampMs"] as? JsonPrimitive)?.contentOrNull
-        val epochMs = TimeUtils.parseToInstant(timeStr)?.toEpochMilli() ?: return
-
+        val position = elem["position"] as? JsonObject ?: elem
+        fun field(key: String) = (position[key] as? JsonPrimitive)?.contentOrNull
+            ?: (elem[key] as? JsonPrimitive)?.contentOrNull
+        val ts = field("timestamp") ?: field("timestampMs") ?: return
+        val epochMs = TimeUtils.parseToInstant(ts)?.toEpochMilli() ?: ts.toLongOrNull() ?: return
         if (filter != null && !filter.contains(epochMs)) return
-
-        val point = parseCoordinate(elem["position"] as? JsonObject ?: elem) ?: return
-        val stableId = generateDeterministicId("raw", epochMs, epochMs, point, null)
-        rawPoints.add(LocationPoint(stableId, epochMs, point))
+        val point = parseCoordinate(position) ?: return
+        if (point.latitude !in -90.0..90.0 || point.longitude !in -180.0..180.0) return
+        val sensor = field("source")?.uppercase()
+        val stableId = generateDeterministicId("raw",epochMs,epochMs,point,sensor)
+        if (sensor in setOf("CELL","WIFI","WIFI_ONLY","CELLULAR")) radio.add(stableId)
+        devicePoints.add(LocationPoint(stableId,epochMs,point,
+            if (sensor == "GPS" || sensor == "GNSS") LocationSource.DEVICE_SENSOR else LocationSource.TIMELINE_JSON))
     }
 
     /**

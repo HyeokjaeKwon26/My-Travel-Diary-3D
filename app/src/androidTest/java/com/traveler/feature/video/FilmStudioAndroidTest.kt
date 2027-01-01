@@ -88,7 +88,7 @@ class FilmStudioAndroidTest {
             days = listOf(TripDay(1, "2024-08-16", items = listOf(TripDayItem.MovementItem(leg, listOf(p, q))))),
             totalMediaCount = 2)
         val source = movieModel(trip)
-        val plan = planFilm(trip, source, profile, true, edit)
+        val plan = planFilm(trip, source, profile, edit)
         val shot = plan.photos.single()
         assertEquals("one", shot.mediaId)
         assertEquals(3f, shot.durationStorySeconds, .01f)

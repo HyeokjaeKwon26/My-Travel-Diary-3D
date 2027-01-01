@@ -35,7 +35,9 @@ class ImportTripViewModel(application: Application) : AndroidViewModel(applicati
     private val tripRepository = TripRepositoryImpl(TravelerDatabase.getDatabase(application))
 
     private val createTripUseCase = CreateTripUseCase(
-        locationHistorySource = GoogleTimelineJsonParser(),
+        locationHistorySource = GoogleTimelineJsonParser(
+            com.traveler.feature.map.environment.ChartStore.coastLookup(application)
+        ),
         mediaRepository = AndroidMediaStoreScanner(application),
         transportClassifier = RuleBasedTransportClassifier(),
         tripRepository = tripRepository

@@ -7,12 +7,13 @@ import kotlin.math.*
 
 /** Frame-local precision with identical coastal masks for every palette and renderer.
  * Renderer-owned paths never cross threads. Input regions are immutable memory maps. */
-internal class ChartLayer(private val regions:Map<Int,ChartRegion>) {
-    val installed = regions.isNotEmpty()
+internal class ChartLayer(private val regions:Map<Int,ChartRegion>, private val atlas:CoastAtlas?=null) {
+    val installed = atlas!=null || regions.isNotEmpty()
     val generation = ChartStore.revision.value
     /** Skip the coarse substrate only if every visible cell will be fully replaced. */
     fun covers(left:Double,top:Double,sx:Double,sy:Double):Boolean {
         if (!installed || max(sx,sy)>.016 || top<0 || top+sy>1) return false
+        if (atlas!=null) return true
         for (y in floor(top*16).toInt() until ceil((top+sy)*16).toInt())
             for (x in floor(left*16).toInt() until ceil((left+sx)*16).toInt())
                 if (y*16+Math.floorMod(x,16) !in regions) return false
@@ -62,8 +63,9 @@ internal class ChartLayer(private val regions:Map<Int,ChartRegion>) {
     }
 
     /** Returns coverage for blending out the coarser river strokes. */
-    fun draw(c:Canvas,left:Double,top:Double,sx:Double,sy:Double,land:Int,water:Int,art:MapArt?,earth:Shader?=null):Float {
-        if (regions.isEmpty() || sx<=0 || sy<=0) return 0f
+    fun draw(c:Canvas,left:Double,top:Double,sx:Double,sy:Double,land:Int,water:Int,art:MapArt?,earth:Shader?=null,
+             cities:com.traveler.feature.map.renderer.UrbanTint?=null):Float {
+        if (!installed || sx<=0 || sy<=0) return 0f
         val span=max(c.width/sx,c.height/sy)
         val t=((.032-span)/.016).coerceIn(0.0,1.0)
         if(t<=0) return 0f
@@ -85,9 +87,11 @@ internal class ChartLayer(private val regions:Map<Int,ChartRegion>) {
                 if (area<=0) continue
                 count+=area
                 val x=Math.floorMod(col,256)
-                val region=regions[(row shr 4)*16+(x shr 4)] ?: continue
+                val region=regions[(row shr 4)*16+(x shr 4)]
                 val key=row*256+x
-                val paths=cache.get(key) ?: decode(region.tile((row and 15)*16+(x and 15))).also { cache.put(key,it) }
+                val paths=cache.get(key) ?: decode(
+                    region?.tile((row and 15)*16+(x and 15)) ?: atlas?.tile(x,row) ?: continue
+                ).also { cache.put(key,it) }
                 val l=((col/256.0-left)*sx).toFloat()
                 val u=((row/256.0-top)*sy).toFloat()
                 val r=(((col+1)/256.0-left)*sx).toFloat()
@@ -115,7 +119,10 @@ internal class ChartLayer(private val regions:Map<Int,ChartRegion>) {
                         }
                         c.drawPath(current,pen)
                         pen.shader=null
-                        if(dry) art?.paintLand(c,current)
+                        if(dry) {
+                            cities?.onLand(c,current)
+                            art?.paintLand(c,current)
+                        }
                         // Clipping edges are artificial. Never stroke the rectangular tile boundary.
                     } else {
                         pen.style=Paint.Style.STROKE
@@ -126,7 +133,9 @@ internal class ChartLayer(private val regions:Map<Int,ChartRegion>) {
                     }
                 }
                 c.restoreToCount(saved)
-                painted+=area
+                // The bundled mask has no river lines. Only an installed regional
+                // layer replaces the base river strokes at this location.
+                if (region!=null) painted+=area
             }
         } finally { c.restoreToCount(save) }
         return if (count>0) (mix*painted/count).toFloat() else 0f

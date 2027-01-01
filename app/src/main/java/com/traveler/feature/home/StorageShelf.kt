@@ -52,7 +52,7 @@ private fun usage(c: Context): Usage {
         "완성 영상 · ${films.size}편" to films.sumOf { it.length() },
         "지도 캐시" to File(c.cacheDir,"street_maps_v1").bytesUsed(),
         "경로 상세 지도" to RoutePack.folder(c).bytesUsed(),
-        "해안선과 지명" to ChartStore.directory(c).bytesUsed(),
+        "상세 하천" to ChartStore.directory(c).bytesUsed(),
         "자연환경" to EnvironmentStore.bytes(c),
         "3D 지형" to File(c.filesDir,"terrain_tiles_v2").bytesUsed(),
         "명소 인식 모델" to RegionModel.entries.sumOf { it.file(c).length() },
@@ -81,7 +81,7 @@ private fun usage(c: Context): Usage {
         }
     }
     if (clearing) AlertDialog(onDismissRequest={clearing=false},title={Text("다운로드한 지도를 정리할까요?")},
-        text={Text("모든 여행이 공유하는 해안선, 경로 상세 지도와 자연환경을 지웁니다. 고정하지 않은 3D 지형도 정리합니다. 기본 지도와 사진, 명소 모델, 완성 영상은 유지합니다.")},
+        text={Text("모든 여행이 공유하는 상세 하천, 경로 상세 지도와 자연환경을 지웁니다. 고정하지 않은 3D 지형도 정리합니다. 기본 지도와 사진, 명소 모델, 완성 영상은 유지합니다.")},
         dismissButton={TextButton({clearing=false}) { Text("취소") }},
         confirmButton={TextButton({
             clearing=false

@@ -141,18 +141,18 @@ internal class MapNetworks(private val detail: PreparedBasemap) {
         }
     }
 
-    @Synchronized
-    fun draw(canvas: Canvas, left: Double, top: Double, sx: Double, sy: Double, rivers: Float = 1f,
-             style: com.traveler.feature.map.JourneyTheme = com.traveler.feature.map.JourneyTheme.ORIGINAL,
-             visibleFraction: Double = 1.0) {
+    private val tint = UrbanTint()
+
+    private fun prepareWindow(canvas: Canvas, left: Double, top: Double, sx: Double, sy: Double,
+                              visibleFraction: Double): Double? {
         val w = canvas.width
         val h = canvas.height
         if (w <= 0 || h <= 0 || sx <= 0 || sy <= 0 || !left.isFinite() || !top.isFinite() ||
-            !sx.isFinite() || !sy.isFinite()) return
+            !sx.isFinite() || !sy.isFinite()) return null
         val dx = w / sx
         val dy = h / sy
         val span = max(dx, dy * .56) * visibleFraction
-        if (span >= .115 || top >= 1.0 || top + dy <= 0.0) return
+        if (span >= .115 || top >= 1.0 || top + dy <= 0.0) return null
         // Anchor the next view in the same world as the cached paths, even if the caller wrapped x.
         val x = left + round(x0 - left)
         if (scaleX == 0.0 || x < x0 + 6 / sx || top < y0 + 6 / sy ||
@@ -160,25 +160,48 @@ internal class MapNetworks(private val detail: PreparedBasemap) {
             extentX > dx * 2.2 || extentY > dy * 2.2) {
             prepare(x, top, sx, sy, w, h)
         }
+        return x
+    }
+
+    /** The caller applies this only while drawing land. Keep the frame's paths local to the renderer. */
+    @Synchronized
+    fun cities(canvas: Canvas, left: Double, top: Double, sx: Double, sy: Double,
+               style: com.traveler.feature.map.JourneyTheme, visibleFraction: Double = 1.0): UrbanTint? {
+        if (!style.streets || style.imagery || style.styled) return null
+        val x = prepareWindow(canvas, left, top, sx, sy, visibleFraction) ?: return null
+        val span = max(canvas.width / sx, canvas.height / sy * .56) * visibleFraction
+        // At neighborhood scales the precision of the regional urban outline
+        // is visible. Soften it continuously to avoid a second inland contour.
+        val cityWeight = 1f - .82f * fade(span, .00065, .003)
+        val alpha = (fade(span, .013, .095) * cityWeight * 161).roundToInt()
+        if (alpha == 0 || urban.isEmpty) return null
+        return tint.project(urban, ((x0-x)*sx).toFloat(), ((y0-top)*sy).toFloat(),
+            (sx/scaleX).toFloat(), (sy/scaleY).toFloat(), alpha)
+    }
+
+    @Synchronized
+    fun draw(canvas: Canvas, left: Double, top: Double, sx: Double, sy: Double, rivers: Float = 1f,
+             style: com.traveler.feature.map.JourneyTheme = com.traveler.feature.map.JourneyTheme.ORIGINAL,
+             visibleFraction: Double = 1.0) {
+        val x = prepareWindow(canvas, left, top, sx, sy, visibleFraction) ?: return
+        val w = canvas.width
+        val h = canvas.height
+        val span = max(w / sx, h / sy * .56) * visibleFraction
         val rx = sx / scaleX
         val ry = sy / scaleY
         // On the GLES atlas a local cutout can fill the screen. Scale the stroke
         // to its visible fraction so a river is never as wide as the route ribbon.
         val unit = (min(w, h) / 720f).coerceIn(.65f, 3.5f) * visibleFraction.toFloat() / sqrt(rx * ry).toFloat()
         val close = fade(span, .001, .032)
-        val streets = if (style.streets) fade(span, .012, .078) else 0f
+        // Reduce the emphasis of generalized roads at close range. Do not
+        // clip crossings or change the geometry of detailed streets or trips.
+        val roadWeight = 1f - .56f * fade(span, .00065, .003)
+        val streets = if (style.streets) fade(span, .012, .078) * roadWeight else 0f
         val stream = fade(span, .016, .115) * rivers.coerceIn(0f, 1f)
-        val cities = if (style.streets && !style.imagery) fade(span, .013, .095) else 0f
         val save = canvas.save()
         try {
             canvas.translate(((x0 - x) * sx).toFloat(), ((y0 - top) * sy).toFloat())
             canvas.scale(rx.toFloat(), ry.toFloat())
-            if (cities > 0f && !urban.isEmpty) {
-                ink.style = Paint.Style.FILL
-                ink.color = 0xffc3bdb1.toInt()
-                ink.alpha = (cities * 161).roundToInt()
-                canvas.drawPath(urban, ink)
-            }
             ink.style = Paint.Style.STROKE
             if (stream > 0f && !water.isEmpty) {
                 ink.color = 0xff91c4d8.toInt()

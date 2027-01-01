@@ -206,7 +206,7 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
             val width = metrics.width * u
             val height = metrics.height * u
             var left=if (stop) (x-width/2).coerceIn(6*u,max(6*u,w-width-6*u)) else x-7*u
-            var edge=if (stop) y-(if (symbols) 42 else 11)*u-height else y-height*.5f
+            var edge=if (stop) y-(if (symbols || state!=null) 42 else 11)*u-height else y-height*.5f
             if (pins.isNotEmpty()) {
                 diaryCaption(x,y,width,height,w.toFloat(),u,stop,symbols,pins,::free) ?: return false
             } else if (!free(left,edge,left+width,edge+height)) {
@@ -216,14 +216,14 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
                     // caption must not place a false settlement on the opposite side.
                     if(kind==Kind.TOWN || kind==Kind.CAPITAL || kind==Kind.PEAK) label = Label(text, Kind.FLOATING)
                 } else {
-                edge=y+11*u
+                edge=y+(if (state!=null) 38 else 11)*u
                 if (!free(left,edge,left+width,edge+height)) {
                     // The incoming or outgoing leg can run right under the landmark.
                     // Try both shoulders before giving up on a recorded destination.
                     edge=y-height*.5f-(if (symbols) 16f else 0f)*u
-                    left=x+(if (symbols) 23f else 10f)*u
+                    left=x+(if (state!=null) 41f else if (symbols) 23f else 10f)*u
                     if (!free(left,edge,left+width,edge+height)) {
-                        left=x-(if (symbols) 23f else 10f)*u-width
+                        left=x-(if (state!=null) 41f else if (symbols) 23f else 10f)*u-width
                         if (!free(left,edge,left+width,edge+height)) return false
                     }
                 }
@@ -245,7 +245,7 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
         }
         for (v in model.visits) {
             if (privateStop || names.size>=min(4,maxNames-2)) break
-            val text=v.placeName ?: continue
+            val text=v.publicCaption() ?: model.regionalNames?.stops?.get(v.id) ?: continue
             if (text=="Private place" || text=="Stop" || !visible(v.location)) continue
             place(text,Kind.STOP,point[0],point[1],v.location)
         }

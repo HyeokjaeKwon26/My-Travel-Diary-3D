@@ -549,7 +549,42 @@ class TravelStoryTimeline private constructor(
             return PhotoStoryEngine.buildGlobalPhotoStoryMoments(visits, segments, renderModel.photos, profile, taste)
         }
 
+        /** One source of ordered stops and measured distance across the diary, film and photo planner. */
+        private data class CanonicalRoute(
+            val visits: List<Visit>,
+            val segments: List<MovementSegment>,
+            val recordedMeters: Double
+        ) {
+            // Check once, before encoding. Only presentation gaps can be inserted between records.
+            fun verify(episodes: List<StoryEpisode>) {
+                var stop = 0
+                var movement = 0
+                var previous = Long.MIN_VALUE
+                for (episode in episodes) {
+                    check(episode.startTimestampEpochMs >= previous && episode.endTimestampEpochMs >= episode.startTimestampEpochMs)
+                    previous = episode.endTimestampEpochMs
+                    when (episode) {
+                        is StoryEpisode.VisitEpisode -> check(visits.getOrNull(stop++) === episode.visit)
+                        is StoryEpisode.MovementEpisode -> {
+                            val leg = episode.segment
+                            if (leg === segments.getOrNull(movement)) movement++
+                            else check(leg.isRecordingGap && leg.distanceMeters == 0.0)
+                            check(episode.pathPoints.isNotEmpty())
+                        }
+                    }
+                }
+                check(stop == visits.size && movement == segments.size) {
+                    "여행 기록과 재생 경로가 일치하지 않습니다. 여행을 다시 열어 주세요."
+                }
+            }
+        }
+
         internal fun canonicalParents(renderModel: TravelMapRenderModel): Pair<List<Visit>, List<MovementSegment>> {
+            val route = canonicalRoute(renderModel)
+            return route.visits to route.segments
+        }
+
+        private fun canonicalRoute(renderModel: TravelMapRenderModel): CanonicalRoute {
             val canonicalSegments = CanonicalTimelineValidator.requireNonOverlapping(
                 if (CanonicalTimelineValidator.countOverlapViolations(renderModel.segments) == 0) {
                     renderModel.segments
@@ -571,7 +606,7 @@ class TravelStoryTimeline private constructor(
             // visits and movements interleave in strictly non-overlapping, true chronological order.
             val resolvedSegments = resolveCrossTypeTemporalOverlaps(canonicalSegments, canonicalVisits)
 
-            return canonicalVisits to resolvedSegments
+            return CanonicalRoute(canonicalVisits, resolvedSegments, canonicalSegments.sumOf { it.distanceMeters })
         }
 
 
@@ -585,26 +620,9 @@ class TravelStoryTimeline private constructor(
             endCard: StoryEndCard? = null,
             followMusic: Boolean = false
         ): TravelStoryTimeline {
-            val canonicalSegments = CanonicalTimelineValidator.requireNonOverlapping(
-                if (CanonicalTimelineValidator.countOverlapViolations(renderModel.segments) == 0) {
-                    renderModel.segments
-                } else {
-                    MovementTimelineCanonicalizer.canonicalize(renderModel.segments).canonicalSegments
-                }
-            ).sortedBy { it.startTimestampEpochMs }
-
-            val canonicalVisits = CanonicalVisitTimelineValidator.requireNonOverlapping(
-                if (CanonicalVisitTimelineValidator.countOverlapViolations(renderModel.visits) == 0) {
-                    renderModel.visits
-                } else {
-                    VisitCandidateCanonicalizer.deduplicate(renderModel.visits)
-                }
-            ).sortedBy { it.startTimestampEpochMs }
-
-            // Cross-Type Temporal Overlap Resolution (Pass 21.8b):
-            // Split any movement segments that overlap with intermediate visits so that
-            // visits and movements interleave in strictly non-overlapping, true chronological order.
-            val resolvedSegments = resolveCrossTypeTemporalOverlaps(canonicalSegments, canonicalVisits)
+            val route = canonicalRoute(renderModel)
+            val canonicalVisits = route.visits
+            val resolvedSegments = route.segments
 
             // Precompute globally sorted representative photo moments (P0-03 ~ P0-05)
             fun displaySeconds(photo: MediaItem): Float {
@@ -629,49 +647,7 @@ class TravelStoryTimeline private constructor(
             val photoMomentsByVisit = photoMoments.filter { it.parentType == "VISIT" }.groupBy { it.parentId }
             val photoMomentsBySegment = photoMoments.filter { it.parentType == "MOVEMENT" }.groupBy { it.parentId }
 
-            // Select key visits and key segments according to profile (P1)
-            val maxKeyVisits = when (profile) {
-                StoryDurationProfile.SHORT -> 8
-                StoryDurationProfile.STANDARD -> 25
-                StoryDurationProfile.FULL_STORY -> 45
-            }
-            val maxKeySegments = when (profile) {
-                StoryDurationProfile.SHORT -> 10
-                StoryDurationProfile.STANDARD -> 30
-                StoryDurationProfile.FULL_STORY -> 55
-            }
-
-            // P0: Photo parent visits/segments are NON-DROPPABLE.
-            // Every selected representative MUST have its parent Episode in the final Story.
-            val requiredVisitIds = photoMomentsByVisit.keys.toHashSet()
-            val requiredSegmentIds = photoMomentsBySegment.keys.toHashSet()
-
-            val keyVisitIds = HashSet<String>(requiredVisitIds) // Start with ALL photo parents
-            canonicalVisits.firstOrNull()?.id?.let { keyVisitIds.add(it) }
-            canonicalVisits.lastOrNull()?.id?.let { keyVisitIds.add(it) }
-            // Fill remaining budget with longest-dwell visits
-            canonicalVisits.sortedByDescending { it.endTimestampEpochMs - it.startTimestampEpochMs }.forEach {
-                if (keyVisitIds.size < maxOf(maxKeyVisits, requiredVisitIds.size + 2)) keyVisitIds.add(it.id)
-            }
-
-            val keySegmentIds = HashSet<String>(requiredSegmentIds) // Start with ALL photo parents
-            resolvedSegments.firstOrNull()?.id?.let { keySegmentIds.add(it) }
-            resolvedSegments.lastOrNull()?.id?.let { keySegmentIds.add(it) }
-            // If a split sub-segment's parent had photos or was required, keep the sub-segments
-            for (seg in resolvedSegments) {
-                val origId = seg.id.substringBefore("_part_")
-                if (origId != seg.id && (origId in requiredSegmentIds || seg.id in requiredSegmentIds)) {
-                    keySegmentIds.add(seg.id)
-                }
-            }
-            resolvedSegments.sortedWith(
-                compareByDescending<MovementSegment> { it.effectiveMode == TransportMode.AIRPLANE }
-                    .thenByDescending { it.isUserOverride }
-                    .thenByDescending { it.distanceMeters }
-            ).forEach {
-                if (keySegmentIds.size < maxOf(maxKeySegments, requiredSegmentIds.size + 2)) keySegmentIds.add(it.id)
-            }
-
+            // Profiles control timing and photo density. Never cut a stop or a leg to fit a budget.
             val rawEpisodes = mutableListOf<StoryEpisode>()
             val chronologicalItems = ArrayList<Pair<Long, Any>>()
             for (v in canonicalVisits) chronologicalItems.add(v.startTimestampEpochMs to v)
@@ -692,23 +668,19 @@ class TravelStoryTimeline private constructor(
             for ((_, item) in chronologicalItems) {
                 when (item) {
                     is Visit -> {
-                        if (canonicalVisits.size <= 8 || item.id in keyVisitIds) {
-                            val vMoments = photoMomentsByVisit[item.id] ?: emptyList()
-                            val baseDuration = when {
-                                vMoments.isNotEmpty() -> 3.0f + (vMoments.size - 1) * 1.5f
-                                item.isUserOverride -> 2.5f
-                                else -> 2.0f
-                            }
-                            val duration = maxOf(1.2f, baseDuration * durationMultiplier, maxOf(vMoments.size*visitBeat+.6f, vMoments.sumOf { displaySeconds(it.photo).toDouble() + .1 }.toFloat() + .6f))
-                            rawEpisodes.add(StoryEpisode.VisitEpisode(visit = item, durationStorySeconds = duration))
+                        val vMoments = photoMomentsByVisit[item.id] ?: emptyList()
+                        val baseDuration = when {
+                            vMoments.isNotEmpty() -> 3.0f + (vMoments.size - 1) * 1.5f
+                            item.isUserOverride -> 2.5f
+                            else -> 2.0f
                         }
+                        val duration = maxOf(1.2f, baseDuration * durationMultiplier, maxOf(vMoments.size*visitBeat+.6f, vMoments.sumOf { displaySeconds(it.photo).toDouble() + .1 }.toFloat() + .6f))
+                        rawEpisodes.add(StoryEpisode.VisitEpisode(visit = item, durationStorySeconds = duration))
                     }
                     is MovementSegment -> {
-                        if (resolvedSegments.size <= 10 || item.id in keySegmentIds) {
-                            val movement = buildMovementEpisode(item, durationMultiplier)
-                            // Movement dwell is added once, after the unpaused route clock is built.
-                            rawEpisodes.add(movement)
-                        }
+                        val movement = buildMovementEpisode(item, durationMultiplier)
+                        // Movement dwell is added once, after the unpaused route clock is built.
+                        rawEpisodes.add(movement)
                     }
                 }
             }
@@ -716,11 +688,6 @@ class TravelStoryTimeline private constructor(
             // Connect all consecutive episodes:
             // CRITICAL INVARIANT: PREFER REAL RECORDED ROAD SEGMENTS OVER SYNTHETIC BRIDGES
             val connectedEpisodes = mutableListOf<StoryEpisode>()
-            val addedSegmentIds = HashSet<String>()
-            for (ep in rawEpisodes) {
-                if (ep is StoryEpisode.MovementEpisode) addedSegmentIds.add(ep.segment.id)
-            }
-
             var overlapGeneratedBridgeAttempts = 0
 
             for (i in rawEpisodes.indices) {
@@ -745,26 +712,9 @@ class TravelStoryTimeline private constructor(
 
                     if (gapDist > 150.0) {
                         if (isLegitimateTemporalGap) {
-                            // Check if real recorded movement segments exist strictly within the temporal gap (curr.end -> next.start)
                             val gapStart = curr.endTimestampEpochMs
                             val gapEnd = next.startTimestampEpochMs
-                            val connectingRealSegments = if (gapEnd >= gapStart) {
-                                resolvedSegments.filter { seg ->
-                                    seg.id !in addedSegmentIds &&
-                                    seg.startTimestampEpochMs >= gapStart - 60_000L &&
-                                    seg.endTimestampEpochMs <= gapEnd + 60_000L
-                                }.sortedBy { it.startTimestampEpochMs }
-                            } else emptyList()
-
-                            if (connectingRealSegments.isNotEmpty()) {
-                                // Insert the actual real road segments that were omitted by budget!
-                                for (realSeg in connectingRealSegments) {
-                                    addedSegmentIds.add(realSeg.id)
-                                    val realEp = buildMovementEpisode(realSeg, durationMultiplier)
-                                    connectedEpisodes.add(realEp)
-                                }
-                            }
-                            else if (gapEnd > gapStart) {
+                            if (gapEnd > gapStart) {
                                 // Presentation-only connection; never persist it or count it as recorded distance.
                                 val bridge = MovementSegment(
                                     id = "bridge_${curr.stableId}_${next.stableId}",
@@ -805,11 +755,16 @@ class TravelStoryTimeline private constructor(
             }
 
             var unresolvedCrossTypeOverlapCount = 0
+            // Both inputs are chronological. Retire finished stops rather than rescanning the diary.
+            var firstStop = 0
             for (s in resolvedSegments) {
-                for (v in canonicalVisits) {
-                    if (maxOf(s.startTimestampEpochMs, v.startTimestampEpochMs) < minOf(s.endTimestampEpochMs, v.endTimestampEpochMs)) {
-                        unresolvedCrossTypeOverlapCount++
-                    }
+                while (firstStop < canonicalVisits.size &&
+                    canonicalVisits[firstStop].endTimestampEpochMs <= s.startTimestampEpochMs) firstStop++
+                var i = firstStop
+                while (i < canonicalVisits.size && canonicalVisits[i].startTimestampEpochMs < s.endTimestampEpochMs) {
+                    val v = canonicalVisits[i++]
+                    if (maxOf(s.startTimestampEpochMs, v.startTimestampEpochMs) <
+                        minOf(s.endTimestampEpochMs, v.endTimestampEpochMs)) unresolvedCrossTypeOverlapCount++
                 }
             }
 
@@ -822,7 +777,7 @@ class TravelStoryTimeline private constructor(
             // Calculate episode start times with title card accounting (P1)
             val titleCardDuration = titleCard?.durationSeconds ?: 0.0f
             val endCardDuration = endCard?.durationSeconds ?: 0.0f
-            val totalRecordedDist = canonicalSegments.sumOf { it.distanceMeters }
+            val totalRecordedDist = route.recordedMeters
             val starts = FloatArray(monotonicEpisodes.size)
             val startDistances = DoubleArray(monotonicEpisodes.size)
             var acc = titleCardDuration
@@ -986,6 +941,7 @@ class TravelStoryTimeline private constructor(
                 shift += added
             }
 
+            route.verify(expandedEpisodes)
             return TravelStoryTimeline(
                 profile = profile,
                 episodes = expandedEpisodes,
@@ -1058,70 +1014,7 @@ class TravelStoryTimeline private constructor(
             splitTarget: GeoPoint,
             splitFraction: Double
         ): Pair<List<GeoPoint>, List<GeoPoint>> {
-            if (path.isEmpty()) {
-                return listOf(splitTarget) to listOf(splitTarget)
-            }
-            if (path.size <= 2) {
-                val pStart = path.first()
-                val pEnd = path.last()
-                return listOf(pStart, splitTarget) to listOf(splitTarget, pEnd)
-            }
-
-            // Calculate cumulative geodesic distances
-            val cumulative = DoubleArray(path.size)
-            var totalDist = 0.0
-            for (i in 1 until path.size) {
-                totalDist += GeodesicUtils.distanceMeters(path[i - 1], path[i])
-                cumulative[i] = totalDist
-            }
-
-            // Check if path passes in close physical proximity to splitTarget (e.g. within 3 km)
-            var closestIdx = -1
-            var minProxDist = Double.MAX_VALUE
-            for (i in path.indices) {
-                val d = GeodesicUtils.distanceMeters(path[i], splitTarget)
-                if (d < minProxDist) {
-                    minProxDist = d
-                    closestIdx = i
-                }
-            }
-
-            val splitIndex = if (minProxDist <= 3000.0 && closestIdx in 0 until path.size) {
-                closestIdx
-            } else {
-                val targetDist = splitFraction.coerceIn(0.0, 1.0) * totalDist
-                var bestIdx = 0
-                var bestDelta = Double.MAX_VALUE
-                for (i in path.indices) {
-                    val delta = abs(cumulative[i] - targetDist)
-                    if (delta < bestDelta) {
-                        bestDelta = delta
-                        bestIdx = i
-                    }
-                }
-                bestIdx
-            }.coerceIn(0, path.size - 1)
-
-            val firstPart = mutableListOf<GeoPoint>()
-            for (i in 0..splitIndex) {
-                firstPart.add(path[i])
-            }
-            if (GeodesicUtils.distanceMeters(firstPart.last(), splitTarget) > 1.0) {
-                firstPart.add(splitTarget)
-            }
-
-            val secondPart = mutableListOf<GeoPoint>()
-            secondPart.add(splitTarget)
-            for (i in splitIndex until path.size) {
-                if (secondPart.isEmpty() || GeodesicUtils.distanceMeters(secondPart.last(), path[i]) > 1.0) {
-                    secondPart.add(path[i])
-                }
-            }
-            if (secondPart.size < 2 && path.isNotEmpty()) {
-                secondPart.add(path.last())
-            }
-
-            return firstPart to secondPart
+            return com.traveler.core.timeline.RoutePartition.split(path,splitTarget,splitFraction)
         }
 
         /**
@@ -1204,6 +1097,8 @@ class TravelStoryTimeline private constructor(
                         )
                         resolved.add(subSegment)
                         currentRemainingPath = leftoverPath
+                    } else {
+                        currentRemainingPath = slicePathAtPoint(currentRemainingPath,v.location,0.0).second
                     }
 
                     // 2. Advance currentStartTs past the visit

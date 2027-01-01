@@ -29,6 +29,9 @@ data class TravelTask(val id: String = UUID.randomUUID().toString(), val kind: S
     val active get() = status in setOf("QUEUED", "RUNNING")
 }
 
+// A retry must not silently publish a full route requested as a redacted movie on an older build.
+internal val TravelTask.legacyProtectedMovie get() = kind == "VIDEO" && options["privacy"] == "true"
+
 internal val TravelTask.finishedAnalysis get() = kind == REANALYZE && status == "DONE"
 internal fun showAnalysisPrompt(last: TravelTask?, completed: Boolean) =
     if (last == null) !completed else !last.finishedAnalysis
@@ -75,6 +78,9 @@ object TravelTasks {
     }
     @Synchronized fun enqueue(c: Context, task: TravelTask): String {
         initialize(c)
+        require(!task.legacyProtectedMovie) {
+            "이전 버전의 위치 가리기 작업입니다. 여행 일기에서 전체 경로를 확인하고 새 영상을 만들어 주세요."
+        }
         if (task.photoAnalysis) {
             require(task.trips.isNotEmpty()) { "분석할 여행이 없습니다." }
             require(mutable.value.none { it.blocksAnalysis(task) }) { "이미 여행 사진을 분석 중입니다." }

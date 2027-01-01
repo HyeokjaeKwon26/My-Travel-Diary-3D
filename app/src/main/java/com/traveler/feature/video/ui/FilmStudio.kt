@@ -63,12 +63,14 @@ internal fun SceneEntry(cut: Cut?, edited: Boolean, open: () -> Unit) {
 
 @Composable
 internal fun FilmStudio(trip: Trip, source: TravelMapRenderModel, profile: StoryDurationProfile,
-                        theme: JourneyTheme, landscape: Boolean, privacy: Boolean, music: Boolean, initial: FilmEdit?, followMusic: Boolean = false, aerial: Boolean = false,
+                        theme: JourneyTheme, landscape: Boolean, music: Boolean, initial: FilmEdit?, followMusic: Boolean = false, aerial: Boolean = false,
                         close: () -> Unit, save: (FilmEdit?,List<String>?) -> Unit) {
     val history = remember { mutableStateListOf(initial) }
     var cursor by remember { mutableIntStateOf(0) }
     val edit = history[cursor]
     var full by rememberSaveable { mutableStateOf(false) }
+    // Rebuilding the preview temporarily unmounts ReviewPanel. Keep the user's place.
+    var reviewOpen by rememberSaveable(trip.id, profile) { mutableStateOf(false) }
     var toBook by remember { mutableStateOf(false) }
     var discard by remember { mutableStateOf(false) }
     var choose by remember { mutableStateOf(false) }
@@ -80,11 +82,9 @@ internal fun FilmStudio(trip: Trip, source: TravelMapRenderModel, profile: Story
     var focus by rememberSaveable { mutableStateOf<String?>(null) }
     var time by rememberSaveable { mutableFloatStateOf(-1f) }
     var failure by remember { mutableStateOf<String?>(null) }
-    var conflict by remember { mutableStateOf<ProtectedSelection?>(null) }
     var findings by remember { mutableStateOf(emptyList<ReviewFinding>()) }
     var ready by remember { mutableStateOf<FilmPlan?>(null) }
     var originals by remember(source) { mutableStateOf<List<PhotoStoryMoment>?>(null) }
-    var inventory by remember(source, privacy) { mutableStateOf<List<PhotoStoryMoment>?>(null) }
     var loading by remember { mutableStateOf(true) }
     fun update(next: FilmEdit?) {
         controls.reset()
@@ -109,21 +109,15 @@ internal fun FilmStudio(trip: Trip, source: TravelMapRenderModel, profile: Story
         confirmButton = { TextButton(onClick = close) { Text("변경 취소") } },
         dismissButton = { TextButton({ discard = false }) { Text("계속 편집") } })
 
-    LaunchedEffect(trip, source, edit, privacy) {
-        conflict = null
+    LaunchedEffect(trip, source, profile, edit, music, followMusic, aerial) {
         ready = null
         failure = null
         loading = true
         try {
             val candidates = originals ?: withContext(Dispatchers.Default) { movieCandidates(source) }.also { originals = it }
-            val next = withContext(Dispatchers.Default) { planFilm(trip, source, profile, privacy, edit, candidates, music && followMusic).copy(aerial=aerial) }
+            val next = withContext(Dispatchers.Default) { planFilm(trip, source, profile, edit, candidates, music && followMusic).copy(aerial=aerial) }
             val scenes = withContext(Dispatchers.Default) { next.scenes() }
-            val available = if (!next.model.omittedPlaces) candidates else withContext(Dispatchers.Default) {
-                val kept = next.model.photos.mapTo(hashSetOf()) { it.id }
-                candidates.filter { it.mediaId in kept }
-            }
-            inventory = available
-            findings = withContext(Dispatchers.Default) { next.review(available) }
+            findings = withContext(Dispatchers.Default) { next.review(candidates) }
             val target = scenes.find { it.key == focus }
                 ?: if (time < 0) scenes.firstOrNull { it.moment != null } ?: scenes.firstOrNull() else null
             time = (target?.seconds ?: time).coerceIn(0f, next.seconds)
@@ -131,14 +125,13 @@ internal fun FilmStudio(trip: Trip, source: TravelMapRenderModel, profile: Story
             ready = next
             loading = false
         } catch (e: CancellationException) { throw e }
-        catch (e: ProtectedSelection) { conflict = e; failure = e.message; loading = false }
         catch (e: Exception) { failure = e.message ?: "편집 내용을 불러오지 못했습니다."; loading = false }
     }
 
     val plan = ready
     val error = failure
     if (choose && plan != null) {
-        ScenePicker(inventory.orEmpty(), plan, replace, close = { choose = false }) { next, id ->
+        ScenePicker(originals.orEmpty(), plan, replace, close = { choose = false }) { next, id ->
             focus = id?.let { "photo-" + it }
             update(next)
             choose = false
@@ -160,11 +153,6 @@ internal fun FilmStudio(trip: Trip, source: TravelMapRenderModel, profile: Story
         }
         if (error != null) {
             Text(error, Modifier.padding(18.dp), color = MaterialTheme.colorScheme.error)
-            val blocked = conflict
-            if (blocked != null && edit != null) {
-                Button({ update(blocked.remaining(edit)) }) { Text("보호 구간 사진 ${blocked.excluded.size}장만 빼기") }
-                Text("다른 사진의 순서와 길이는 유지합니다. 완료를 눌러야 저장됩니다.")
-            }
             Button({ update(null) }, enabled = edit != null) { Text("자동 선택으로 복원") }
         } else if (plan == null) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -271,7 +259,7 @@ internal fun FilmStudio(trip: Trip, source: TravelMapRenderModel, profile: Story
                                 }
                             }
                         }
-                        ReviewPanel(findings,plan,time,!loading,toBook,{ toBook=it },{ second,repeat ->
+                        ReviewPanel(findings,plan,time,!loading,reviewOpen,{ reviewOpen=!reviewOpen },toBook,{ toBook=it },{ second,repeat ->
                             controls.reset()
                             seek(second)
                             if (repeat && plan.seconds>0) {
@@ -296,12 +284,12 @@ internal fun FilmStudio(trip: Trip, source: TravelMapRenderModel, profile: Story
                                     color = Atlas.secondary, fontSize = 12.sp)
                             }
                             OutlinedButton({ controls.reset(); replace = null; choose = true },
-                                enabled = !loading && !inventory.isNullOrEmpty()) { Text("사진 고르기") }
+                                enabled = !loading && !originals.isNullOrEmpty()) { Text("사진 고르기") }
                         }
                         if (active != null) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 FilledTonalButton({ controls.reset(); replace = active.mediaId; choose = true },
-                                    enabled = !loading && inventory.orEmpty().size > plan.photos.size,
+                                    enabled = !loading && originals.orEmpty().size > plan.photos.size,
                                     modifier = Modifier.weight(1f)) { Text("다른 사진으로") }
                                 OutlinedButton({ focus = null; update(selection.replace(active.mediaId, null)) },
                                     enabled = !loading, modifier = Modifier.weight(1f)) { Text("이 장면 빼기") }

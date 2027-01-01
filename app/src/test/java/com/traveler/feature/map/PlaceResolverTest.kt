@@ -111,25 +111,23 @@ class PlaceResolverTest {
         tl.episodes.indices.forEach { index -> assertEquals(index,tl.evaluate(tl.jumpTo(index)).episodeIndex) }
         assertEquals(0f,tl.jumpTo(-1))
     }
-    @Test fun phase159SharedCutDoesNotLeakStopsOrPhotos() {
-        val home=a.copy(placeName="Home")
-        val photo=MediaItem("one","content://one","test.jpg","image/jpeg",home.startTimestampEpochMs,matchedVisitId=home.id)
-        val original=TravelMapRenderModel(listOf(home,b),listOf(seg),listOf(photo))
-        val safe=com.traveler.feature.video.ExportPrivacy.shared(original)
-        assertTrue(safe.omittedPlaces)
-        val end = com.traveler.feature.video.TravelVideoExporter.buildExportTimeline(
-            Trip("x","Home","2026-07-01","2026-07-01",6100.0,totalMediaCount=1),
-            safe,com.traveler.core.media.StoryDurationProfile.SHORT
-        ).endCard!!
-        assertEquals("My Travel Story",end.title)
-        assertEquals("0.0 km",end.totalDistanceStr)
-        assertEquals("0 Memories",end.memoriesCountStr)
-        assertTrue(safe.photos.isEmpty() && safe.segments.isEmpty())
-        assertEquals(listOf(b),safe.visits)
-        assertEquals("Home",original.visits.first().placeName)
-        assertEquals(listOf(photo),original.photos)
-        assertEquals(1,original.segments.size)
-        assertTrue(runCatching{com.traveler.feature.video.ExportPrivacy.shared(original.copy(visits=listOf(home)))}.isFailure)
+    @Test fun movieRetainsHomeAndConnectingLegAcrossAllProfiles() {
+        val home = a.copy(placeName="Home", placeId="inferred_home")
+        val photo = MediaItem("one","content://one","test.jpg","image/jpeg",home.startTimestampEpochMs,matchedVisitId=home.id)
+        val original = TravelMapRenderModel(listOf(home,b),listOf(seg),listOf(photo))
+        val trip = Trip("x","Home","2026-07-01","2026-07-01",6100.0,totalMediaCount=1)
+        for (profile in com.traveler.core.media.StoryDurationProfile.entries) {
+            val plan = com.traveler.feature.video.planFilm(trip,original,profile,null)
+            assertSame(original,plan.model)
+            val film = plan.timeline
+            assertEquals("Home",film.titleCard!!.title)
+            assertEquals("Home",film.endCard!!.title)
+            assertEquals("6.1 km",film.endCard!!.totalDistanceStr)
+            assertEquals("1 Memory",film.endCard!!.memoriesCountStr)
+            assertEquals(home.id,(film.episodes.first() as StoryEpisode.VisitEpisode).visit.id)
+            assertEquals(seg.id,film.episodes.filterIsInstance<StoryEpisode.MovementEpisode>().single().segment.id)
+            assertEquals(6100.0,film.evaluate(.5f).totalTripDistanceMeters,.1)
+        }
     }
     @Test fun phase159SeekAndFilmUseTheSameWords() {
         val film=PlaceResolver(atlas,towns,PlaceChapters(tl))

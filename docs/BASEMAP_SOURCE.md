@@ -66,3 +66,11 @@ To regenerate these assets, run the following commands from the repository root 
     python tools/build_places.py cache app/src/main/assets/places
     python tools/build_theme_geography.py cache app/src/main/assets
     python tools/build_ground_grain.py app/src/main/assets/environment
+
+## Offline shorelines and optional river detail
+
+Starting in 17.0, the app includes the shoreline and lake polygons at their original chart resolution in `charts/earth.coast`. Run `python tools/pack_coastlines.py PATH_TO_CHART_DIRECTORY` with all 256 chart files to rebuild it. Each of 65,536 cells is individually compressed. The original coordinates are preserved. Optional downloads add detailed rivers.
+
+The [regional files and builder](https://github.com/HyeokjaeKwon26/My-Travel-Diary-Maps/releases/tag/charts-v1.0.0) supply shorelines, lakes and river lines from [GSHHG 2.3.7](https://www.soest.hawaii.edu/pwessel/gshhg/) by Paul Wessel and Walter H. F. Smith, with WDBII rivers. See the source notice and LGPL license in [assets/charts](../app/src/main/assets/charts/). The app uses a 16 by 16 Mercator grid. Each region contains 256 indexed cells. Coordinates wrap at the antimeridian. At wider scales the renderer blends back to bundled geography. Administrative boundaries remain generalized. These data are unsuitable for navigation.
+
+The regional city polygons describe built-up areas. The renderer clips their tint to the land it draws, so a coarse city polygon cannot fill a harbor. `CoastalCitiesAndroidTest` checks New York Harbor at two scales against the chart alone. The offline roads still show generalized connections. They can cross water or stop short of the shore. The linework cannot identify an exact pier, bridge or tunnel entrance.

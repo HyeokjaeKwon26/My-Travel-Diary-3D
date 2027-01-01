@@ -70,8 +70,6 @@ fun ExportVideoDialog(
     val coroutineScope = rememberCoroutineScope()
 
     var publishing by remember { mutableStateOf(false) }
-    var protectedCut by rememberSaveable(trip.id) { mutableStateOf(false) }
-    var privateEdition by rememberSaveable(trip.id) { mutableStateOf(false) }
     val drafts = remember(trip.id) { FilmDrafts(context, trip.id) }
     var edits by remember(trip.id) { mutableStateOf(StoryDurationProfile.entries.associateWith(drafts::load)) }
     var editing by rememberSaveable(trip.id) { mutableStateOf(false) }
@@ -83,7 +81,6 @@ fun ExportVideoDialog(
     var resolution by rememberSaveable(trip.id) { mutableStateOf(VideoResolution.FULL_HD) }
     var followMusic by rememberSaveable(trip.id) { mutableStateOf(true) }
     var includeMusic by rememberSaveable(trip.id) { mutableStateOf(true) }
-    var generalizeHomeAddress by rememberSaveable(trip.id) { mutableStateOf(true) }
     var exportState by remember { mutableStateOf<VideoExportState>(VideoExportState.Idle) }
     remember { com.traveler.core.tasks.TravelTasks.initialize(context); true }
     val tasks by com.traveler.core.tasks.TravelTasks.state.collectAsState()
@@ -101,7 +98,6 @@ fun ExportVideoDialog(
         aerial = task.options["aerial"] == "true"
         followMusic = task.options["followMusic"] == "true"
         task.options["music"]?.toBooleanStrictOrNull()?.let { includeMusic = it }
-        task.options["privacy"]?.toBooleanStrictOrNull()?.let { generalizeHomeAddress = it }
     }
     LaunchedEffect(activeTask) {
         activeTask ?: return@LaunchedEffect
@@ -164,10 +160,10 @@ fun ExportVideoDialog(
             resolution = options.firstOrNull { it.landscape == resolution.landscape } ?: options.first()
     }
     // Discard old timings immediately when a cut changes; never queue a stale selection.
-    val memo = remember(trip, renderModel, generalizeHomeAddress, includeMusic, followMusic) {
+    val memo = remember(trip, renderModel, includeMusic, followMusic) {
         java.util.concurrent.ConcurrentHashMap<StoryDurationProfile,Pair<FilmEdit?,Cut>>()
     }
-    val timings by key(trip, renderModel, edits, generalizeHomeAddress, includeMusic, followMusic) {
+    val timings by key(trip, renderModel, edits, includeMusic, followMusic) {
         produceState<Map<StoryDurationProfile, Cut>?>(null) {
             value = withContext(Dispatchers.Default) {
                 val candidates by lazy { movieCandidates(renderModel) }
@@ -175,7 +171,7 @@ fun ExportVideoDialog(
                     try {
                         val edit = edits[profile]
                         memo[profile]?.takeIf { it.first == edit }?.let { return@associateWith it.second }
-                        val plan = planFilm(trip, renderModel, profile, generalizeHomeAddress, edit,
+                        val plan = planFilm(trip, renderModel, profile, edit,
                             if (edit != null) candidates else null, includeMusic && followMusic)
                         Cut(plan.seconds, plan.timeline.marks, plan.photos.size,
                             plan.photos.count { it.routeFraction != null }, plan.photos.take(5).map { it.photo },
@@ -201,7 +197,6 @@ fun ExportVideoDialog(
     }
     val preset = remember { context.getSharedPreferences("movie-style",0) }
     var savedStyle by remember { mutableStateOf(preset.contains("theme")) }
-    val cover = remember(trip, generalizeHomeAddress) { TravelVideoExporter.titleForExport(trip, generalizeHomeAddress) }
     fun create() {
         exportState = VideoExportState.Encoding(0f)
         runCatching {
@@ -209,7 +204,7 @@ fun ExportVideoDialog(
                 kind = "VIDEO", label = "${trip.title} 영상 제작", trips = listOf(trip.id), options = mapOf(
                     "planSeal" to requireNotNull(cut).seal,
                     "mapTheme" to movieTheme.id, "profile" to selectedProfile.name, "resolution" to resolution.name, "fps" to fps.toString(), "cinematic" to cinematic.toString(),
-                    "aerial" to aerial.toString(), "followMusic" to followMusic.toString(), "music" to includeMusic.toString(), "privacy" to generalizeHomeAddress.toString()) +
+                    "aerial" to aerial.toString(), "followMusic" to followMusic.toString(), "music" to includeMusic.toString()) +
                     (edits[selectedProfile]?.let { mapOf("filmEdit" to it.encode()) } ?: emptyMap())))
         }.onFailure { exportState = VideoExportState.Error(it.message ?: "작업을 시작하지 못했습니다.") }
     }
@@ -229,21 +224,13 @@ fun ExportVideoDialog(
     val usableHeight = with(density) {
         (host.rootView.height - (bars?.top ?: 0) - (bars?.bottom ?: 0)).coerceAtLeast(1).toDp()
     }
-    if (protectedCut) {
-        com.traveler.feature.atlas.PublicReview(trip) { protectedCut=false }
-        return
-    }
-    if (privateEdition) {
-        com.traveler.feature.atlas.PrivateEdition(trip) { privateEdition=false }
-        return
-    }
     MaterialTheme(colorScheme = Atlas.palette) {
         Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             if (editing && state == VideoExportState.Idle) {
                 Surface(Modifier.heightIn(max = usableHeight).fillMaxSize()
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)), color = Atlas.paper) {
                     FilmStudio(trip, renderModel, selectedProfile, movieTheme, resolution.landscape,
-                        generalizeHomeAddress, includeMusic, edits[selectedProfile], followMusic = followMusic, aerial = aerial, close = { if (!publishing) editing = false }) { edit, pages ->
+                        includeMusic, edits[selectedProfile], followMusic = followMusic, aerial = aerial, close = { if (!publishing) editing = false }) { edit, pages ->
                         if (!publishing) {
                             publishing=true
                             coroutineScope.launch {
@@ -269,7 +256,7 @@ fun ExportVideoDialog(
                 val wide = maxWidth >= 580.dp && maxHeight < 540.dp
                 val compact = maxHeight < 650.dp || androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
                 val preview: @Composable () -> Unit = {
-                    StudioPreview(cover, resolution, fps, (state as? VideoExportState.Ready)?.durationSeconds ?: cut?.seconds,
+                    StudioPreview(trip, resolution, fps, (state as? VideoExportState.Ready)?.durationSeconds ?: cut?.seconds,
                         cut?.marks, if (wide) 188 else if (compact) 110 else 158)
                 }
                 Surface(Modifier.widthIn(max = if (wide) 860.dp else 560.dp).fillMaxWidth()
@@ -380,28 +367,8 @@ fun ExportVideoDialog(
                                             Panel {
                                                 StudioSwitch("위에서 내려다보기", "카메라가 회전하지 않고 위에서 경로를 따라갑니다. 길이 겹치는 시내나 급커브에서 유용합니다.", aerial) { aerial = it }
                                             StudioSwitch("지도 모션 블러", "이동 중인 지도를 두 번 그려 빠른 움직임을 부드럽게 합니다. 사진과 자막은 선명하게 유지합니다. 제작 시간이 늘어납니다.", cinematic) { cinematic = it }
-                                                    StudioSwitch("배경 음악", "여정에 맞춰 음악을 넣습니다.", includeMusic) { includeMusic = it }
-                                            if (includeMusic) StudioSwitch("음악에 맞춰 사진 전환", "사진이 겹쳐 바뀌는 순간을 음악의 강한 소리에 맞춥니다. 자동으로 정한 사진 길이만 최대 0.18초 조정합니다.", followMusic) { followMusic = it }
-                                                HorizontalDivider(color = Atlas.rule)
-                                                StudioSwitch("집·직장과 주소 가리기", "감지한 장소 주변 500m와 연결된 이동 구간, 해당 사진을 영상에서 제외합니다. 사진 속 글자나 풍경은 직접 확인하세요.", generalizeHomeAddress) { generalizeHomeAddress = it }
-                                                if (generalizeHomeAddress) {
-                                                    val hidden = remember(renderModel) { renderModel.visits.filter {
-                                                        com.traveler.feature.video.ExportPrivacy.label(it) == "Private place"
-                                                    } }
-                                                    var inspect by remember { mutableStateOf(false) }
-                                                    if (hidden.isNotEmpty()) {
-                                                        TextButton({ inspect = !inspect }) { Text(if (inspect) "목록 접기" else "가려질 장소 "+hidden.size+"곳 확인") }
-                                                        if (inspect) hidden.forEach { stop ->
-                                                            Text((stop.placeName ?: "이름 없는 장소")+"  →  보호 구간 제외", fontSize = 13.sp)
-                                                        }
-                                                    }
-                                                }
-                                                FilledTonalButton({ protectedCut=true }, Modifier.fillMaxWidth()) {
-                                                Text("보호 구역 설정 · 위치 없는 사진 상영본")
-                                            }
-                                            OutlinedButton({ privateEdition=true }, Modifier.fillMaxWidth()) {
-                                                    Text("위치 없이 공유 · 사진만 선택")
-                                                }
+                                                StudioSwitch("배경 음악", "여정에 맞춰 음악을 넣습니다.", includeMusic) { includeMusic = it }
+                                                if (includeMusic) StudioSwitch("음악에 맞춰 사진 전환", "사진이 겹쳐 바뀌는 순간을 음악의 강한 소리에 맞춥니다. 자동으로 정한 사진 길이만 최대 0.18초 조정합니다.", followMusic) { followMusic = it }
                                             }
                                             Text("이 기기에 저장된 지형과 지도만 사용합니다. 상세 지도가 없는 구간은 기본 지도로 표시합니다.", color = Atlas.secondary, fontSize = 12.sp, lineHeight = 18.sp)
                                             TextButton(onClick = { backup.launch("journey-${trip.startDateIso}.travel.json") }) { Text("여행 기록 백업 · 사진 제외") }
@@ -418,6 +385,7 @@ fun ExportVideoDialog(
                                         }
                                         is VideoExportState.Ready -> Panel {
                                             Text("여행 영상이 완성됐습니다", fontWeight = FontWeight.Bold)
+                                            Text("공유하면 이 영상이 그대로 전달됩니다. 출발지와 도착지가 보일 수 있습니다.", color = Atlas.secondary, fontSize = 13.sp)
                                             OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
                                                 context.startActivity(android.content.Intent(context, com.traveler.feature.video.VideoPlayerActivity::class.java)
                                                     .putExtra("videoPath", state.videoFile.absolutePath))

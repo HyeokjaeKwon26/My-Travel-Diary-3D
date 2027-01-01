@@ -120,17 +120,15 @@ internal data class FilmPlan(val trip: Trip, val model: TravelMapRenderModel, va
 }
 
 internal fun planFilm(
-    trip: Trip, model: TravelMapRenderModel, profile: StoryDurationProfile, privacy: Boolean,
+    trip: Trip, model: TravelMapRenderModel, profile: StoryDurationProfile,
     edit: FilmEdit?, candidates: List<PhotoStoryMoment>? = null, followMusic: Boolean = false
 ): FilmPlan {
     val raw = if (edit == null) model else model.applyEdit(profile, edit, candidates ?: movieCandidates(model))
-    val safe = if (privacy) ExportPrivacy.shared(raw) else raw
-    val cover = TravelVideoExporter.titleForExport(trip, privacy)
-    val timeline = TravelVideoExporter.buildExportTimeline(cover, safe, profile, followMusic)
+    val timeline = TravelVideoExporter.buildExportTimeline(trip, raw, profile, followMusic)
     if (edit != null) require(timeline.photoMoments.map { it.mediaId }.toSet() == edit.ids.toSet()) {
         "경로에 배치할 수 없는 사진이 있습니다. 자동 선택으로 복원하거나 사진을 다시 골라 주세요."
     }
-    return FilmPlan(cover, safe, timeline)
+    return FilmPlan(trip, raw, timeline)
 }
 
 internal data class FilmScene(

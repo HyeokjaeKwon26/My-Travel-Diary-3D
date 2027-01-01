@@ -93,8 +93,9 @@ class JourneyReviewAndroidTest {
     @Test fun approveOnlyTheSelectedOrder() {
         val plates = listOf(one,two).map { Plate("test","",it,0) }
         compose.setContent { MaterialTheme(colorScheme=Atlas.palette) { CollectionEditor(plates,plates,null,{},strict=true) } }
-        compose.onNodeWithText("음악 영상").performClick()
-        compose.onNodeWithText("MP4 · 사진 2장").assertIsDisplayed()
+        compose.onNodeWithText("음악 영상").assertDoesNotExist()
+        compose.onNodeWithText("화보 PDF").performClick()
+        compose.onNodeWithText("PDF · 사진 2장").assertIsDisplayed()
         snapshot("share")
         compose.onNodeWithContentDescription("2번째 사진 검토").performClick()
         compose.onNodeWithText("제외하기").performClick()

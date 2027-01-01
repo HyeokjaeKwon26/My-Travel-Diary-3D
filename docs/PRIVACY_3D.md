@@ -16,7 +16,9 @@ Terrain cache is separate from trips and original gallery files. Clearing tempor
 
 Journey backup files contain private location history, place labels, local photo references and any derived photo descriptors present in the opened journey. Store/share them deliberately. They do not include original photos, terrain cache, or operating-system photo permissions. Restoring on the same phone after granting gallery access can reconnect those references; it is not a cross-device photo migration tool. Restoring creates a new journey without replacing an existing one.
 
-The export privacy option generalizes place labels. It does not hide street-map labels, the map route, image contents or readable text inside photos. Review the exported video before sharing. The app only opens the Android sharesheet; you choose the recipient.
+17.0.0에서 저장과 공유에 쓰이는 영상은 동일합니다. 집, 직장, 출발지, 도착지가 노출될 수 있습니다. 위치 없는 화보의 보호 설정은 영상에는 적용되지 않습니다.
+
+Version 17.0.0 shares the same movie you save. Start and end locations, home and work, place names and photo contents may be visible. Review the movie before choosing a recipient in the Android sharesheet. Location filtering for PDF and PNG exports does not change the movie.
 
 Android backup is disabled for app data. Exports and backups are written only to the destination you choose. Removing the app removes its private data; keep journey backups and original source files before uninstalling the app.
 

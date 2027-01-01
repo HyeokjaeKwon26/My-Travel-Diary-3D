@@ -73,6 +73,7 @@ fun TravelDiaryScreen(
     val editingVisit by viewModel.editingVisit.collectAsState()
 
     var viewingGalleryPhotos by remember { mutableStateOf<List<MediaItem>?>(null) }
+    var photoPrintOpen by androidx.compose.runtime.saveable.rememberSaveable(tripId) { mutableStateOf(false) }
     var isExportVideoOpen by androidx.compose.runtime.saveable.rememberSaveable(tripId) { mutableStateOf(initialAction == "film") }
     var entry by androidx.compose.runtime.saveable.rememberSaveable(tripId) { mutableStateOf(initialAction) }
     var draftLanguage by androidx.compose.runtime.saveable.rememberSaveable(tripId) { mutableStateOf<Writing?>(null) }
@@ -316,6 +317,9 @@ fun TravelDiaryScreen(
                                     if (currentBook != null && currentBook.chapters.isNotEmpty()) {
                                         PhotoBookButton(currentBook) { bookOpen = true }
                                     }
+                                    if (trip.totalMediaCount > 0) {
+                                        TextButton(onClick = { photoPrintOpen = true }) { Text("위치 없는 화보 · PDF/PNG") }
+                                    }
                                     Surface(onClick = { naming = true }, color = Atlas.card, shape = RoundedCornerShape(14.dp)) {
                                         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                                             Icon(Icons.Default.Edit, null, tint = Atlas.copper, modifier = Modifier.size(19.dp))
@@ -474,12 +478,15 @@ fun TravelDiaryScreen(
                 )
             }
 
+            if (photoPrintOpen && uiState is TripDetailUiState.Success) {
+                com.traveler.feature.atlas.PublicReview((uiState as TripDetailUiState.Success).displayed) { photoPrintOpen = false }
+            }
             // Export Travel Video Dialog (P1)
             if (isExportVideoOpen && uiState is TripDetailUiState.Success) {
                 val successTrip = (uiState as TripDetailUiState.Success).displayed
                 val renderModel = remember(successTrip) { com.traveler.feature.video.movieModel(successTrip) }
                 if (renderModel.segments.isEmpty() && renderModel.visits.isEmpty() && renderModel.photos.any { !it.isVideo }) {
-                    com.traveler.feature.atlas.PrivateEdition(successTrip) { isExportVideoOpen = false }
+                    com.traveler.feature.atlas.PhotoOnlyMovie(successTrip) { isExportVideoOpen = false }
                 } else com.traveler.feature.video.ui.ExportVideoDialog(
                     trip = successTrip,
                     renderModel = renderModel,

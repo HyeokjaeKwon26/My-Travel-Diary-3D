@@ -22,14 +22,14 @@ import com.traveler.feature.video.*
 
 @Composable
 internal fun ReviewPanel(issues: List<ReviewFinding>, plan: FilmPlan, at: Float, enabled: Boolean,
+                         expanded: Boolean, toggle: () -> Unit,
                          toBook: Boolean, setBook: (Boolean)->Unit,
                          jump: (Float,Boolean)->Unit, apply: (FilmEdit,String)->Unit) {
-    var expanded by remember { mutableStateOf(false) }
     val chosen = remember(plan) { plan.selection }
     val pacing = remember(plan) { plan.pacing() }
     Column(Modifier.fillMaxWidth().background(Atlas.well,RoundedCornerShape(16.dp)).padding(10.dp),
         verticalArrangement=Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.fillMaxWidth().clickable(enabled=enabled) { expanded=!expanded }.testTag("review.toggle"),
+        Row(Modifier.fillMaxWidth().clickable(enabled=enabled, onClick=toggle).testTag("review.toggle"),
             verticalAlignment=Alignment.CenterVertically) {
             Text("여행 검토",Modifier.weight(1f),color=Atlas.deep,fontWeight=FontWeight.Bold)
             Text(if (expanded) "접기" else "확인할 곳 "+issues.size+"개  ›",color=Atlas.pine,fontSize=14.sp)

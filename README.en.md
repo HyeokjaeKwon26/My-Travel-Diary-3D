@@ -1,35 +1,44 @@
 # My Travel Diary 3D
 
-[한국어](README.md) · **English** · Android 8.0+ · **16.0.1**
+[한국어](README.md) · **English** · Android 8.0+ · **17.0.0**
 
 Build a travel diary from your phone's photos or Google Maps Timeline. Replay a route on 3D terrain, then gather photos from several trips into a PDF or a short film with music.
 
-**[Universal APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v16.0.1/My-Travel-Diary-3D-16.0.1-universal.apk)** · [ARM64 APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v16.0.1/My-Travel-Diary-3D-16.0.1-arm64-v8a.apk) · [Release notes](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v16.0.1) · [User guide](docs/INSTALLATION_3D.en.md) · [Report an issue](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
+**[Universal APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v17.0.0/My-Travel-Diary-3D-17.0.0-universal.apk)** · [ARM64 APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v17.0.0/My-Travel-Diary-3D-17.0.0-arm64-v8a.apk) · [Release notes](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v17.0.0) · [User guide](docs/INSTALLATION_3D.en.md) · [Report an issue](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
 
-**16.0.1** renders labels only after checking that they fit on the map. Map resolution and label priorities stay the same.
+![Ferry between Liberty Island and Ellis Island in New York Harbor](docs/screenshots/17.0.0/harbor.png)
+
+*New York Harbor in a 17.0.0 video. This example uses a simulated ferry route and the offline map.*
+
+[Offline roads](docs/BASEMAP_SOURCE.md#offline-shorelines-and-optional-river-detail) show approximate connections. Use the highlighted line to follow the trip.
+
+## What changed in 17.0.0
+
+- **One route for playback and export.** A shorter movie changes the pace and photo selection while keeping the recorded stops and legs. Sharing sends the same video you save. It may show home, work and both ends of the journey.
+- **Island names and shorelines offline.** When a stop has no name, the map can suggest an island or a nearby landmark. Your own labels take priority.
+- **Fewer false detours.** When you import a Timeline, the app compares GPS observations with other signals. When the evidence supports it, the return ferry and the walk after landing appear as separate legs.
+
+**Already have a trip?** Reopen it for the new map and playback. To use additional GPS observations, import the original Timeline JSON as a separate trip for the same dates. Keep the original diary and your edits while comparing. Export again to create an updated MP4.
 
 Open the 3D app online with startup update checks enabled. Download the update and approve installation in Android. Keep the existing app installed. If you install manually and are unsure which file to use, choose the universal APK.
 
-## Find your place during replay in 16.0.0
+## Find a stop during replay
 
 Look at the top left to see the stop you reached. Your edits take priority. Between stops, the player shows the previous and next entries for that day when available. **인근** means “nearby.” A nearby town is a reference point and never creates a visit in your diary.
 
 <table>
 <tr><th width="33%">Place and route</th><th width="33%">Day view</th><th width="33%">Entire trip</th></tr>
-<tr><td valign="top"><img src="docs/screenshots/16.0.0/playback.png" width="300" alt="3D Place and route" /></td><td valign="top"><img src="docs/screenshots/16.0.0/directory.png" width="300" alt="3D Day view" /></td><td valign="top"><img src="docs/screenshots/16.0.0/whole.png" width="300" alt="3D Entire trip" /></td></tr>
+<tr><td valign="top"><img src="docs/screenshots/17.0.0/playback.png" width="300" alt="3D Place and route" /></td><td valign="top"><img src="docs/screenshots/17.0.0/directory.png" width="300" alt="3D Day view" /></td><td valign="top"><img src="docs/screenshots/17.0.0/whole.png" width="300" alt="3D Entire trip" /></td></tr>
 </table>
 
 1. Tap the **date** at the top right for the day's route and stops. Gold marks your position. Dotted lines indicate estimated routes.
 2. Tap **전체 경로 보기** to see the entire trip. Choose an entry to replay from that scene. Gaps in the recording have no inferred place names.
-3. Movies use the same place cues. With **집·직장과 주소 가리기** on, the app excludes legs within 500 m of detected private stops and associated media. If a manual pick is affected, review the selection in the scene editor.
 
-Open an existing trip to try it. You can keep your route and photo selections without running analysis again.
-
-[Comparison with 15.0.2 and screenshots (Korean)](docs/validation/16.0.0/README.md) · [Map data and resolution](docs/earth-surface.md) · [Earlier regression tests](docs/validation/15.0.2/README.md)
+[Map data and resolution](docs/earth-surface.md) · [Earlier regression tests](docs/validation/15.0.2/README.md)
 
 <table>
 <tr><th width="33%">Trip library</th><th width="33%">Travel diary</th><th width="33%">Video settings</th></tr>
-<tr><td valign="top"><img src="docs/screenshots/16.0.0/home.png" width="300" alt="Trip library" /></td><td valign="top"><img src="docs/screenshots/16.0.0/diary.png" width="300" alt="Travel diary" /></td><td valign="top"><img src="docs/screenshots/16.0.0/export.png" width="300" alt="Video settings" /></td></tr>
+<tr><td valign="top"><img src="docs/screenshots/17.0.0/home.png" width="300" alt="Trip library" /></td><td valign="top"><img src="docs/screenshots/17.0.0/diary.png" width="300" alt="Travel diary" /></td><td valign="top"><img src="docs/screenshots/17.0.0/export.png" width="300" alt="Video settings" /></td></tr>
 </table>
 
 ## Create a diary
@@ -67,7 +76,7 @@ In **장면 편집 → 여행 검토**, tap a gold marker to inspect a scene. Pr
 
 Photo cuts can follow musical accents in the built-in score. The adjustment is limited to 0.18 seconds. Video clips and durations you set yourself stay unchanged.
 
-Open **보호 구역 설정 · 위치 없는 사진 상영본** to review which photos to share. The protected photo editor excludes images around the start, end, home, work and stops you choose. Set the radius to 500 m, 1 km or 2 km. Videos and photos without confirmed GPS stay out. The protected edition omits maps and place names. Check visible faces and signs yourself.
+Use **위치 없는 화보 · PDF/PNG** in the diary to choose protected places and review photos for print. These choices do not change your video.
 
 ## Save place names and streets for offline replay
 
@@ -76,7 +85,7 @@ The app includes a [Natural Earth](https://www.naturalearthdata.com/about/terms-
 Open **오프라인 준비 → 한 번에 준비** to save available media and regional data. Street maps require a separate download.
 
 1. Open **오프라인 지도** in map settings or movie setup.
-2. Tap **지도 받기** to save [coastlines, lakes and rivers](https://github.com/HyeokjaeKwon26/My-Travel-Diary-Maps/releases/tag/charts-v1.0.0). **준비 완료** refers to these regional files.
+2. From 17.0.0, shorelines and lakes are included. Tap **지도 받기** to save [detailed river data](https://github.com/HyeokjaeKwon26/My-Travel-Diary-Maps/releases/tag/charts-v1.0.0). **준비 완료** refers to these regional files.
 3. For streets and buildings, tap **경로 상세 지도 저장**, review the notice and select **동의하고 상세 지도 받기**. The app saves additional detail around stops and along selected stretches of the journey.
 
 The default map and five themes use the same saved data for playback and export. The app selects up to 96 tiles per trip. Some sections of long routes may have only the built-in map. Pinned street tiles use up to 128 MiB across trips.
@@ -93,7 +102,7 @@ The retrospective uses local photo classifications and trip statistics. Edit a p
 
 <table>
 <tr><th width="50%">Backup and recovery</th><th width="50%">App information</th></tr>
-<tr><td valign="top"><img src="docs/screenshots/16.0.0/backup.png" width="300" alt="Backup and recovery" /></td><td valign="top"><img src="docs/screenshots/16.0.0/about.png" width="300" alt="App information" /></td></tr>
+<tr><td valign="top"><img src="docs/screenshots/17.0.0/backup.png" width="300" alt="Backup and recovery" /></td><td valign="top"><img src="docs/screenshots/17.0.0/about.png" width="300" alt="App information" /></td></tr>
 </table>
 
 1. In the library, open **백업 → 자동 백업 설정 → 폴더 선택하고 켜기**. Choose a folder you control. The app keeps its backups in **MyTravelDiary-3D**, separate from the other edition.
@@ -124,7 +133,7 @@ The project began with [My Travel Diary](https://github.com/HyeokjaeKwon26/My-Tr
 
 - **This app is for reliving trips.** Maps, elevations, place names, and detected travel modes can be inaccurate. Gap connections and character movements include estimates and artistic effects. Do not use them for navigation or as proof of an exact location.
 - **Keep your originals and backups.** Saved selections and JSON backups do not include media files. Optional app-owned copies are removed when the trip is permanently deleted from Trash or the app is uninstalled. Keep a photo-inclusive ZIP backup outside the app.
-- **Review videos before sharing.** Other parts of the route, missed private stops and signs in photos can still reveal a location. Map and terrain requests can use network data.
+- **Review videos before sharing.** The full route, place names and signs in photos can still reveal a location. Map and terrain requests can use network data.
 - **Playback and export performance vary by device.** Warranty and liability terms are in sections 15–17 of the [AGPL-3.0 license](LICENSE).
 
 **[Full Disclaimer · English / 한국어](DISCLAIMER.md#english)** · **[Privacy and data handling](docs/PRIVACY_3D.md)**

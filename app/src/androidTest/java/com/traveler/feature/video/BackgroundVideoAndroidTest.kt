@@ -56,7 +56,7 @@ class BackgroundVideoAndroidTest {
             var taskId=""
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 scenario.onActivity { taskId=TravelTasks.enqueue(c,TravelTask(kind="VIDEO",label="Background video test",trips=listOf(id),
-                    options=mapOf("profile" to "SHORT","resolution" to "HD","music" to "false","privacy" to "true"))) }
+                    options=mapOf("profile" to "SHORT","resolution" to "HD","music" to "false"))) }
                 withTimeout(30000) { TravelTasks.state.first { rows -> rows.any { it.id==taskId && it.status!="QUEUED" } } }
             }
             val done=withTimeout(240000) { TravelTasks.state.first { rows -> rows.any { it.id==taskId && !it.active } }.first { it.id==taskId } }

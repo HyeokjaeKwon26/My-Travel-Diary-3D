@@ -3,7 +3,6 @@ import org.junit.Test
 import org.junit.Assert.*
 import com.traveler.core.model.Visit
 import com.traveler.core.common.geo.GeoPoint
-import com.traveler.feature.map.renderer.TravelMapRenderModel
 
 class NameSafetyTest {
     @Test fun landmarksAndHomes() {
@@ -13,9 +12,7 @@ class NameSafetyTest {
             assertEquals(n,"Private place",ExportPrivacy.label(n))
         val v = Visit("id",location=GeoPoint(0.0,0.0),startTimestampEpochMs=0,endTimestampEpochMs=1,
             placeName="Pier 39",placeAddress="test",placeId="home")
-        val public = ExportPrivacy.generalize(TravelMapRenderModel(listOf(v), emptyList())).visits.single()
-        assertNull(public.placeAddress)
-        assertEquals("Private place",public.placeName)
+        assertEquals("Private place",ExportPrivacy.label(v))
         assertEquals("test",v.placeAddress)
     }
 }

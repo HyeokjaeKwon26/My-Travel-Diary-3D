@@ -87,6 +87,33 @@ internal class ChartRegion(private val data:ByteBuffer, id:Int) {
 }
 
 internal object ChartStore {
+    @Volatile private var atlas: CoastAtlas? = null
+
+    /** The signed asset is the same in import, playback and encoding, even in airplane mode. */
+    private fun bundled(app: Context): CoastAtlas? = atlas ?: synchronized(this) {
+        atlas ?: try {
+            app.assets.openFd("charts/earth.coast").use { fd ->
+                java.io.FileInputStream(fd.fileDescriptor).channel.use { channel ->
+                    CoastAtlas(channel.map(FileChannel.MapMode.READ_ONLY, fd.startOffset, fd.length))
+                }
+            }.also { atlas = it }
+        } catch (_: java.io.IOException) {
+            null // A missing asset cannot count as open sea.
+        }
+    }
+
+    fun layer(context: Context) = ChartLayer(snapshot(context), bundled(context))
+
+    fun coastLookup(context: Context): (GeoPoint) -> Boolean? {
+        val app = context.applicationContext
+        val offline by lazy { bundled(app) }
+        val tiles by lazy { snapshot(app) }
+        val index = CoastIndex { x, y ->
+            offline?.tile(x, y) ?: tiles[(y shr 4)*16+(x shr 4)]?.tile((y and 15)*16+(x and 15))
+        }
+        return index::water
+    }
+
     private const val DIR="coasts-v1"
     private val mutex=Mutex()
     val revision=MutableStateFlow(0L)

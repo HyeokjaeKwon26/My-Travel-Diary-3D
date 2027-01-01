@@ -18,15 +18,13 @@ import java.io.InputStream
  *
  * Invariants:
  * 1. Clean Video: Zero Android UI chrome (no status bar, nav bar, buttons, or dialogs).
- * 2. Privacy Protection: Generalizes private home/street addresses when requested.
- * 3. Deterministic Frame Evaluation: Rendering at timestamp T is pure and reproducible.
+ * 2. Deterministic Frame Evaluation: Rendering at timestamp T is pure and reproducible.
  */
 class TravelVideoRenderer(
     private val context: Context,
     basemapStream: InputStream,
     private val renderModel: TravelMapRenderModel,
     private val timeline: TravelStoryTimeline,
-    private val generalizeHomeAddress: Boolean = true,
     private val sceneGeometry: com.traveler.feature.map.threed.SceneGeometry =
         com.traveler.feature.map.threed.SceneGeometry(renderModel, timeline, emptyList()),
     private val streetCacheDirectory: java.io.File? = null,
@@ -190,8 +188,6 @@ class TravelVideoRenderer(
                     com.traveler.feature.map.PlaceEvidence.ESTIMATE -> null
                     else -> regions.country(state)
                 }
-                if(state.isRecordingGap && renderModel.omittedPlaces)
-                    canvas.drawColor(0xff123d36.toInt())
                 overlay.draw(canvas,width,height,frame,media,prior,false,cue?.headline,country)
                 shot.photo?.let { photo ->
                     val opacity = if (prior != null) shot.crossfade else shot.media

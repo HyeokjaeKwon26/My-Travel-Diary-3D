@@ -28,7 +28,7 @@ class VideoStudioAndroidTest {
         val saved = java.util.concurrent.atomic.AtomicBoolean(false)
         compose.runOnUiThread { compose.activity.setContent { MaterialTheme {
             com.traveler.feature.video.ui.FilmStudio(trip,model,com.traveler.core.media.StoryDurationProfile.STANDARD,
-                com.traveler.feature.map.JourneyTheme.ORIGINAL,true,true,false,null,close={}) { edit, ids ->
+                com.traveler.feature.map.JourneyTheme.ORIGINAL,true,false,null,close={}) { edit, ids ->
                 saved.set(ids==listOf("snap") && edit?.holds?.get("snap")==4)
             }
         } } }
@@ -39,7 +39,8 @@ class VideoStudioAndroidTest {
         compose.onNodeWithTag("review.toggle").performScrollTo().performClick()
         compose.onNodeWithTag("review.pace").performScrollTo().performClick()
         waitFor("film.apply")
-        compose.onNodeWithTag("review.book").performScrollTo().performClick().assertIsOn()
+        // Replanning after a pace change must leave the review section expanded.
+        compose.onNodeWithTag("review.book").assertExists().performScrollTo().performClick().assertIsOn()
         compose.onNodeWithTag("film.apply").performClick()
         compose.waitUntil(6000) { saved.get() }
     }
@@ -66,7 +67,9 @@ class VideoStudioAndroidTest {
         }
         compose.onNodeWithText("하이라이트").performScrollTo().performClick().assertIsSelected()
         compose.onNodeWithText("배경 음악").performScrollTo().assertIsOn().performClick().assertIsOff()
-        compose.onNodeWithText("집·직장과 주소 가리기").performScrollTo().assertIsOn()
+        compose.onNodeWithText("집·직장과 주소 가리기").assertDoesNotExist()
+        compose.onNodeWithText("보호 구역 설정 · 위치 없는 사진 상영본").assertDoesNotExist()
+        compose.onNodeWithText("위치 없이 공유 · 사진만 선택").assertDoesNotExist()
         val action = compose.onNodeWithTag("studio.action").assertIsDisplayed().assertIsEnabled()
         val metrics = compose.activity.resources.displayMetrics
         val bottom = action.fetchSemanticsNode().boundsInWindow.bottom

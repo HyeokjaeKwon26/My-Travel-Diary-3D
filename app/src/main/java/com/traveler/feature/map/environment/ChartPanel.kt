@@ -35,8 +35,7 @@ private fun unmetered(c:Context):Boolean {
         val prefs=app.getSharedPreferences("offline_charts",0)
         val ids=withContext(Dispatchers.Default) { ChartRoute.plan(model) }
         if (mounted!=revision.toInt()) {
-            val maps=withContext(Dispatchers.IO) { ChartStore.snapshot(app) }
-            layer=ChartLayer(maps)
+            layer=withContext(Dispatchers.IO) { ChartStore.layer(app) }
             mounted=revision.toInt()
         }
         if (!playing && !offline && prefs.getBoolean("wifi",false) && unmetered(app)) {
@@ -87,9 +86,9 @@ private fun unmetered(c:Context):Boolean {
     fun close(){ running?.cancel(); open=false;remove=false;confirmStreets=false;deleteStreets=false }
     AlertDialog(onDismissRequest={close()},title={Text("여행 지도 준비")},text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-            Text("${info.installed.size} / ${info.ids.size}구역 저장됨  ·  ${readable(info.disk)}")
+            Text("상세 하천 · ${info.installed.size} / ${info.ids.size}구역 저장됨  ·  ${readable(info.disk)}")
             LinearProgressIndicator(progress={ info.installed.size.toFloat()/info.ids.size },modifier=Modifier.fillMaxWidth())
-            Text("해안선·호수·하천을 한 번 저장하면 기본 지도와 모든 테마, 영상 내보내기에서 함께 씁니다. 도로와 건물은 아래에서 따로 저장할 수 있습니다.")
+            Text("해안선과 호수는 모든 테마와 영상에 기본으로 표시합니다. 하천, 도로와 건물은 필요할 때 추가로 저장할 수 있습니다.")
             Text("GitHub에 구역 번호와 IP 주소가 전달됩니다. 사진이나 여행 기록은 보내지 않습니다.",style=MaterialTheme.typography.bodySmall)
             Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
                 Text("여행을 열 때 데이터 요금이 없는 Wi-Fi에서 자동 준비",Modifier.weight(1f))

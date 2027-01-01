@@ -19,7 +19,10 @@ internal fun Visit.publicCaption() = placeName?.trim()?.takeUnless {
 }
 
 /** Previous and following diary entries, never across a missing segment, hidden stop or local day. */
-internal class PlaceChapters(val timeline: TravelStoryTimeline) {
+internal class PlaceChapters(val timeline: TravelStoryTimeline, private val hints: Map<String,String> = emptyMap()) {
+    fun caption(visit: Visit): String? = visit.publicCaption() ?: hints[visit.id]?.takeUnless {
+        visit.isUserOverride || visit.placeName == "Private place"
+    }
     private val episodes=timeline.episodes
     val days=episodes.map { ep ->
         java.time.Instant.ofEpochMilli(ep.startTimestampEpochMs)
@@ -36,7 +39,7 @@ internal class PlaceChapters(val timeline: TravelStoryTimeline) {
             val ep=episodes[i]
             out[i]=last
             when(ep) {
-                is StoryEpisode.VisitEpisode -> last=ep.visit.publicCaption()
+                is StoryEpisode.VisitEpisode -> last=caption(ep.visit)
                 is StoryEpisode.MovementEpisode -> if(ep.segment.isRecordingGap) last=null
             }
         }
@@ -119,7 +122,7 @@ internal class PlaceResolver(private val atlas:JourneyPlaces, private val towns:
                 PlaceEvidence.RECORD -> "방문 기록"
                 else -> "추정 방문지"
             }
-            return PlaceCue(label ?: proximity(s.currentPosition) ?: area ?: "머문 곳",
+            return PlaceCue(chapters.caption(visit) ?: proximity(s.currentPosition) ?: area ?: "머문 곳",
                 listOfNotNull(source,area?.takeUnless{it==label}).joinToString(" · "),kind)
         }
         val leg=chapters.leg(s.episodeIndex)
@@ -139,7 +142,11 @@ internal class PlaceResolver(private val atlas:JourneyPlaces, private val towns:
     }
     companion object {
         private val observed=setOf(GeometryProvenance.OBSERVED,GeometryProvenance.SIMPLIFIED_OBSERVED)
+        fun prepareChapters(context:android.content.Context,timeline:TravelStoryTimeline): PlaceChapters {
+            val visits = timeline.episodes.mapNotNull { (it as? StoryEpisode.VisitEpisode)?.visit }
+            return PlaceChapters(timeline,VisitLandmarks.prepare(context,visits))
+        }
         fun load(context:android.content.Context,timeline:TravelStoryTimeline)=
-            PlaceResolver(JourneyPlaces.load(context),Localities.load(context),PlaceChapters(timeline),PlaceAtlas.load(context))
+            PlaceResolver(JourneyPlaces.load(context),Localities.load(context),prepareChapters(context,timeline),PlaceAtlas.load(context))
     }
 }

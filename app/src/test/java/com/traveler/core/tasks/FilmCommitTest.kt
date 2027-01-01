@@ -7,6 +7,13 @@ import java.nio.file.Files
 import java.util.UUID
 
 class FilmCommitTest {
+    @org.junit.Test fun oldMaskedJobsCannotRetryAsFullRouteMovies() {
+        val task=TravelTask(kind="VIDEO",label="test",trips=listOf("sample"))
+        check(!task.legacyProtectedMovie)
+        check(!task.copy(options=mapOf("privacy" to "false")).legacyProtectedMovie)
+        check(task.copy(options=mapOf("privacy" to "true")).legacyProtectedMovie)
+    }
+
     @Test fun fiveInterruptionPointsPreserveOneOutputAndDetectCorruption() {
         val dir = Files.createTempDirectory("film-commit").toFile()
         try {

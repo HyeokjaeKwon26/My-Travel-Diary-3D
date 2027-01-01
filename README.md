@@ -1,35 +1,44 @@
 # My Travel Diary 3D
 
-**한국어** · [English](README.en.md) · Android 8.0 이상 · **16.0.1**
+**한국어** · [English](README.en.md) · Android 8.0 이상 · **17.0.0**
 
 휴대폰 사진이나 Google 지도 타임라인으로 여행 일기를 만드세요. 입체 지형 위에서 지나온 길을 다시 따라가고, 여러 여행에서 고른 사진을 한 권의 화보나 음악이 흐르는 영상으로 남길 수 있습니다.
 
-**[범용 APK 다운로드](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v16.0.1/My-Travel-Diary-3D-16.0.1-universal.apk)** · [ARM64용 APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v16.0.1/My-Travel-Diary-3D-16.0.1-arm64-v8a.apk) · [16.0.1 변경 사항](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v16.0.1) · [설치와 사용법](docs/INSTALLATION_3D.md) · [문제 신고](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
+**[범용 APK 다운로드](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v17.0.0/My-Travel-Diary-3D-17.0.0-universal.apk)** · [ARM64용 APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v17.0.0/My-Travel-Diary-3D-17.0.0-arm64-v8a.apk) · [17.0.0 변경 사항](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v17.0.0) · [설치와 사용법](docs/INSTALLATION_3D.md) · [문제 신고](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
 
-**16.0.1**에서는 여정을 재생할 때 화면에 표시할 지명만 이미지로 만듭니다. 지도 해상도와 지명 표시 기준은 그대로입니다.
+![뉴욕항 리버티섬에서 엘리스섬으로 이동하는 배와 두 섬의 윤곽](docs/screenshots/17.0.0/harbor.png)
+
+*17.0.0에서 내보낸 뉴욕항 영상의 한 장면입니다. 오프라인 지도에 예시 페리 경로를 표시했습니다.*
+
+[오프라인 도로](docs/BASEMAP_SOURCE.md#offline-shorelines-and-optional-river-detail)는 주요 구간을 단순하게 그려 실제 도로와 차이가 있습니다. 여행 경로는 주황색 선으로 표시됩니다.
+
+## 17.0.0에서 달라진 점
+
+- **여정 재생과 영상이 같은 경로를 따릅니다.** 짧은 영상을 선택해도 방문지와 이동 구간은 유지됩니다. 공유하면 저장한 영상이 그대로 전달되므로 집과 직장, 출발지와 도착지가 보이는지 먼저 확인하세요.
+- **인터넷이 없어도 섬과 호수의 윤곽이 보입니다.** 이름이 없는 방문지에는 가까운 섬이나 명소를 단서로 지명을 표시합니다. 직접 입력한 이름을 우선합니다.
+- **타임라인을 가져올 때 GPS와 다른 위치 신호를 대조합니다.** 위치가 갑자기 튀어 생긴 우회 경로를 줄이고, 수상 이동 기록이 충분하면 돌아오는 배와 하선 후 걷는 구간을 나눕니다.
+
+기존 여행을 다시 열면 새 지도와 재생 방식이 적용됩니다. 추가 GPS 기록을 반영하려면 원본 타임라인 JSON에서 같은 날짜를 골라 별도 여행으로 가져오세요. 기존 일기와 편집 내용은 비교가 끝날 때까지 보관하세요. 이전에 만든 MP4를 바꾸려면 새로 내보내야 합니다.
 
 **앱 실행 시 업데이트 확인**이 켜져 있으면 기존 3D 앱을 온라인에서 열 때 새 버전 안내가 뜹니다. **업데이트 다운로드 → 설치**를 누르고 Android에서 승인하세요. 직접 설치할 때는 기존 앱을 지우지 마세요. 기종을 모르면 범용 APK를 선택하세요.
 
-## 16.0.0에서 내가 지나온 곳 찾기
+## 재생 중 방문지 찾아가기
 
 재생 중 왼쪽 위를 보면 도착한 곳의 이름이 나옵니다. 직접 고친 이름을 우선하고, 이동 중에는 같은 날의 앞뒤 기록을 이어서 보여 줍니다. **인근**은 통과한 지역을 짐작할 때 쓰는 단서입니다. 이 정보로 일기에 방문지를 추가하지 않습니다.
 
 <table>
 <tr><th width="33%">방문지와 이동 구간</th><th width="33%">하루 경로</th><th width="33%">여행 전체</th></tr>
-<tr><td valign="top"><img src="docs/screenshots/16.0.0/playback.png" width="300" alt="3D 방문지와 이동 구간" /></td><td valign="top"><img src="docs/screenshots/16.0.0/directory.png" width="300" alt="3D 하루 경로" /></td><td valign="top"><img src="docs/screenshots/16.0.0/whole.png" width="300" alt="3D 여행 전체" /></td></tr>
+<tr><td valign="top"><img src="docs/screenshots/17.0.0/playback.png" width="300" alt="3D 방문지와 이동 구간" /></td><td valign="top"><img src="docs/screenshots/17.0.0/directory.png" width="300" alt="3D 하루 경로" /></td><td valign="top"><img src="docs/screenshots/17.0.0/whole.png" width="300" alt="3D 여행 전체" /></td></tr>
 </table>
 
 1. **오른쪽 위 날짜**를 누르면 그날의 경로와 방문 순서가 열립니다. 금색은 현재 위치, 점선은 추정 경로입니다.
 2. **전체 경로 보기**로 다른 날까지 펼치고, 원하는 기록을 눌러 그 장면부터 재생하세요. 기록이 끊긴 구간에는 지명을 추측해 넣지 않습니다.
-3. **영상 제작**에서도 같은 기준으로 장소를 표시합니다. **집·직장과 주소 가리기**가 켜져 있으면 감지한 장소 반경 500m에 걸치는 이동 구간과 관련 사진을 제외합니다. 직접 고른 사진과 충돌하면 장면 편집에서 확인해야 합니다.
 
-기존 여행도 앱을 열고 재생하면 됩니다. 사진 재분석이나 경로 재구성은 필요 없습니다.
-
-[15.0.2와 비교한 결과와 화면](docs/validation/16.0.0/README.md) · [지도 자료와 해상도](docs/earth-surface.md) · [이전 31개 시나리오](docs/validation/15.0.2/README.md)
+[지도 자료와 해상도](docs/earth-surface.md) · [이전 31개 시나리오](docs/validation/15.0.2/README.md)
 
 <table>
 <tr><th width="33%">여행 서재</th><th width="33%">여행 일기</th><th width="33%">영상 제작 설정</th></tr>
-<tr><td valign="top"><img src="docs/screenshots/16.0.0/home.png" width="300" alt="여행 서재" /></td><td valign="top"><img src="docs/screenshots/16.0.0/diary.png" width="300" alt="여행 일기" /></td><td valign="top"><img src="docs/screenshots/16.0.0/export.png" width="300" alt="영상 제작 설정" /></td></tr>
+<tr><td valign="top"><img src="docs/screenshots/17.0.0/home.png" width="300" alt="여행 서재" /></td><td valign="top"><img src="docs/screenshots/17.0.0/diary.png" width="300" alt="여행 일기" /></td><td valign="top"><img src="docs/screenshots/17.0.0/export.png" width="300" alt="영상 제작 설정" /></td></tr>
 </table>
 
 ## 여행 일기 만들기
@@ -67,7 +76,7 @@
 
 **음악에 맞춰 사진 전환**을 켜면 기본 음악에서 소리가 강해지는 지점에 맞춰 사진 길이를 최대 0.18초 조정합니다. 동영상 클립과 직접 지정한 사진 길이는 유지합니다.
 
-**보호 구역 설정 · 위치 없는 사진 상영본**을 열어 공개할 사진을 검토하세요. **공개 전 위치 보호**는 출발지, 도착지, 집·직장과 직접 고른 장소 주변을 제외합니다. 반경은 500m, 1km, 2km 중에서 선택하세요. GPS가 불확실한 사진과 동영상은 빠집니다. 공개용 사진 화보와 영상에는 지도나 장소명이 들어가지 않습니다. 사진 속 얼굴과 간판은 직접 확인하세요.
+여행 일기에서 **위치 없는 화보 · PDF/PNG**를 열면 보호할 장소와 반경을 정하고 사진을 검토할 수 있습니다. 이 설정은 여행 영상에 영향을 주지 않습니다.
 
 ## 지명과 도로를 오프라인에서도 보려면
 
@@ -76,7 +85,7 @@
 **오프라인 준비 → 한 번에 준비**를 누르면 보관할 수 있는 사진과 지역 자료를 모읍니다. 도로와 건물 정보는 별도로 받으세요.
 
 1. 여행 일기에서 **지도 설정 → 오프라인 지도**를 여세요. 영상 제작 창에서도 같은 메뉴를 사용할 수 있습니다.
-2. **지도 받기**를 누르면 여행에 필요한 [해안선·호수·하천](https://github.com/HyeokjaeKwon26/My-Travel-Diary-Maps/releases/tag/charts-v1.0.0)을 저장합니다. **준비 완료** 표시는 이 자료에 해당합니다.
+2. 17.0.0부터 해안선과 호수는 기본으로 제공됩니다. **지도 받기**를 누르면 [상세 하천 자료](https://github.com/HyeokjaeKwon26/My-Travel-Diary-Maps/releases/tag/charts-v1.0.0)를 저장합니다. **준비 완료** 표시는 이 자료에 해당합니다.
 3. 도로와 건물까지 보려면 **경로 상세 지도 저장**을 누르세요. 안내를 읽고 **동의하고 상세 지도 받기**를 선택하면 방문지와 주요 이동 구간을 따로 저장합니다.
 
 기본 지도와 다섯 테마는 재생과 영상 제작에 같은 지도 자료를 씁니다. 한 여행에 최대 96개 타일을 고르므로 긴 경로에는 상세 지도가 없는 곳도 있습니다. 앱 전체에 저장할 수 있는 경로 상세 지도는 128MiB입니다.
@@ -93,7 +102,7 @@
 
 <table>
 <tr><th width="50%">백업과 복원</th><th width="50%">앱 정보</th></tr>
-<tr><td valign="top"><img src="docs/screenshots/16.0.0/backup.png" width="300" alt="백업과 복원" /></td><td valign="top"><img src="docs/screenshots/16.0.0/about.png" width="300" alt="앱 정보" /></td></tr>
+<tr><td valign="top"><img src="docs/screenshots/17.0.0/backup.png" width="300" alt="백업과 복원" /></td><td valign="top"><img src="docs/screenshots/17.0.0/about.png" width="300" alt="앱 정보" /></td></tr>
 </table>
 
 1. 서재에서 **백업 → 자동 백업 설정 → 폴더 선택하고 켜기**를 누르세요. 선택한 폴더 아래 **MyTravelDiary-3D**에 저장하므로 2D와 3D의 백업이 섞이지 않습니다.
@@ -124,7 +133,7 @@ ZIP과 JSON은 **복원**에서 여세요. 분할 백업은 목록과 조각을 
 
 - **여행을 추억하기 위한 앱입니다.** 지도·고도·장소 이름·이동수단에는 오차가 있을 수 있습니다. 끊긴 경로의 연결과 캐릭터 움직임에는 추정·연출이 포함되므로 길 안내나 정확한 위치 증명 용도로 사용하지 마세요.
 - **원본과 백업을 보관하세요.** 사진 선택 결과와 JSON 백업에는 미디어 파일이 없습니다. 선택적으로 만든 앱 내부 보관본은 여행을 휴지통에서 영구 삭제하거나 앱을 삭제하면 함께 사라집니다. 사진 포함 ZIP 백업을 앱 밖에 보관하세요.
-- **공유 전에 영상을 확인하세요.** 자동 감지에서 빠진 장소나 남은 경로, 사진 속 간판으로 위치가 드러날 수 있습니다. 지도·지형 요청에는 통신과 데이터 사용이 발생할 수 있습니다.
+- **공유 전에 영상을 확인하세요.** 전체 경로와 지명, 사진 속 간판으로 위치가 드러날 수 있습니다. 지도·지형 요청에는 통신과 데이터 사용이 발생할 수 있습니다.
 - **기기에 따라 재생 속도와 영상 제작 시간이 달라집니다.** 보증 및 책임 제한 조건은 [AGPL-3.0 라이선스](LICENSE)의 15–17항을 따릅니다.
 
 **[전체 Disclaimer · 한국어 / English](DISCLAIMER.md)** · **[개인정보 안내](docs/PRIVACY_3D.md)**

@@ -162,7 +162,6 @@ class TravelVideoExportAndroidTest {
                 renderModel = renderModel,
                 profile = StoryDurationProfile.SHORT,
                 includeMusic = true,
-                generalizeHomeAddress = true,
                 onProgress = { lastProgress = it }
             )
 
@@ -265,7 +264,6 @@ class TravelVideoExportAndroidTest {
                 profile = StoryDurationProfile.SHORT,
                 includeMusic = false,
                 resolution = VideoResolution.HD,
-                generalizeHomeAddress = true
             )
 
             assertNotNull("Exported MP4 file must not be null", exportedFile)

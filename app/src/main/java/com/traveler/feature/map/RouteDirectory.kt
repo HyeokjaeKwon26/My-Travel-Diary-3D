@@ -90,7 +90,12 @@ internal fun TravelStoryTimeline.jumpTo(index:Int):Float {
 }
 
 @Composable internal fun RouteDirectory(t:TravelStoryTimeline,state:TravelPlaybackState,close:()->Unit,go:(Float)->Unit) {
-    val chapter=remember(t){PlaceChapters(t)}
+    val app=androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val chapter by key(t) {
+        produceState(remember(t){PlaceChapters(t)}, t) {
+            value=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { PlaceResolver.prepareChapters(app,t) }
+        }
+    }
     val day=chapter.days.getOrNull(state.episodeIndex) ?: if(state.isEndCardActive) chapter.days.lastOrNull() else chapter.days.firstOrNull()
     var single by remember { mutableStateOf(day!=null) }
     val visible=remember(t,single) { t.episodes.indices.filter { !single || chapter.days[it]==day } }
@@ -125,7 +130,7 @@ internal fun TravelStoryTimeline.jumpTo(index:Int):Float {
                         val title=when {
                             hidden -> "비공개 장소"
                             gap -> "기록 없는 구간"
-                            visit!=null -> visit.publicCaption() ?: "머문 곳"
+                            visit!=null -> chapter.caption(visit) ?: "머문 곳"
                             else -> chapter.leg(i) ?: "이동 구간"
                         }
                         val badge=when {

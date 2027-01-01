@@ -32,26 +32,25 @@ import kotlinx.coroutines.*
 import java.io.File
 
 @Composable
-internal fun PrivateEdition(trip:Trip,close:()->Unit) {
+internal fun PhotoOnlyMovie(trip:Trip,close:()->Unit) {
     val context = LocalContext.current
     val frames by produceState<List<Plate>?>(null,trip) {
         value=withContext(Dispatchers.IO) {
-            val shield=PhotoShield(trip)
             trip.allMedia().filterNot { it.isVideo }.sortedBy { it.timestampEpochMs ?: Long.MAX_VALUE }.map {
-                Plate(trip.id,it.assignedDayIso.orEmpty(),TripMediaFiles.resolveMedia(context,trip.id,it),0,shield.hidden(it))
+                Plate(trip.id,it.assignedDayIso.orEmpty(),TripMediaFiles.resolveMedia(context,trip.id,it),0)
             }
         }
     }
     val rows=frames
     MaterialTheme(colorScheme=Atlas.palette) {
-        if (rows!=null) CollectionEditor(rows, emptyList(), null,close,strict=true)
+        if (rows!=null) CollectionEditor(rows, emptyList(), null,close,photoTrip=true)
         else Dialog(close) { CircularProgressIndicator() }
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun CollectionEditor(frames:List<Plate>, picks:List<Plate>,year:String?,close:()->Unit,strict:Boolean=false) {
+internal fun CollectionEditor(frames:List<Plate>, picks:List<Plate>,year:String?,close:()->Unit,strict:Boolean=false,photoTrip:Boolean=false) {
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
     var reveal by rememberSaveable { mutableStateOf(false) }
@@ -107,7 +106,7 @@ internal fun CollectionEditor(frames:List<Plate>, picks:List<Plate>,year:String?
     fun save(uri:android.net.Uri?,video:Boolean,poster:Boolean=false) {
         val token=approved
         approved=null
-        if (uri==null || job!=null || order.isEmpty()) return
+        if (uri==null || job!=null || order.isEmpty() || (strict && video)) return
         val kind=if(poster) "PNG" else if(video) "MP4" else "PDF"
         if (strict && token != edition(kind)) {
             message="사진이나 순서가 달라졌습니다. 다시 확인해 주세요."
@@ -156,7 +155,8 @@ internal fun CollectionEditor(frames:List<Plate>, picks:List<Plate>,year:String?
         if (strict) confirm=kind else launch(kind)
     }
     val title=when {
-        strict -> "위치 없이 공유"
+        strict -> "위치 없는 화보"
+        photoTrip -> "사진으로 영상 만들기"
         year!=null -> "${year} 연간 하이라이트"
         else -> "여행 화보집"
     }
@@ -187,7 +187,7 @@ internal fun CollectionEditor(frames:List<Plate>, picks:List<Plate>,year:String?
                                     },enabled=!running)
                                 }
                             }
-                            if (!strict) Text("날짜별로 최대 네 장을 골랐습니다. 전체 사진은 여행 일기의 ‘위치 없이 공유’에서 볼 수 있어요.",fontSize=13.sp,color=Atlas.secondary)
+                            if (!strict && !photoTrip) Text("날짜별로 최대 네 장을 골랐습니다.",fontSize=13.sp,color=Atlas.secondary)
                             Row(verticalAlignment=Alignment.CenterVertically) {
                                 Stock.entries.forEach { kind ->
                                     FilterChip(stock == kind,{stock=kind},{Text(kind.display)},enabled=!running)
@@ -262,7 +262,7 @@ internal fun CollectionEditor(frames:List<Plate>, picks:List<Plate>,year:String?
                 } else Row(Modifier.padding(12.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                     OutlinedButton({showPoster=true},Modifier.weight(1f),enabled=order.isNotEmpty()) { Text("포스터") }
                     OutlinedButton({request("PDF")},Modifier.weight(1f),enabled=order.isNotEmpty()) { Text("화보 PDF") }
-                    Button({request("MP4")},Modifier.weight(1f),enabled=order.isNotEmpty()) { Text("음악 영상") }
+                    if (!strict) Button({request("MP4")},Modifier.weight(1f),enabled=order.isNotEmpty()) { Text("음악 영상") }
                 }
             }
         }

@@ -35,12 +35,12 @@ class FilmEditTest {
     @Test fun manualPicksSupersedeCachedAutomaticChoicesWithoutMutatingSource() {
         val cached = model.copy(visits = listOf(visit.copy(placeName = "Museum")), photoSelections = mapOf(profile.name to movieCandidates(model).take(1)))
         val edit = FilmEdit(listOf(moving.id, q.id), mapOf(moving.id to 5, q.id to 4))
-        val plan = planFilm(trip, cached, profile, true, FilmEdit.decode(edit.encode()))
+        val plan = planFilm(trip, cached, profile, FilmEdit.decode(edit.encode()))
         assertEquals(listOf(q.id, moving.id), plan.photos.map { it.mediaId })
         assertEquals(4f, plan.photos.first().durationStorySeconds, .01f)
         assertEquals(5f, plan.photos.last().durationStorySeconds, .01f)
         assertEquals("Home", trip.title)
-        assertNotEquals("Home", plan.trip.title)
+        assertEquals("Home", plan.trip.title)
         assertEquals("Museum", cached.visits.single().placeName)
         assertEquals("Museum", plan.model.visits.single().placeName)
         assertEquals(listOf(p.id), cached.photoSelections!!.getValue(profile.name).map { it.mediaId })
@@ -52,8 +52,8 @@ class FilmEditTest {
 
     @Test fun movementHoldChangesStoryDurationButNeverMovesTheCar() {
         val edit = FilmEdit(listOf(moving.id))
-        val short = planFilm(trip, model, profile, false, edit.hold(moving.id, 1))
-        val long = planFilm(trip, model, profile, false, edit.hold(moving.id, 6))
+        val short = planFilm(trip, model, profile, edit.hold(moving.id, 1))
+        val long = planFilm(trip, model, profile, edit.hold(moving.id, 6))
         assertEquals(5f, long.seconds - short.seconds, .01f)
         val hold = long.photos.single()
         val start = long.timeline.evaluateAtStoryTime(hold.displayStartStorySeconds + .1f)
@@ -61,22 +61,19 @@ class FilmEditTest {
         assertEquals(start.currentPosition, end.currentPosition)
     }
 
-    @Test fun protectedSelectionCannotSilentlyBecomeADifferentFilm() {
-        val edit = FilmEdit(listOf(p.id, moving.id))
-        val conflict = runCatching { planFilm(trip, model, profile, true, edit) }.exceptionOrNull()
-        assertTrue(conflict is IllegalStateException && conflict.message!!.contains("보호 구간"))
-        val mixed = FilmEdit(listOf(p.id, "park", moving.id), mapOf("park" to 5, p.id to 4))
-        assertEquals(FilmEdit(listOf("park"), mapOf("park" to 5)), (conflict as ProtectedSelection).remaining(mixed))
-        assertEquals(3, mixed.ids.size)
-        val empty = runCatching { planFilm(trip, model, profile, true, FilmEdit(emptyList())) }.exceptionOrNull()
-        assertTrue(empty is IllegalArgumentException && empty.message!!.contains("표시할 경로"))
-        assertEquals(edit.ids.toSet(), planFilm(trip, model, profile, false, edit).photos.map { it.mediaId }.toSet())
-        assertEquals("Home", model.visits.single().placeName)
+    @Test fun manualPicksAndHoldsAtHomeAndOnTheRoadSurvive() {
+        val edit = FilmEdit(listOf(p.id, moving.id), mapOf(p.id to 4))
+        val plan = planFilm(trip,model,profile,edit)
+        assertEquals(edit.ids, plan.photos.map { it.mediaId })
+        assertEquals(4f,plan.photos.first().durationStorySeconds,.01f)
+        assertEquals("Home",plan.model.visits.single().placeName)
+        assertEquals(model.segments,plan.model.segments)
+        assertTrue(planFilm(trip,model,profile,FilmEdit(emptyList())).photos.isEmpty())
     }
 
     @Test fun emptySelectionMeansMapOnlyAndMissingMediaCannotSilentlyChangeTheCut() {
         val model = this.model.copy(visits = listOf(visit.copy(placeName = "Museum")))
-        val plan = planFilm(trip, model, profile, true, FilmEdit(emptyList()))
+        val plan = planFilm(trip, model, profile, FilmEdit(emptyList()))
         assertTrue(plan.photos.isEmpty())
         assertTrue(plan.scenes().any { it.key.startsWith("map-") })
         assertEquals("opening", plan.scenes().first().key)
@@ -86,7 +83,7 @@ class FilmEditTest {
 
     @Test fun longMapGapsHaveOrderedSeekPointsAndNoImplicitPhoto() {
         val plan = planFilm(trip, model.copy(segments = listOf(leg.copy(distanceMeters = 700000.0))),
-            StoryDurationProfile.STANDARD, false, FilmEdit(emptyList()))
+            StoryDurationProfile.STANDARD, FilmEdit(emptyList()))
         val maps = plan.scenes().filter { it.distanceKm != null }
         assertTrue(plan.model.hasExplicitCut)
         assertFalse(model.hasExplicitCut)
@@ -104,7 +101,7 @@ class FilmEditTest {
     }
 
     @Test fun unequalHoldsFitTheirParentWithoutOverlapping() {
-        val plan = planFilm(trip, model, profile, false, FilmEdit(listOf(p.id, q.id), mapOf(p.id to 6, q.id to 1)))
+        val plan = planFilm(trip, model, profile, FilmEdit(listOf(p.id, q.id), mapOf(p.id to 6, q.id to 1)))
         val first = plan.photos.first()
         val last = plan.photos.last()
         assertTrue(first.displayEndStorySeconds <= last.displayStartStorySeconds)

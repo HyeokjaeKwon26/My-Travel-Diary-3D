@@ -19,7 +19,7 @@ class ReviewTest {
     private val q=p.copy(id="stop",matchedSegmentId=null,matchedVisitId="home",timestampEpochMs=50000,location=b)
     private val model=TravelMapRenderModel(listOf(visit),listOf(leg),listOf(p,q))
     // Review must warn about private material while the original cut is still visible.
-    private fun plan(vararg ids:String)=planFilm(trip,model,StoryDurationProfile.STANDARD,false,FilmEdit(ids.toList()))
+    private fun plan(vararg ids:String)=planFilm(trip,model,StoryDurationProfile.STANDARD,FilmEdit(ids.toList()))
     @Test fun detectsOnlyEligibleCandidates() {
         val result=plan("stop").review(movieCandidates(model))
         check(result.single { it.kind==ReviewKind.GAP }.suggestion?.mediaId=="photo")
@@ -38,16 +38,16 @@ class ReviewTest {
         check(previous.selection.ids==listOf("stop"))
         val pinned = previous.photos.single().copy(photo=q.copy(isRepresentative=true))
         check(issue.copy(kind=ReviewKind.REPEAT,photo=pinned).change(previous.selection)==null)
-        val cut = planFilm(trip,model,StoryDurationProfile.STANDARD,false,changed)
+        val cut = planFilm(trip,model,StoryDurationProfile.STANDARD,changed)
         check(cut.photos.size==2)
     }
     @Test fun pacingIsAnExplicitReversibleEdit() {
         val edit = FilmEdit(listOf("stop","photo"), mapOf("stop" to 5))
-        val start = planFilm(trip,model,StoryDurationProfile.STANDARD,false,edit)
+        val start = planFilm(trip,model,StoryDurationProfile.STANDARD,edit)
         val suggested = checkNotNull(start.pacing())
         check(suggested.edit.holds["stop"]==5 && suggested.edit.holds["photo"]==4)
         check(start.selection.holds==edit.holds && suggested.changed==1)
-        val next = planFilm(trip,model,StoryDurationProfile.STANDARD,false,suggested.edit)
+        val next = planFilm(trip,model,StoryDurationProfile.STANDARD,suggested.edit)
         check(next.pacing()==null)
         check(next.photos.last().durationStorySeconds==4f)
         check(next.photos.map { it.mediaId }==start.photos.map { it.mediaId })

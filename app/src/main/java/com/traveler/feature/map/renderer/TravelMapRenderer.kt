@@ -494,6 +494,9 @@ class TravelMapRenderer(
             val x0 = vpMinX-insetsLeft/scaleX
             val y0 = vpMinY-insetsTop/scaleY
             val texture = ground?.shader(width,height,x0,y0,scaleX.toDouble(),scaleY.toDouble())
+            val cityFill = ground?.let {
+                networks?.cities(canvas,x0,y0,scaleX.toDouble(),scaleY.toDouble(),it.style)
+            }
             basemapPaint.shader=texture
             basemapPaint.isFilterBitmap=texture!=null
             // 3A. Land & Lakes Polygons
@@ -528,14 +531,17 @@ class TravelMapRenderer(
                     }
                     reusablePath.close()
                     canvas.drawPath(reusablePath, fillPaint)
-                    if (!poly.isLake) art?.paintLand(canvas,reusablePath)
+                    if (!poly.isLake) {
+                        cityFill?.onLand(canvas,reusablePath)
+                        art?.paintLand(canvas,reusablePath)
+                    }
                     canvas.drawPath(reusablePath, coastlinePaint)
                 }
             }
 
             chart?.draw(canvas, vpMinX-insetsLeft/scaleX, vpMinY-insetsTop/scaleY,
                 viewport.contentW/viewport.spanX,viewport.contentH/viewport.spanY,
-                basemapPaint.color,lakePaint.color,art)
+                basemapPaint.color,lakePaint.color,art,texture,cityFill)
 
             if (ground!=null) {
                 ground.survey.draw(canvas,x0,y0,scaleX.toDouble(),scaleY.toDouble(),ground.style.imagery)

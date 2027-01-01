@@ -85,7 +85,7 @@ class PortableMediaAndroidTest {
                         assertTrue(bitmap.height > bitmap.width)
                         bitmap.recycle()
                     }
-                    val plan = planFilm(trip, movieModel(trip), standard, false, edit)
+                    val plan = planFilm(trip, movieModel(trip), standard, edit)
                     assertEquals(5f, plan.photos.single().durationStorySeconds, .01f)
                 } finally {
                     imported.clear()

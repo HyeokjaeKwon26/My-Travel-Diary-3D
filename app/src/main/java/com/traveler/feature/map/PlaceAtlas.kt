@@ -108,7 +108,7 @@ internal class PlaceAtlas(private val data:ByteArray) {
 
 /** Prepare public waypoints once per route, outside the frame loop. Keep private
  * coordinates out of the shared index, and cap gazetteer work for long journeys. */
-internal class RegionalNames(val atlas:PlaceAtlas,val sites:List<PlaceAtlas.Sign>) {
+internal class RegionalNames(val atlas:PlaceAtlas,val sites:List<PlaceAtlas.Sign>, val stops:Map<String,String> = emptyMap()) {
     companion object {
         fun prepare(context:Context,model:TravelMapRenderModel):RegionalNames {
             val atlas=PlaceAtlas.load(context)
@@ -132,7 +132,7 @@ internal class RegionalNames(val atlas:PlaceAtlas,val sites:List<PlaceAtlas.Sign
                         PlaceAtlas.Sign(it.point,it.name,PlaceAtlas.LANDMARK)
                     }.toList()
             }.distinct()
-            return RegionalNames(atlas,sights)
+            return RegionalNames(atlas,sights,VisitLandmarks.prepare(context,model.visits))
         }
     }
 }

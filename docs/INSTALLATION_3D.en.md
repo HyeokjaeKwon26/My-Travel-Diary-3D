@@ -29,7 +29,7 @@ The initial pass uses the models installed on your phone. Open the map and diary
 
 1. Open a saved trip. Go to map settings and select **오프라인 지도**. The movie setup screen offers the same option.
 2. Check the region count and download size, then tap **지도 받기**. The phone calculates which regions cover the route. Several trips can share one region.
-3. Once the panel says **준비 완료**, turn off the connection and replay the trip. Zoom in to see saved coastlines, lakes and rivers. The default map, all five themes and movie export use the same files.
+3. Version 17.0.0 includes shorelines and lakes. Regional downloads add river detail to the map, themes and video.
 4. **저장한 구역 관리** removes the selected regions for all trips that share them. Trips and photos stay in place. The built-in map covers missing regions.
 
 Automatic preparation is optional. When enabled, opening a trip on unmetered Wi-Fi downloads the missing regions. If a transfer stops, completed regions remain available. Tap **지도 받기** again to resume.
@@ -88,7 +88,9 @@ The map check samples up to five points on each segment. Explore important place
 
 Open **장면 편집 → 여행 검토** to preview suggested timing. Enable **사진책에도 반영** if you also want to update automatically arranged photo book pages.
 
-Open **보호 구역 설정 · 위치 없는 사진 상영본**. **공개 전 위치 보호** removes photo candidates around your start, end, home, work and selected stops. Choose 500 m, 1 km or 2 km. Videos and images without confirmed GPS stay out. Review the remaining frames and select those to share. The protected output omits location labels, maps and source metadata. Review faces and text visible in each image. Shortening a home address in a regular route film still leaves the route visible.
+Version 17.0.0 uses one video for preview, saving and sharing. Check the route, labels, photos and addresses before sharing. To export selected photos as a PDF or PNG without location labels, open **위치 없는 화보 · PDF/PNG** in the diary. This does not change the video.
+
+For an existing trip, map and playback changes apply when you reopen it. To recover additional GPS observations, import the original Timeline JSON for the same dates as a separate trip. Keep your old trip and edits until you have compared both versions. Export again to make a new MP4.
 
 ## Look back on a year
 
