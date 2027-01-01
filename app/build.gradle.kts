@@ -21,8 +21,8 @@ android {
         targetSdk = 36
         // Optional device-specific distribution APK; CI/default keeps all supported ABIs.
         providers.gradleProperty("targetAbi").orNull?.let { ndk.abiFilters.add(it) }
-        versionCode = 153
-        versionName = "19.0.2"
+        versionCode = 154
+        versionName = "19.0.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -92,6 +92,9 @@ android {
     }
 
     sourceSets {
+        // Route fixtures are shared by JVM and device tests, never by the app.
+        getByName("test").java.srcDir("src/sharedTest/java")
+        getByName("androidTest").java.srcDir("src/sharedTest/java")
         getByName("androidTest").assets.srcDirs("$projectDir/schemas")
     }
 }

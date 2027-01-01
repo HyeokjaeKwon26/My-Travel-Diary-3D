@@ -1,10 +1,14 @@
 # My Travel Diary 3D user guide
 
-[Download 19.0.2 for Android 8.0 or later](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v19.0.2/My-Travel-Diary-3D-19.0.2-universal.apk) · [Screenshots](../README.en.md) · [한국어](INSTALLATION_3D.md)
+[Download 19.0.3 for Android 8.0 or later](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v19.0.3/My-Travel-Diary-3D-19.0.3-universal.apk) · [Screenshots](../README.en.md) · [한국어](INSTALLATION_3D.md)
 
-## Clearer map labels in 19.0.2
+## Starting a trip in 19.0.3
 
-Replay the sample flight from Boston to Toronto. The **Niagara Falls** label now fits between the info button and the Toronto airport label.
+Open **새 여행** to use photos, import a Google Maps Timeline file or restore a backup. The two demo buttons have been removed. You can still open and replay any examples you saved in an earlier version.
+
+## Map labels during playback
+
+In the screenshot of the flight from Boston to Toronto, **Niagara Falls** fits between the info button and the Toronto airport label.
 
 The map leaves room for the info button and map credits as the playback controls move. Tap **ⓘ** to check the map sources. Close the panel to return to the same point in the trip. Your saved route and exported videos stay the same.
 
@@ -56,7 +60,7 @@ Tap **경로 상세 지도 저장 → 동의하고 상세 지도 받기** to sav
 
 ## Start with your photos or Timeline
 
-Choose **여행 만들기** or **새 여행**. At the bottom, you can explore a sample trip to Boston and Niagara or a demonstration route through the Grand Canyon.
+Choose **여행 만들기** or **새 여행**.
 
 - Under **사진**, tap **사진만 불러오기** to expand the time zone and date options, then **사진 선택 후 만들기** to pick photos. The app makes a local copy of each image. The app groups them by capture date and connects known GPS points with estimated paths. An explicit capture offset takes precedence. If it is missing, you can use the time zone of the photo location. Set a fallback date only for undated images.
 - **타임라인** imports a Timeline JSON file for the dates you pick. Gallery matching is limited to the media you authorize. Grant access to photo locations for more precise placement.
@@ -79,7 +83,7 @@ These steps follow [Google's Android Timeline export guide](https://support.goog
 **If you get stuck**
 
 - **No export option:** Update Google Maps and check that this device holds the history. Timeline is unavailable on Android Go.
-- **No records for the trip dates:** Check the account and phone used during the trip. This app cannot recover unrecorded or deleted routes from photos alone. You can try the demo without a personal history file.
+- **No records for the trip dates:** Check the account and phone used during the trip. This app cannot recover unrecorded or deleted routes from photos alone. You can still make a diary by choosing **사진 → 사진만 불러오기**.
 - **Backup is on, but there is no file:** Enabling Timeline backup does not create the JSON file you need to select. Use **Export Timeline data** above.
 - **Can I use Google Takeout on a computer?** For your first trip, use the phone export steps above. Import needs a JSON file containing actual journey records, not a ZIP archive or a screenshot of the map.
 

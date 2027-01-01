@@ -1,18 +1,22 @@
 # My Travel Diary 3D
 
-[한국어](README.md) · **English** · Android 8.0+ · **19.0.2**
+[한국어](README.md) · **English** · Android 8.0+ · **19.0.3**
 
 Build a travel diary from your phone's photos or Google Maps Timeline. Replay a route on 3D terrain, then gather photos from several trips into a PDF or a short film with music.
 
-**[Universal APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v19.0.2/My-Travel-Diary-3D-19.0.2-universal.apk)** · [ARM64 APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v19.0.2/My-Travel-Diary-3D-19.0.2-arm64-v8a.apk) · [Release notes](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v19.0.2) · [User guide](docs/INSTALLATION_3D.en.md) · [Report an issue](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
+**[Universal APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v19.0.3/My-Travel-Diary-3D-19.0.3-universal.apk)** · [ARM64 APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v19.0.3/My-Travel-Diary-3D-19.0.3-arm64-v8a.apk) · [Release notes](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v19.0.3) · [User guide](docs/INSTALLATION_3D.en.md) · [Report an issue](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
 
 ![Landscape replay of the Grand Canyon sample in 3D](docs/screenshots/19.0.2/canyon.png)
 
-*The built-in Grand Canyon sample playing in 3D 19.0.2. The route is illustrative.*
+*Grand Canyon route shown in 3D 19.0.2. The route is illustrative.*
 
-## Clearer map labels in 19.0.2
+## Starting a trip in 19.0.3
 
-Replay the sample flight from Boston to Toronto. The **Niagara Falls** label now fits between the info button and the Toronto airport label.
+Open **새 여행** to use photos, import a Google Maps Timeline file or restore a backup. The two demo buttons have been removed. You can still open and replay any examples you saved in an earlier version.
+
+## Map labels during playback
+
+In the screenshot of the flight from Boston to Toronto, **Niagara Falls** fits between the info button and the Toronto airport label.
 
 The map leaves room for the info button and map credits as the playback controls move. Tap **ⓘ** to check the map sources. Close the panel to return to the same point in the trip. Your saved route and exported videos stay the same.
 
@@ -65,7 +69,7 @@ Look at the top left to see the stop you reached. Your edits take priority. Betw
 
 ## Create a diary
 
-Open **새 여행** to import photos or a Google Maps Timeline file. You can also try a sample trip. With photos alone, the app groups shots by date and connects known GPS locations into an estimated route. If a photo lacks a time offset, you can use the time zone where you took it.
+Open **새 여행** to import photos or a Google Maps Timeline file. To bring back an existing diary, select **백업 복원**. With photos alone, the app groups shots by date and connects known GPS locations into an estimated route. If a photo lacks a time offset, you can use the time zone where you took it.
 
 Once you save the trip, you can open the map and diary while the app picks photos for playback and each film length. The first pass uses landmark models already on your phone. If analysis stops, choose **작업 → 완료된 항목 유지하고 다시 시작**. For a library-wide analysis, use **이어하기** in the library.
 
@@ -123,8 +127,8 @@ The retrospective uses local photo classifications and trip statistics. Edit a p
 ## Backups and recovery
 
 <table>
-<tr><th width="33%">Photo storage</th><th width="33%">Backup and recovery</th><th width="33%">App information</th></tr>
-<tr><td valign="top"><img src="docs/screenshots/19.0.2/storage.png" width="300" alt="Photo storage" /></td><td valign="top"><img src="docs/screenshots/19.0.2/backup.png" width="300" alt="Backup and recovery" /></td><td valign="top"><img src="docs/screenshots/19.0.2/about.png" width="300" alt="App information" /></td></tr>
+<tr><th width="33%">Photo storage</th><th width="33%">Backup and recovery</th><th width="33%">New trip</th></tr>
+<tr><td valign="top"><img src="docs/screenshots/19.0.2/storage.png" width="300" alt="Photo storage" /></td><td valign="top"><img src="docs/screenshots/19.0.2/backup.png" width="300" alt="Backup and recovery" /></td><td valign="top"><img src="docs/screenshots/new-trip.png" width="300" alt="New trip" /></td></tr>
 </table>
 
 1. In the library, open **백업 → 자동 백업 설정 → 폴더 선택하고 켜기**. Choose a folder you control. The app keeps its backups in **MyTravelDiary-3D**, separate from the other edition.

@@ -1,18 +1,22 @@
 # My Travel Diary 3D
 
-**한국어** · [English](README.en.md) · Android 8.0 이상 · **19.0.2**
+**한국어** · [English](README.en.md) · Android 8.0 이상 · **19.0.3**
 
 휴대폰 사진이나 Google 지도 타임라인으로 여행 일기를 만드세요. 입체 지형 위에서 지나온 길을 다시 따라가고, 여러 여행에서 고른 사진을 한 권의 화보나 음악이 흐르는 영상으로 남길 수 있습니다.
 
-**[범용 APK 다운로드](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v19.0.2/My-Travel-Diary-3D-19.0.2-universal.apk)** · [ARM64용 APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v19.0.2/My-Travel-Diary-3D-19.0.2-arm64-v8a.apk) · [19.0.2 변경 사항](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v19.0.2) · [설치와 사용법](docs/INSTALLATION_3D.md) · [문제 신고](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
+**[범용 APK 다운로드](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v19.0.3/My-Travel-Diary-3D-19.0.3-universal.apk)** · [ARM64용 APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v19.0.3/My-Travel-Diary-3D-19.0.3-arm64-v8a.apk) · [19.0.3 변경 사항](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v19.0.3) · [설치와 사용법](docs/INSTALLATION_3D.md) · [문제 신고](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
 
 ![그랜드 캐니언 예시 경로를 가로 화면으로 재생하는 3D 지도](docs/screenshots/19.0.2/canyon.png)
 
-*3D 19.0.2에서 앱에 포함된 그랜드 캐니언 예시 경로를 재생한 화면입니다. 이동선은 시연용으로 만든 경로입니다.*
+*3D 19.0.2에서 시연용으로 만든 그랜드 캐니언 경로를 재생한 화면입니다.*
 
-## 19.0.2에서 지명이 더 잘 보입니다
+## 19.0.3에서 새 여행 만들기
 
-보스턴에서 토론토로 가는 예시 여행을 재생해 보세요. **Niagara Falls** 표지가 정보 버튼과 토론토 공항 표지 사이에 보입니다.
+**새 여행**에서 사진, 타임라인, 백업 복원 중 하나를 고르세요. 예시 여행을 만드는 ‘먼저 둘러보기’ 메뉴를 제거했습니다. 이전 버전에서 저장한 예시 여행은 서재에서 계속 열고 재생할 수 있습니다.
+
+## 여정 재생 중 지명 확인하기
+
+보스턴에서 토론토로 가는 비행 구간에서는 **Niagara Falls**가 지도 정보 버튼과 토론토 공항 표지 사이에 보입니다.
 
 재생 조작부가 나타나거나 사라질 때 지명이 정보 버튼과 지도 출처 표시를 피하도록 배치합니다. 지도 왼쪽 아래 **ⓘ**를 누르면 지도 자료의 출처를 볼 수 있습니다. 창을 닫으면 보던 지점으로 돌아옵니다. 저장된 경로와 내보낸 영상은 그대로 유지됩니다.
 
@@ -65,7 +69,7 @@
 
 ## 여행 일기 만들기
 
-**새 여행**에서 사진이나 Google 지도 타임라인을 가져오세요. 예시 여행으로 먼저 체험해도 좋습니다. 사진만 가져오면 촬영일로 묶고 GPS가 있는 지점을 이어 경로를 추정합니다. 시차 정보가 없는 사진에는 촬영지의 시간대를 적용할 수 있습니다.
+**새 여행**에서 사진이나 Google 지도 타임라인을 가져오세요. 기존 여행을 다시 가져오려면 **백업 복원**을 선택하세요. 사진만 가져오면 촬영일로 묶고 GPS가 있는 지점을 이어 경로를 추정합니다. 시차 정보가 없는 사진에는 촬영지의 시간대를 적용할 수 있습니다.
 
 여행을 저장하면 바로 지도와 일기를 열 수 있습니다. 그동안 앱은 기기에 있는 명소 모델로 사진을 분석하고 여정 재생과 영상 길이별로 사진을 고릅니다. 분석이 멈췄다면 **작업 → 완료된 항목 유지하고 다시 시작**을 누르세요. 전체 여행 분석은 서재의 **이어하기**를 선택하세요.
 
@@ -123,8 +127,8 @@
 ## 백업과 복원
 
 <table>
-<tr><th width="33%">사진 보관</th><th width="33%">백업과 복원</th><th width="33%">앱 정보</th></tr>
-<tr><td valign="top"><img src="docs/screenshots/19.0.2/storage.png" width="300" alt="사진 보관" /></td><td valign="top"><img src="docs/screenshots/19.0.2/backup.png" width="300" alt="백업과 복원" /></td><td valign="top"><img src="docs/screenshots/19.0.2/about.png" width="300" alt="앱 정보" /></td></tr>
+<tr><th width="33%">사진 보관</th><th width="33%">백업과 복원</th><th width="33%">새 여행</th></tr>
+<tr><td valign="top"><img src="docs/screenshots/19.0.2/storage.png" width="300" alt="사진 보관" /></td><td valign="top"><img src="docs/screenshots/19.0.2/backup.png" width="300" alt="백업과 복원" /></td><td valign="top"><img src="docs/screenshots/new-trip.png" width="300" alt="새 여행" /></td></tr>
 </table>
 
 1. 서재에서 **백업 → 자동 백업 설정 → 폴더 선택하고 켜기**를 누르세요. 선택한 폴더 아래 **MyTravelDiary-3D**에 저장하므로 2D와 3D의 백업이 섞이지 않습니다.

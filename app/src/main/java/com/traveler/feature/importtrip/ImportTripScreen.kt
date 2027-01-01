@@ -500,22 +500,6 @@ fun ImportTripScreen(
                 }
 
                 }
-                Text("먼저 둘러보기",fontSize=17.sp,fontWeight=FontWeight.Bold,color=style.deep)
-                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-
-                OutlinedButton(onClick = { viewModel.createCanyonDemoTrip() }, modifier = Modifier.fillMaxWidth()) {
-                    Text("그랜드 캐니언 · 예시 경로")
-                }
-                // Quick Demo Generator
-                OutlinedButton(
-                    onClick = { viewModel.createSampleDemoTrip() },
-                    enabled = uiState !is ImportUiState.Loading,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Default.FlightTakeoff, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("보스턴과 나이아가라 · 사진이 있는 예시")
-                }
             }
 
             // Loading / Error Overlay
