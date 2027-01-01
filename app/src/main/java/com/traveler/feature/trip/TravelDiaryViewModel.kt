@@ -202,7 +202,9 @@ class TravelDiaryViewModel(application: Application) : AndroidViewModel(applicat
             repository.setRepresentativeMedia(tripId, photo.id, newRep)
             com.traveler.core.media.PhotoTaste.vote(getApplication(), tripId, photo, newRep)
             loadTrip(tripId)
-            _selectedPhoto.value = _selectedPhoto.value?.copy(isRepresentative = newRep)
+            _selectedPhoto.value?.takeIf { it.id == photo.id }?.let { current ->
+                _selectedPhoto.compareAndSet(current, current.copy(isRepresentative = newRep))
+            }
         }
     }
 }

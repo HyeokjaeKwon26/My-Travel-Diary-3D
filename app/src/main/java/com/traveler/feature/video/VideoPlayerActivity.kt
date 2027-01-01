@@ -21,12 +21,25 @@ class VideoPlayerActivity : ComponentActivity() {
     private lateinit var video: VideoView
     private var resumePosition = 0
     private var resumePlaying = true
+    private var resumed = false
+    private var prepared = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val file = intent.getStringExtra("videoPath")?.let(::File)
-        val exports = TravelVideoExporter.getExportTempDir(this).canonicalFile
-        if (file == null || !file.isFile || file.canonicalFile.parentFile !in setOf(exports, File(filesDir, "finished_videos").canonicalFile)) { finish(); return }
+        val file = runCatching {
+            val candidate = intent.getStringExtra("videoPath")?.let(::File)?.canonicalFile
+            val parent = candidate?.parentFile
+            candidate?.takeIf {
+                it.isFile && it.length() > 0 && parent != null &&
+                    (parent == TravelVideoExporter.getExportTempDir(this).canonicalFile ||
+                        parent == File(filesDir, "finished_videos").canonicalFile)
+            }
+        }.getOrNull()
+        if (file == null) {
+            Toast.makeText(this, "영상 파일을 열 수 없습니다.", Toast.LENGTH_LONG).show()
+            finish()
+            return
+        }
         resumePosition = savedInstanceState?.getInt("position") ?: 0
         resumePlaying = savedInstanceState?.getBoolean("playing") ?: true
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -59,27 +72,34 @@ class VideoPlayerActivity : ComponentActivity() {
         setContentView(root)
         video.setOnPreparedListener {
             video.seekTo(resumePosition)
-            if (resumePlaying) video.start() else controller.show(0)
+            prepared = true
+            if (resumed && resumePlaying) video.start() else if (resumed) controller.show(0)
         }
         video.setOnErrorListener { _, _, _ ->
-            Toast.makeText(this, "This video could not be played", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "영상을 재생할 수 없습니다.", Toast.LENGTH_LONG).show()
             finish(); true
         }
         video.setVideoPath(file.absolutePath)
     }
 
     override fun onPause() {
-        if (::video.isInitialized) { resumePosition = video.currentPosition; resumePlaying = video.isPlaying; video.pause() }
+        resumed = false
+        if (::video.isInitialized && prepared) {
+            resumePosition = video.currentPosition
+            resumePlaying = video.isPlaying
+            video.pause()
+        }
         super.onPause()
     }
     override fun onResume() {
         super.onResume()
-        if (::video.isInitialized && resumePlaying) video.start()
+        resumed = true
+        if (prepared && resumePlaying) video.start()
     }
     override fun onSaveInstanceState(outState: Bundle) {
         if (::video.isInitialized) {
-            outState.putInt("position", video.currentPosition)
-            outState.putBoolean("playing", video.isPlaying)
+            outState.putInt("position", if (resumed && prepared) video.currentPosition else resumePosition)
+            outState.putBoolean("playing", if (resumed && prepared) video.isPlaying else resumePlaying)
         }
         super.onSaveInstanceState(outState)
     }

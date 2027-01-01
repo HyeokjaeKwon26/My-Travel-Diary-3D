@@ -263,6 +263,19 @@ fun TravelMapView(
             controlsVisible = false
         }
     }
+    fun exitPlayback() {
+        journey?.save(playbackProgress)
+        isPlaying = false
+        playbackSession = false
+        if (fullscreen) onToggleFullscreen?.invoke()
+        soundtrackPlayer.stop()
+        timeTracker.pause()
+        timeTracker.seekTo(0f)
+        playbackProgress = 0f
+    }
+    androidx.activity.compose.BackHandler(playbackSession && !fullscreen && !showMapOptions) {
+        exitPlayback()
+    }
     val isPlaybackActive = playbackSession
 
     androidx.compose.runtime.CompositionLocalProvider(
@@ -408,12 +421,7 @@ fun TravelMapView(
                         if (isMusicEnabled && isPlaying) soundtrackPlayer.resume() else soundtrackPlayer.pause()
                     },
                     onFullscreen = { revealControls(); onToggleFullscreen?.invoke() },
-                    onClose = {
-                        journey?.save(playbackProgress)
-                        isPlaying = false; playbackSession = false
-                        if (fullscreen) onToggleFullscreen?.invoke()
-                        soundtrackPlayer.stop(); timeTracker.pause(); timeTracker.seekTo(0f); playbackProgress = 0f
-                    }
+                    onClose = ::exitPlayback
                 )
             }
         }

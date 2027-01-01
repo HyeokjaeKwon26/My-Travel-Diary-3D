@@ -56,6 +56,8 @@ class GoogleTimelineJsonParser(private val water: (GeoPoint) -> Boolean? = { nul
         val segmentTimelinePathPoints: List<LocationPoint>
     )
 
+    private val INVALID_SEMANTIC_TIME = "Skipped semantic segment with missing or invalid startTime"
+
     override suspend fun parse(inputStream: InputStream, filter: DateRangeFilter?): TimelineParseResult =
         withContext(Dispatchers.IO) {
             val rawVisits = mutableListOf<Visit>()
@@ -304,7 +306,10 @@ class GoogleTimelineJsonParser(private val water: (GeoPoint) -> Boolean? = { nul
 
             when {
                 totalRecovered == 0 && summary.timelineElementsCount == 0 -> {
-                    if (summary.totalDispatched > 0) {
+                    if (warnings.any { it == INVALID_SEMANTIC_TIME }) {
+                        status = TimelineParseStatus.FATAL_MALFORMED_INPUT
+                        errorMessage = "타임라인의 시작 시각이 없거나 올바르지 않습니다. 내보낸 원본 파일을 다시 확인하세요."
+                    } else if (summary.totalDispatched > 0) {
                         status = TimelineParseStatus.FATAL_UNSUPPORTED_FORMAT
                         errorMessage = "Unsupported JSON schema: no Timeline visits, activities, or raw signals found"
                     } else {
@@ -532,7 +537,7 @@ class GoogleTimelineJsonParser(private val water: (GeoPoint) -> Boolean? = { nul
         val startEpoch = TimeUtils.parseToInstant(startTimeStr)?.toEpochMilli()
 
         if (startEpoch == null) {
-            warnings.add("Skipped semantic segment with missing or invalid startTime: $startTimeStr")
+            warnings.add(INVALID_SEMANTIC_TIME)
             return false
         }
 

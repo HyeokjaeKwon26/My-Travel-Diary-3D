@@ -10,7 +10,9 @@ import java.util.UUID
 internal class MemoryRecovery(private val dir: File, val key: String) {
     val token = UUID.randomUUID().toString()
     private val marker = File(dir,"$key.tx")
-    private val files = listOf("json","undo").map { File(dir,"$key.$it") }
+    // Route repairs have their own marker. Old .tx journals cover only photos.
+    private val files = if (key.endsWith(".route")) listOf(File(dir, "$key.gz"))
+        else listOf("json", "undo").map { File(dir, "$key.$it") }
     private fun backup(file:File) = File(dir,file.name+".rollback")
 
     fun stage() {
@@ -43,7 +45,7 @@ internal class MemoryRecovery(private val dir: File, val key: String) {
         }
         fun recover(dir:File, decision:(String)->String?) {
             for (marker in dir.listFiles().orEmpty()) {
-                if (!marker.name.matches(Regex("[0-9a-f]{64}[.]tx"))) continue
+                if (!marker.name.matches(Regex("[0-9a-f]{64}([.]route)?[.]tx"))) continue
                 val key = marker.nameWithoutExtension
                 MemoryRecovery(dir,key).finish(marker.readText() == decision(key))
             }

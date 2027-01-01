@@ -26,7 +26,8 @@ internal fun RebuildDialog(trips: List<Trip>, dismiss: ()->Unit, openTrip: (Stri
                            initial: Trip?=null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var selected by remember { mutableStateOf(initial) }
+    var selectedId by androidx.compose.runtime.saveable.rememberSaveable(initial?.id) { mutableStateOf(initial?.id) }
+    val selected = initial ?: trips.firstOrNull { it.id == selectedId }
     var exact by remember(selected?.id) { mutableStateOf(false) }
     var excluded by remember { mutableStateOf(emptySet<String>()) }
     var confirmUndo by remember { mutableStateOf(false) }
@@ -35,8 +36,15 @@ internal fun RebuildDialog(trips: List<Trip>, dismiss: ()->Unit, openTrip: (Stri
     var saving by remember { mutableStateOf(false) }
     var progress by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
+    var requestedTrip by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     fun cancel() {
-        if (!saving) { work?.cancel(); dismiss() }
+        if (saving) return
+        when {
+            work != null -> work?.cancel()
+            preview != null -> { preview = null; excluded = emptySet(); error = "" }
+            initial == null && selected != null -> { selectedId = null; error = ""; requestedTrip = null }
+            else -> dismiss()
+        }
     }
     fun scan() {
         val trip = selected ?: return
@@ -77,14 +85,13 @@ internal fun RebuildDialog(trips: List<Trip>, dismiss: ()->Unit, openTrip: (Stri
             finally {work=null}
         }
     }
-    var requestedTrip by remember { mutableStateOf<String?>(null) }
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val id=requestedTrip
         requestedTrip=null
         if(uri!=null && id!=null)compare(id,uri)
     }
     val review=route
-    if(review!=null) {
+    if(review!=null && selected != null) {
         AlertDialog(onDismissRequest={if(!saving)route=null},
             title={Text(if(review.undo)"이전 경로로 복원" else "타임라인 비교")},
             text={LazyColumn(verticalArrangement=Arrangement.spacedBy(10.dp)){
@@ -98,7 +105,7 @@ internal fun RebuildDialog(trips: List<Trip>, dismiss: ()->Unit, openTrip: (Stri
                 items(review.changes){Text(it,style=MaterialTheme.typography.bodyMedium)}
             }},
             confirmButton={Button(enabled=!saving,onClick={
-                val id=selected!!.id
+                val id=selected.id
                 saving=true
                 work=scope.launch {
                     try { review.apply.invoke();dismiss();openTrip(id) }
@@ -110,11 +117,11 @@ internal fun RebuildDialog(trips: List<Trip>, dismiss: ()->Unit, openTrip: (Stri
             dismissButton={TextButton(enabled=!saving,onClick={route=null;error=""}){Text("취소")}})
         return
     }
-    if (confirmUndo) AlertDialog(onDismissRequest={confirmUndo=false},title={Text("이전 사진 구성으로 되돌릴까요?")},
+    if (confirmUndo && selected != null) AlertDialog(onDismissRequest={confirmUndo=false},title={Text("이전 사진 구성으로 되돌릴까요?")},
         text={Text("직전 분석 또는 재구성 전의 추천과 사진 배치를 복원합니다. 갤러리 원본, 여행 일기와 경로는 그대로 남습니다.")},
         confirmButton={TextButton({
             confirmUndo=false
-            val id=selected!!.id
+            val id=selected.id
             saving=true
             work=scope.launch {
                 try { PhotoHistory.undo(context,id); dismiss();openTrip(id) }
@@ -142,7 +149,7 @@ internal fun RebuildDialog(trips: List<Trip>, dismiss: ()->Unit, openTrip: (Stri
                 }
                 if (error.isNotBlank()) item {
                 Text(error,color=MaterialTheme.colorScheme.error)
-                if (MediaAccessCapabilities.checkCapabilities(context).images == MediaAccessCapabilities.AccessLevel.DENIED)
+                if (error.startsWith("사진 접근이") && MediaAccessCapabilities.checkCapabilities(context).images == MediaAccessCapabilities.AccessLevel.DENIED)
                     TextButton({ com.traveler.feature.importtrip.openPhotoSettings(context) }) { Text("앱 설정 열기") }
             }
                 when {
@@ -153,14 +160,14 @@ internal fun RebuildDialog(trips: List<Trip>, dismiss: ()->Unit, openTrip: (Stri
                     selected==null -> {
                         item { Text("경로나 사진을 다시 분석할 여행을 선택하세요.") }
                         items(trips,key={it.id}) { trip ->
-                            OutlinedButton(onClick={ selected=trip },modifier=Modifier.fillMaxWidth()) {
+                            OutlinedButton(onClick={ selectedId=trip.id },modifier=Modifier.fillMaxWidth()) {
                                 Text("${trip.title}\n${trip.startDateIso} · ${trip.totalMediaCount}개")
                             }
                         }
                     }
                     result==null -> {
                         item {
-                            val id=selected!!.id
+                            val id=selected.id
                             val undo by produceState(false,id) { value=withContext(Dispatchers.IO){ TimelineRepair.hasUndo(context,id) } }
                             Text("이동 경로",style=MaterialTheme.typography.titleSmall)
                             Text("원본 타임라인 JSON을 골라 경로만 비교하세요. 확인 전에는 저장하지 않습니다.",
@@ -173,7 +180,7 @@ internal fun RebuildDialog(trips: List<Trip>, dismiss: ()->Unit, openTrip: (Stri
                             HorizontalDivider()
                         }
                         item {
-                        val id=selected!!.id
+                        val id=selected.id
                         var info by remember(id,exact) { mutableStateOf<AnalysisPreview?>(null) }
                         var failed by remember(id,exact) { mutableStateOf(false) }
                         LaunchedEffect(id,exact) {
@@ -183,7 +190,7 @@ internal fun RebuildDialog(trips: List<Trip>, dismiss: ()->Unit, openTrip: (Stri
                         }
                         fun queue(label:String,options:Map<String,String>) {
                             runCatching {
-                                TravelTasks.enqueue(context,TravelTask(kind=SINGLE_ANALYSIS,label="$label · ${selected!!.title}",
+                                TravelTasks.enqueue(context,TravelTask(kind=SINGLE_ANALYSIS,label="$label · ${selected.title}",
                                     options=options, trips=listOf(id)))
                                 dismiss()
                             }.onFailure { error=it.message ?: "다시 시도하세요." }
@@ -204,7 +211,7 @@ internal fun RebuildDialog(trips: List<Trip>, dismiss: ()->Unit, openTrip: (Stri
                             }
                         }
                         Spacer(Modifier.height(8.dp))
-                        if (forecast?.photos == 0 || selected?.totalMediaCount == 0) {
+                        if (forecast?.photos == 0 || selected.totalMediaCount == 0) {
                             Text("분석할 사진이 없습니다. 일기에서 사진을 추가하거나 갤러리에서 찾아보세요.")
                         } else {
                         OutlinedButton({ queue("사진만 다시 고르기",mapOf("ranking" to "true")) },
@@ -236,7 +243,7 @@ internal fun RebuildDialog(trips: List<Trip>, dismiss: ()->Unit, openTrip: (Stri
                         }
                         Text("갤러리에서 여행 기간에 찍은 사진을 다시 찾고 시간과 위치로 배치를 제안합니다. 변경안을 확인한 뒤 적용할 수 있습니다.")
                         OutlinedButton(::inspect,Modifier.fillMaxWidth().testTag("rebuild-preview")) { Text("전체 재구성 · 변경안 만들기") }
-                        if (remember(selected?.id){PhotoHistory.available(context,selected!!.id)}) {
+                        if (remember(selected.id){PhotoHistory.available(context,selected.id)}) {
                             TextButton({confirmUndo=true},Modifier.fillMaxWidth()){Text("직전 사진 구성으로 되돌리기")}
                         }
                         Text("일반 재분석과 전체 재구성은 필요한 명소 모델을 받습니다. 대륙당 약 23~51MB이며 모바일 데이터를 쓸 수 있습니다.",style=MaterialTheme.typography.bodySmall)
@@ -313,5 +320,9 @@ internal fun RebuildDialog(trips: List<Trip>, dismiss: ()->Unit, openTrip: (Stri
                     finally { saving=false;work=null }
                 }
             },modifier=Modifier.testTag("rebuild-apply")) { Text("변경안 적용 · "+selectedCount+"개") }
-        },dismissButton={ TextButton(::cancel,enabled=!saving) { Text(if (work==null && result==null) "닫기" else "취소") } })
+        },dismissButton={ TextButton(::cancel,enabled=!saving) { Text(when {
+            work != null || result != null -> "취소"
+            initial == null && selected != null -> "여행 목록"
+            else -> "닫기"
+        }) } })
 }

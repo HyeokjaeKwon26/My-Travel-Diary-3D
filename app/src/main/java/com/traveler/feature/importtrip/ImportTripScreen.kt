@@ -22,6 +22,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -42,14 +44,14 @@ fun ImportTripScreen(
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
 
-    var selectedFileUri by remember { mutableStateOf<Uri?>(null) }
-    var selectedFileName by remember { mutableStateOf<String?>(null) }
+    var selectedFileUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var selectedFileName by rememberSaveable { mutableStateOf<String?>(null) }
     var tripTitle by rememberSaveable { mutableStateOf("") }
     var suggestTitle by rememberSaveable { mutableStateOf(true) }
     var startDateText by rememberSaveable { mutableStateOf(LocalDate.now().minusDays(7).toString()) }
     var endDateText by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
-    var dateError by remember { mutableStateOf<String?>(null) }
+    var dateError by rememberSaveable { mutableStateOf<String?>(null) }
 
     var mediaCapabilities by remember { mutableStateOf(MediaAccessCapabilities.checkCapabilities(context)) }
 
@@ -181,7 +183,7 @@ fun ImportTripScreen(
             TopAppBar(
                 title = { Text("새 여행", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
+                    IconButton(onClick = { if (uiState is ImportUiState.Loading) viewModel.cancelImport() else onNavigateBack() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
@@ -214,7 +216,7 @@ fun ImportTripScreen(
                             // Standard chip insets consume a third of each narrow tab.
                             val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
                             val type = (11f / (scale / 1.6f).coerceAtLeast(1f)).sp
-                            OutlinedButton(onClick = choose, modifier = Modifier.weight(if (i == 0) .72f else 1f),
+                            OutlinedButton(onClick = choose, modifier = Modifier.weight(if (i == 0) .72f else 1f).semantics { selected = method == i },
                                 shape = RoundedCornerShape(10.dp),
                                 colors = ButtonDefaults.outlinedButtonColors(
                                     containerColor = if (method == i) style.deep else Color.Transparent,
@@ -519,6 +521,7 @@ fun ImportTripScreen(
             // Loading / Error Overlay
             when (val state = uiState) {
                 is ImportUiState.Loading -> {
+                    androidx.activity.compose.BackHandler { viewModel.cancelImport() }
                     Surface(
                         modifier = Modifier.fillMaxSize(),
                         color = MaterialTheme.colorScheme.background.copy(alpha = 0.85f)

@@ -48,6 +48,7 @@ internal object TripPurge {
                 val file = File(File(c.filesDir,"trip_memories"),hash+suffix)
                 check(!file.exists() || file.delete()) { "사진 분석 기록 정리를 다음 실행에서 이어갑니다." }
             }
+            db.execSQL("DELETE FROM memory_commits WHERE journey=?", arrayOf("$hash.route"))
             PhotoTaste.forget(c,id)
             FilmDrafts(c,id).clear()
             BackupCatalog.forget(c,id)

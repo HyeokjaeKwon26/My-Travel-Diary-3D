@@ -15,6 +15,7 @@ internal object RoutePartition {
         val target = timeFraction.coerceIn(0.0,1.0)*distances.last()
         val scale = cos(Math.toRadians(stop.latitude))
         var best = Double.POSITIVE_INFINITY
+        var bestTimeGap = Double.POSITIVE_INFINITY
         var edge = 0
         var closest = Double.POSITIVE_INFINITY
         for(i in 0 until path.lastIndex) {
@@ -29,7 +30,15 @@ internal object RoutePartition {
             val along=distances[i]+u*(distances[i+1]-distances[i])
             // Repeated passes through the same stop are distinguished by chronology.
             val score=gap + min(75.0,abs(target-along)*.015)
-            if (score < best) { best=score; edge=i; closest=gap }
+            // The bounded penalty can tie on long loops. Preserve traversal order
+            // without allowing chronology to override a better spatial match.
+            val timeGap = abs(target - along)
+            if (score < best - 1e-6 || (abs(score - best) <= 1e-6 && timeGap < bestTimeGap)) {
+                best = score
+                bestTimeGap = timeGap
+                edge = i
+                closest = gap
+            }
         }
         if (closest>3000) edge=(distances.indexOfFirst{it>=target}-1).coerceIn(0,path.lastIndex-1)
         val before=path.take(edge+1).toMutableList()

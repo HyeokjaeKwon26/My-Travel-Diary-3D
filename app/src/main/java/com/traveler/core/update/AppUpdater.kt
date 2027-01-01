@@ -179,10 +179,12 @@ class AppUpdater(private val context: Context,
             require(hex(hash.digest()).equals(release.sha256,true)) { "업데이트 파일이 손상되었습니다. 다시 다운로드하세요." }
             verifyApk(part,release)
             currentCoroutineContext().ensureActive()
-            metadata.delete()
-            java.nio.file.Files.move(part.toPath(),apk.toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE,
-                java.nio.file.StandardCopyOption.REPLACE_EXISTING)
-            metadata.writeText(UpdatePolicy.json.encodeToString(release))
+            synchronized(publication) {
+                metadata.delete()
+                java.nio.file.Files.move(part.toPath(),apk.toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                metadata.writeText(UpdatePolicy.json.encodeToString(release))
+            }
             apk
         } catch (e: java.io.IOException) {
             if (!currentCoroutineContext().isActive || part.length() >= release.apkBytes) part.delete()
@@ -194,7 +196,14 @@ class AppUpdater(private val context: Context,
     }
 
     suspend fun recover(): UpdateRelease? = withContext(Dispatchers.IO) {
-        if (!metadata.isFile || !apk.isFile) return@withContext null
+        synchronized(publication) {
+            if (!metadata.isFile || !apk.isFile) {
+                // An interrupted publication has no verifiable installer. Keep resumable .part files.
+                metadata.delete()
+                apk.delete()
+                return@withContext null
+            }
+        }
         try {
             require(metadata.length() <= 64 * 1024)
             val release = UpdatePolicy.json.decodeFromString<UpdateRelease>(metadata.readText())
@@ -245,6 +254,7 @@ class AppUpdater(private val context: Context,
     }
 
     companion object {
+        private val publication = Any()
         @Suppress("DEPRECATION")
         private fun version(info: PackageInfo) = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
         private fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02x".format(it) }

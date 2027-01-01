@@ -11,6 +11,13 @@ class GoogleTimelineJsonParserTest {
 
     private val parser = GoogleTimelineJsonParser()
 
+    @Test fun brokenTimeIsNotAnUnknownFileFormat() = runBlocking {
+        val file = """{"semanticSegments":[{"startTime":"broken","visit":{}}]}"""
+        val result = parser.parse(file.byteInputStream(), null)
+        assertEquals(TimelineParseStatus.FATAL_MALFORMED_INPUT, result.status)
+        assertTrue(result.errorMessage.orEmpty().contains("시각"))
+    }
+
     @Test
     fun testParseSemanticSegments() = runBlocking {
         val json = """

@@ -1,35 +1,47 @@
 # My Travel Diary 3D
 
-[한국어](README.md) · **English** · Android 8.0+ · **19.0.0**
+[한국어](README.md) · **English** · Android 8.0+ · **19.0.1**
 
 Build a travel diary from your phone's photos or Google Maps Timeline. Replay a route on 3D terrain, then gather photos from several trips into a PDF or a short film with music.
 
-**[Universal APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v19.0.0/My-Travel-Diary-3D-19.0.0-universal.apk)** · [ARM64 APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v19.0.0/My-Travel-Diary-3D-19.0.0-arm64-v8a.apk) · [Release notes](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v19.0.0) · [User guide](docs/INSTALLATION_3D.en.md) · [Report an issue](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
+**[Universal APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v19.0.1/My-Travel-Diary-3D-19.0.1-universal.apk)** · [ARM64 APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v19.0.1/My-Travel-Diary-3D-19.0.1-arm64-v8a.apk) · [Release notes](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v19.0.1) · [User guide](docs/INSTALLATION_3D.en.md) · [Report an issue](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
 
-![Ferry between Liberty Island and Ellis Island in New York Harbor](docs/screenshots/19.0.0/harbor.png)
+![Landscape replay of the Grand Canyon sample in 3D](docs/screenshots/19.0.1/canyon.png)
 
-*A frame exported from 19.0.0 with detailed map tiles saved for New York Harbor. The ferry follows a sample route.*
+*The built-in Grand Canyon sample playing in 3D 19.0.1. The route is illustrative.*
 
-## What changed in 19.0.0
+## What's new in 19.0.1
+
+- **Return to the same diary.** Press Back once during inline playback to end the replay. From the photo editor, Back returns to photo storage.
+- **Pick photos in several passes.** Choose more files from a different folder without losing your first selection. The app removes duplicates and refreshes the count when it finishes saving local copies.
+- **Set the frame and quality first.** Portrait and landscape stay in place while the app calculates the duration and estimated file size.
+- **Keep the right leg of a round trip.** When two points are equally close to a stop, the app uses the timing of the visit to split the route. Timeline review also protects manual edits.
+
+<table>
+<tr><th width="33%">Trip library</th><th width="33%">Travel diary</th><th width="33%">Video settings</th></tr>
+<tr><td valign="top"><img src="docs/screenshots/19.0.1/home.png" width="300" alt="Trip library" /></td><td valign="top"><img src="docs/screenshots/19.0.1/diary.png" width="300" alt="Travel diary" /></td><td valign="top"><img src="docs/screenshots/19.0.1/export.png" width="300" alt="Video settings" /></td></tr>
+</table>
+
+Keep the existing 3D app installed. Open it online with startup checks enabled, or tap **업데이트 확인** in the library to check manually.
+
+## Review a saved route
 
 - **Review a saved route.** In the diary, choose **경로·사진 관리 → 타임라인 다시 분석** and open the original Timeline JSON. Compare distances and travel modes before you tap **경로 적용**. Use **분석 전 경로로 되돌리기** in the same menu to restore the previous route.
 - **Follow connected roads and paths.** For nearby fixes, the app looks for a connected road, rail line, footpath or ferry route on the saved map. It checks direction and bridge or tunnel levels. When several routes fit equally well it keeps the recorded line. A sudden jump and immediate return are checked against travel speed and location uncertainty.
 - **Save detail for later stops too.** In map settings, open **오프라인 지도 → 여행 경로 상세 지도**. Enable **Wi-Fi에서 정밀 지도 자동 저장** to see **긴 여행 지도 이어받기**. This separate switch allows up to six consecutive passes on unmetered Wi-Fi.
 
-<img src="docs/screenshots/19.0.0/repair.png" width="340" alt="Separate controls for route review and photo selection in a saved diary" />
+<img src="docs/screenshots/19.0.1/repair.png" width="340" alt="Separate controls for route review and photo selection in a saved diary" />
 
 Review leaves your notes, visits and photos in place. It skips manual edits, mismatched intervals and splits that could break photo links. Map-based adjustments affect replay and export only. Sparse GPS records may still differ from the path you took.
 
 Open an existing diary to use these changes. Let the map finish saving before you start playback or make a film. Export takes a local snapshot, so a download cannot change the map halfway through a scene. Export again to update an older MP4. Check the beginning and end of your trip before sharing it.
-
-Open the 3D app online with startup update checks enabled. Download the update and approve installation in Android. Keep the existing app installed. If you install manually and are unsure which file to use, choose the universal APK.
 
 <details>
 <summary>Find the Wi-Fi switch for detailed maps</summary>
 
 Use the second switch under **여행 경로 상세 지도**. The upper switch controls river data.
 
-<img src="docs/screenshots/19.0.0/precision.png" width="340" alt="3D · Find the Wi-Fi switch for detailed maps" />
+<img src="docs/screenshots/19.0.1/precision.png" width="340" alt="3D · Find the Wi-Fi switch for detailed maps" />
 
 </details>
 
@@ -39,7 +51,7 @@ Look at the top left to see the stop you reached. Your edits take priority. Betw
 
 <table>
 <tr><th width="33%">Place and route</th><th width="33%">Day view</th><th width="33%">Entire trip</th></tr>
-<tr><td valign="top"><img src="docs/screenshots/19.0.0/playback.png" width="300" alt="3D Place and route" /></td><td valign="top"><img src="docs/screenshots/19.0.0/directory.png" width="300" alt="3D Day view" /></td><td valign="top"><img src="docs/screenshots/19.0.0/whole.png" width="300" alt="3D Entire trip" /></td></tr>
+<tr><td valign="top"><img src="docs/screenshots/19.0.1/playback.png" width="300" alt="3D Place and route" /></td><td valign="top"><img src="docs/screenshots/19.0.1/directory.png" width="300" alt="3D Day view" /></td><td valign="top"><img src="docs/screenshots/19.0.1/whole.png" width="300" alt="3D Entire trip" /></td></tr>
 </table>
 
 1. Tap the **date** at the top right for the day's route and stops. Gold marks your position. Dotted lines indicate estimated routes.
@@ -47,18 +59,13 @@ Look at the top left to see the stop you reached. Your edits take priority. Betw
 
 [Map data and resolution](docs/earth-surface.md) · [Earlier regression tests](docs/validation/15.0.2/README.md)
 
-<table>
-<tr><th width="33%">Trip library</th><th width="33%">Travel diary</th><th width="33%">Video settings</th></tr>
-<tr><td valign="top"><img src="docs/screenshots/19.0.0/home.png" width="300" alt="Trip library" /></td><td valign="top"><img src="docs/screenshots/19.0.0/diary.png" width="300" alt="Travel diary" /></td><td valign="top"><img src="docs/screenshots/19.0.0/export.png" width="300" alt="Video settings" /></td></tr>
-</table>
-
 ## Create a diary
 
 Open **새 여행** to import photos or a Google Maps Timeline file. You can also try a sample trip. With photos alone, the app groups shots by date and connects known GPS locations into an estimated route. If a photo lacks a time offset, you can use the time zone where you took it.
 
 Once you save the trip, you can open the map and diary while the app picks photos for playback and each film length. The first pass uses landmark models already on your phone. If analysis stops, choose **작업 → 완료된 항목 유지하고 다시 시작**. For a library-wide analysis, use **이어하기** in the library.
 
-In **여정 다듬기**, hide a stop or merge it with the previous stop on the same day. Preview the route before saving it. You can restore the original route with **원본 경로로 되돌리기**. Photos stay in the diary.
+In **여정 편집**, hide a stop or merge it with the previous stop on the same day. Preview the route before saving it. You can restore the original route with **원본 경로로 되돌리기**. Photos stay in the diary.
 
 ## Choose photos again or find missing shots
 
@@ -77,7 +84,7 @@ Standard and detailed analysis can download regional models (about 23–51 MB ea
 
 ## From the map to a movie
 
-In 3D the playback surface keeps its size as terrain rendering resolution changes. In movie setup, **지도 준비 상태** checks cached street detail at up to five points per segment.
+In 3D the playback surface keeps its size as terrain rendering resolution changes. In movie setup, **상세 지도 저장 상태** checks cached street detail at up to five points per segment.
 
 Before exporting, check the estimated file size and access to the originals. Use **내 스타일 저장** to save your usual settings.
 
@@ -112,8 +119,8 @@ The retrospective uses local photo classifications and trip statistics. Edit a p
 ## Backups and recovery
 
 <table>
-<tr><th width="50%">Backup and recovery</th><th width="50%">App information</th></tr>
-<tr><td valign="top"><img src="docs/screenshots/19.0.0/backup.png" width="300" alt="Backup and recovery" /></td><td valign="top"><img src="docs/screenshots/19.0.0/about.png" width="300" alt="App information" /></td></tr>
+<tr><th width="33%">Photo storage</th><th width="33%">Backup and recovery</th><th width="33%">App information</th></tr>
+<tr><td valign="top"><img src="docs/screenshots/19.0.1/storage.png" width="300" alt="Photo storage" /></td><td valign="top"><img src="docs/screenshots/19.0.1/backup.png" width="300" alt="Backup and recovery" /></td><td valign="top"><img src="docs/screenshots/19.0.1/about.png" width="300" alt="App information" /></td></tr>
 </table>
 
 1. In the library, open **백업 → 자동 백업 설정 → 폴더 선택하고 켜기**. Choose a folder you control. The app keeps its backups in **MyTravelDiary-3D**, separate from the other edition.

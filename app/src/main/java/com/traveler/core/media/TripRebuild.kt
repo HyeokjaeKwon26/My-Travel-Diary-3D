@@ -180,7 +180,16 @@ internal object TripRebuild {
                 (stops[item.matchedVisitId] ?: if (item.matchedSegmentId!=null) "이동 구간" else "미분류")
             val changed=next.allMedia().filter { old[it.id]!=it }
             val changes=changed.map { photo ->
-                PhotoDiff(photo.id,TripMediaFiles.resolveMedia(c,id,photo).contentUriString,photo.fileName,old[photo.id]?.let(::label) ?: "새 사진",label(photo))
+                val earlier = old[photo.id]
+                val before = earlier?.let(::label) ?: "새 사진"
+                val after = label(photo)
+                val reason = if (before != after || earlier == null) "" else when {
+                    earlier.timestampEpochMs != photo.timestampEpochMs -> " · 촬영 시각 수정"
+                    earlier.matchedSegmentId != photo.matchedSegmentId -> " · 이동 구간 변경"
+                    earlier.matchedVisitId != photo.matchedVisitId -> " · 방문지 변경"
+                    else -> " · 사진 정보 갱신"
+                }
+                PhotoDiff(photo.id, TripMediaFiles.resolveMedia(c,id,photo).contentUriString, photo.fileName, before, after + reason)
             }
             val store=tripMemoryStore(c,id)
             val previousSnapshot=store.snapshot(id)

@@ -31,6 +31,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -74,7 +76,7 @@ internal fun PlaybackOverlays(frames: State<TravelPlaybackState>, timeline: Trav
         val country = state.country
         val day = remember(state.calendar, start) { state.calendar.day(start) }
         val date = remember(state.calendar) { state.calendar.date() }
-        var expanded by remember(state.activePhoto?.id) { mutableStateOf(false) }
+        var expanded by androidx.compose.runtime.saveable.rememberSaveable(state.activePhoto?.id) { mutableStateOf(false) }
         var headerHeight by remember { mutableStateOf(48.dp) }
         val cardColor = mapHud
         if (state.activePhoto != null) Box(Modifier.fillMaxSize().background(Color(0x47101A22)))
@@ -209,8 +211,28 @@ internal fun PlaybackOverlays(frames: State<TravelPlaybackState>, timeline: Trav
             Dialog(onDismissRequest = { expanded = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
                 Box(Modifier.fillMaxSize().background(Color.Black)
                     .clickable(onClickLabel = "여정으로 돌아가기") { expanded = false }) {
+                    var zoom by remember(photo.id) { mutableStateOf(1f) }
+                    var offset by remember(photo.id) { mutableStateOf(Offset.Zero) }
                     AsyncImage(model = photo.contentUriString, contentDescription = photo.fileName,
-                        contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(8.dp).testTag("photo-fullscreen"))
+                        contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(8.dp)
+                            .testTag("photo-fullscreen")
+                            .pointerInput(photo.id) {
+                                detectTransformGestures { centroid, pan, factor, _ ->
+                                    val next = (zoom * factor).coerceIn(1f, 5f)
+                                    val center = Offset(size.width / 2f, size.height / 2f)
+                                    val anchor = centroid - center
+                                    val pos = anchor + (offset - anchor) * (next / zoom) + pan
+                                    val limit = center * (next - 1f)
+                                    offset = Offset(pos.x.coerceIn(-limit.x, limit.x), pos.y.coerceIn(-limit.y, limit.y))
+                                    zoom = next
+                                }
+                            }
+                            .graphicsLayer {
+                                scaleX = zoom
+                                scaleY = zoom
+                                translationX = offset.x
+                                translationY = offset.y
+                            })
                     Icon(Icons.Default.Close, "닫기", Modifier.align(Alignment.TopEnd).padding(12.dp)
                         .background(Color(0x99000000), RoundedCornerShape(24.dp)).padding(10.dp), tint = Color.White)
                 }

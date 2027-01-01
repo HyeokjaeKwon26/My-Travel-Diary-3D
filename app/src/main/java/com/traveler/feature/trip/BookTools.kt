@@ -23,7 +23,7 @@ import kotlinx.coroutines.*
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
     val create=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/html")) { uri ->
-        if (uri!=null) scope.launch {
+        if (uri==null) status="저장 위치 선택을 취소했습니다." else scope.launch {
             busy=true
             status=try {
                 BookArchive.save(context,book,uri) { done,total -> status="보관본 만드는 중 · $done / $total" }
@@ -48,7 +48,7 @@ import kotlinx.coroutines.*
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (status.isNotEmpty()) Text(status)
         }},
-        confirmButton={Button({create.launch("Travel-Diary.html")},enabled=!busy){Text("저장 위치 선택")}},
+        confirmButton={Button({status="";create.launch("Travel-Diary.html")},enabled=!busy){Text("저장 위치 선택")}},
         dismissButton={TextButton({archive=false},enabled=!busy){ Text("닫기") }})
     if (arrange) {
         val draft by key(book) { produceState<BookEdits?>(null) {

@@ -1,4 +1,4 @@
 <resources>
-    <string name="release_summary_version" translatable="false">19.0.0</string>
-    <string name="release_summary" translatable="false">기존 여행에서 타임라인 JSON을 다시 읽고 경로를 비교할 수 있습니다. 저장한 지도의 연결된 길을 따라 재생하고 긴 여행의 상세 지도를 이어받습니다.</string>
+    <string name="release_summary_version" translatable="false">19.0.1</string>
+    <string name="release_summary" translatable="false">일기에서 뒤로가기를 누르면 재생만 종료됩니다. 여러 번 나눠 고른 사진이 함께 남고, 영상 준비 중에도 가로·세로 버튼 위치가 유지됩니다.</string>
 </resources>

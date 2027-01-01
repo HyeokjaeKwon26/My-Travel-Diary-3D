@@ -16,6 +16,8 @@ import com.traveler.feature.map.story.StoryEndCard
 import com.traveler.feature.map.story.StoryTitleCard
 import com.traveler.feature.map.story.TravelStoryTimeline
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
@@ -209,15 +211,16 @@ object TravelVideoExporter {
             uri = resolver.insert(collection, contentValues) ?: return@withContext null
             (resolver.openOutputStream(uri) ?: error("Cannot open gallery output")).use { out ->
                 FileInputStream(videoFile).use { input ->
-                    input.copyTo(out)
+                    com.traveler.core.tasks.copyExport(input, out, videoFile.length())
                 }
                 out.flush()
             }
 
+            currentCoroutineContext().ensureActive()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 contentValues.clear()
                 contentValues.put(MediaStore.Video.Media.IS_PENDING, 0)
-                resolver.update(uri, contentValues, null, null)
+                check(resolver.update(uri, contentValues, null, null) == 1) { "영상 저장을 완료하지 못했습니다." }
             }
 
             com.traveler.feature.home.FinishedFilms.markSaved(context, videoFile)

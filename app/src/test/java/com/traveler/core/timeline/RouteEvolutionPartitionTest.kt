@@ -6,6 +6,16 @@ import org.junit.Test
 
 class RouteEvolutionPartitionTest {
     private fun point(x: Double)=GeoPoint(1.0,x*.001)
+    @Test fun laterReturnWinsWhenDistancePenaltySaturates() {
+        val origin = point(0.0)
+        val turnaround = point(180.0)
+        val end = point(-90.0)
+        val track = listOf(origin, turnaround, origin, end)
+        val (first, second) = RoutePartition.split(track, origin, .68)
+        check(first == track.take(3) && second == track.drop(2))
+        check(RoutePartition.split(track, origin, .01).second.contains(turnaround))
+    }
+
     @Test fun stopBetweenObservationsNeverRewinds() {
         val track=listOf(0.0,11.0,18.4,29.5,35.0).map(::point)
         val stop=point(14.0)

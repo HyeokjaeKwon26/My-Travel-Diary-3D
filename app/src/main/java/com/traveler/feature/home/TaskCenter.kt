@@ -37,8 +37,8 @@ import java.io.File
     }
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { requestAlerts = !it }
     TaskButton(tasks.count { it.active }, compact) { open = true }
-    var photos by remember { mutableStateOf(false) }
-    var storage by remember { mutableStateOf(false) }
+    var photos by rememberSaveable { mutableStateOf(false) }
+    var storage by rememberSaveable { mutableStateOf(false) }
     if (storage) StorageShelf { storage=false; open=true }
     if (photos) RebuildDialog(trips,{ photos=false },onOpenTrip)
     val ordered = remember(tasks) {

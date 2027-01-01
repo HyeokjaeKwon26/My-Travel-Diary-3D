@@ -103,7 +103,7 @@ internal fun PlaybackControls(
             if (!oneRow && !wrap) Spacer(Modifier.weight(1f))
             TextButton(onClick = onSpeed, modifier = Modifier.size(speedWidth,48.dp)
                 .semantics { contentDescription = "Playback speed" }, contentPadding = PaddingValues(0.dp)) {
-                Text("${if (speed % 1f == 0f) speed.toInt().toString() else speed.toString()}×", color = Color.White, fontSize = 12.sp)
+                Text("${if (speed % 1f == 0f) speed.toInt().toString() else speed.toString()}×", color = Color.White, fontSize = (12f * minOf(1f, speedWidth.value / (36f * scale))).sp, maxLines = 1, softWrap = false)
             }
             ControlIcon(if (musicEnabled) Icons.Default.MusicNote else Icons.Default.MusicOff,
                 if (musicEnabled) "Mute music" else "Enable music", onMusic)

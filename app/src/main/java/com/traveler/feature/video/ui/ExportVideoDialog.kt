@@ -279,6 +279,30 @@ fun ExportVideoDialog(
                                     if (!wide && compact) preview()
                                     when (state) {
                                         VideoExportState.Idle -> {
+                                            // Estimates and map coverage arrive asynchronously. Keep the format controls above them.
+                                            Panel {
+                                                Text("화면과 화질", fontWeight = FontWeight.Bold, color = Atlas.deep)
+                                                if (supported == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+                                                else if (options.isEmpty()) Text("이 기기에서 지원하는 영상 해상도가 없습니다.")
+                                                else {
+                                                    Choices(options.map { it.landscape }.distinct().sorted(), resolution.landscape,
+                                                        { if (it) "가로 16:9" else "세로 9:16" }) { landscape ->
+                                                        val next = resolution.oriented(landscape)
+                                                        resolution = if (next in options) next else options.first { it.landscape == landscape }
+                                                    }
+                                                    Choices(options.filter { it.landscape == resolution.landscape }, resolution,
+                                                        { it.label }) { resolution = it }
+                                                    if (resolution in smoothSizes) {
+                                                        Choices(listOf(30,60),fps,
+                                                            { if (it==60) "60 fps · 부드럽게" else "30 fps · 표준" }) { prefer60 = it==60 }
+                                                    }
+                                                    Text(when {
+                                                        fps==60 -> "빠른 이동과 확대를 더 부드럽게 저장합니다. 제작 시간과 파일 크기가 늘어납니다."
+                                                        resolution !in smoothSizes -> "이 해상도에서는 30 fps로 저장합니다."
+                                                        else -> "지도와 카메라의 움직임을 먼저 계산한 뒤 영상을 만듭니다."
+                                                    },fontSize=12.sp, lineHeight=16.sp, color=Atlas.deep)
+                                                }
+                                            }
                                             SceneEntry(cut, edits[selectedProfile] != null) { editing = true }
                                             budget?.let { b ->
                                                 Text("예상 용량 ${b.mib} MiB" +
@@ -317,28 +341,7 @@ fun ExportVideoDialog(
                                                     ThemeTarget.EXPORT.save(context, it)
                                                 }
                                                 if (movieTheme.styled) com.traveler.feature.map.environment.EnvironmentPanel()
-                                        MapCoverage(renderModel, movieTheme.styled)
-                                                Text("화면과 화질", fontWeight = FontWeight.Bold, color = Atlas.deep)
-                                                if (supported == null) LinearProgressIndicator(Modifier.fillMaxWidth())
-                                                else if (options.isEmpty()) Text("이 기기에서 지원하는 영상 해상도가 없습니다.")
-                                                else {
-                                                    Choices(options.map { it.landscape }.distinct().sorted(), resolution.landscape,
-                                                        { if (it) "가로 16:9" else "세로 9:16" }) { landscape ->
-                                                        val next = resolution.oriented(landscape)
-                                                        resolution = if (next in options) next else options.first { it.landscape == landscape }
-                                                    }
-                                                    Choices(options.filter { it.landscape == resolution.landscape }, resolution,
-                                                        { it.label }) { resolution = it }
-                                                    if (resolution in smoothSizes) {
-                                                        Choices(listOf(30,60),fps,
-                                                            { if (it==60) "60 fps · 부드럽게" else "30 fps · 표준" }) { prefer60 = it==60 }
-                                                    }
-                                                    Text(when {
-                                                        fps==60 -> "빠른 이동과 확대를 더 부드럽게 저장합니다. 제작 시간과 파일 크기가 늘어납니다."
-                                                        resolution !in smoothSizes -> "이 해상도에서는 30 fps로 저장합니다."
-                                                        else -> "지도와 카메라의 움직임을 먼저 계산한 뒤 영상을 만듭니다."
-                                                    },fontSize=12.sp, lineHeight=16.sp, color=Atlas.deep)
-                                                }
+                                                MapCoverage(renderModel, movieTheme.styled)
                                             }
                                             Panel {
                                                 Text("영상 길이", fontWeight = FontWeight.Bold, color = Atlas.deep)
@@ -384,14 +387,28 @@ fun ExportVideoDialog(
                                             TextButton(onClick = { activeTask?.let { TravelTasks.cancel(context, it) }; reset() }) { Text("제작 취소", color = MaterialTheme.colorScheme.error) }
                                         }
                                         is VideoExportState.Ready -> Panel {
+                                            var problem by remember(state.videoFile) { mutableStateOf<String?>(null) }
+                                            fun openVideo(intent: () -> android.content.Intent) {
+                                                problem = null
+                                                try {
+                                                    if (state.videoFile.isFile && state.videoFile.length() > 0) {
+                                                        context.startActivity(intent())
+                                                    } else {
+                                                        problem = "영상 파일이 없습니다. 설정을 확인하고 다시 만들어 주세요."
+                                                    }
+                                                } catch (_: Exception) {
+                                                    problem = "영상을 열 수 없습니다. 파일과 연결된 앱을 확인해 주세요."
+                                                }
+                                            }
+                                            problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                                             Text("여행 영상이 완성됐습니다", fontWeight = FontWeight.Bold)
                                             Text("공유하면 이 영상이 그대로 전달됩니다. 출발지와 도착지가 보일 수 있습니다.", color = Atlas.secondary, fontSize = 13.sp)
                                             OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
-                                                context.startActivity(android.content.Intent(context, com.traveler.feature.video.VideoPlayerActivity::class.java)
-                                                    .putExtra("videoPath", state.videoFile.absolutePath))
+                                                openVideo { android.content.Intent(context, com.traveler.feature.video.VideoPlayerActivity::class.java)
+                                                    .putExtra("videoPath", state.videoFile.absolutePath) }
                                             }) { Icon(Icons.Default.PlayArrow, null); Text("영상 재생") }
                                             OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
-                                                context.startActivity(TravelVideoExporter.createShareIntent(context, state.videoFile))
+                                                openVideo { TravelVideoExporter.createShareIntent(context, state.videoFile) }
                                             }) { Icon(Icons.Default.Share, null); Text("  공유하기") }
                                             TextButton(onClick = ::reset) { Text("설정 바꿔 다시 만들기") }
                                         }
@@ -481,7 +498,7 @@ private fun StudioPreview(trip: Trip, resolution: VideoResolution, fps: Int, sec
     val tagline = remember(trip) { trip.resolvedSubtitle() }
     Row(Modifier.fillMaxWidth().background(Atlas.midnight, RoundedCornerShape(18.dp)).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Box(Modifier.weight(if (resolution.landscape) 1.7f else .62f).heightIn(max = height.dp),
+        Box(Modifier.weight(if (resolution.landscape) 1.7f else .62f).height(height.dp),
             contentAlignment = Alignment.Center) {
             Canvas(Modifier.aspectRatio(resolution.width.toFloat() / resolution.height).clip(RoundedCornerShape(5.dp))
                 .testTag("studio.opening")) {

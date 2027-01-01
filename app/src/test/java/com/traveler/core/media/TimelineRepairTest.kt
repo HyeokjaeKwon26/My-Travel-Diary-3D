@@ -26,7 +26,7 @@ class TimelineRepairTest {
     }
     @Test fun neverReplaceManualUnrelatedTruncatedOrAmbiguousIntervals() {
         for(row in listOf(old.copy(isUserOverride=true),old.copy(userOverrideTransportMode="CAR"),
-            old.copy(rawPointsJson="MANUAL_USER"),old.copy(endLat=52.0),old.copy(endTimestampEpochMs=900001))) {
+            old.copy(rawPointsJson="MANUAL_USER"),old.copy(polylineJson="MANUAL_USER"),old.copy(endLat=52.0),old.copy(endTimestampEpochMs=900001))) {
             check(TimelineRepair.replacements(listOf(row),fresh,emptyMap()).isEmpty())
         }
         check(TimelineRepair.replacements(listOf(old),fresh+fresh,emptyMap()).isEmpty())

@@ -36,6 +36,19 @@ class UpdateAndroidTest {
             }
         }
     }
+    @Test fun interruptedPublicationCleansOrphansAndPreservesResumablePart() = runBlocking {
+        dir.mkdirs()
+        val part = File(dir, "test-recovery.part").apply { writeText("resume") }
+        try {
+            for (name in listOf("pending.json", "pending.apk")) {
+                val orphan = File(dir, name).apply { writeText("unfinished") }
+                assertNull(AppUpdater(context).recover())
+                check(!orphan.exists())
+                check(part.readText() == "resume")
+            }
+        } finally { part.delete() }
+    }
+
     @Test fun checksRcChannelAndAndroidCompatibility() = runBlocking {
         val file = fixture("valid"); val updater = updater(file)
         assertEquals(release(file), updater.check(true).available)

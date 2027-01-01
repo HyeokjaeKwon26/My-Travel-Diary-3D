@@ -128,7 +128,7 @@ internal fun PhotoCurationPanel(trip: Trip, open: (MediaItem) -> Unit) {
                                 val segment=model.segments[index]
                                 val photos=groups[segment.id].orEmpty()
                                 val selected=photos.count { it.id in picked }
-                                Surface(onClick={ focus=if (focus==segment.id) null else segment.id },
+                                Surface(enabled=photos.isNotEmpty(), onClick={ focus=if (focus==segment.id) null else segment.id },
                                     color=if (selected>0) Atlas.tint else Atlas.card,shape=RoundedCornerShape(12.dp)) {
                                     Column(Modifier.fillMaxWidth().padding(12.dp)) {
                                         Text("${index+1}구간   ·   ${(segment.distanceMeters/1000).roundToInt()} km",fontWeight=FontWeight.Bold)

@@ -36,8 +36,9 @@ internal fun PhotoOnlyMovie(trip:Trip,close:()->Unit) {
     val context = LocalContext.current
     val frames by produceState<List<Plate>?>(null,trip) {
         value=withContext(Dispatchers.IO) {
+            val shield = PhotoShield(trip)
             trip.allMedia().filterNot { it.isVideo }.sortedBy { it.timestampEpochMs ?: Long.MAX_VALUE }.map {
-                Plate(trip.id,it.assignedDayIso.orEmpty(),TripMediaFiles.resolveMedia(context,trip.id,it),0)
+                Plate(trip.id,it.assignedDayIso.orEmpty(),TripMediaFiles.resolveMedia(context,trip.id,it),0, sensitive = shield.hidden(it))
             }
         }
     }

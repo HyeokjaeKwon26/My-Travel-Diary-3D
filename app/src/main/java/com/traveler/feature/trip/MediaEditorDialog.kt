@@ -19,9 +19,9 @@ import kotlinx.coroutines.*
 @Composable fun MediaEditorDialog(trip: Trip, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var pending by remember { mutableStateOf<List<Uri>>(emptyList()) }
-    var day by remember { mutableStateOf(trip.startDateIso) }
-    var visit by remember { mutableStateOf<String?>(null) }
+    var pending by androidx.compose.runtime.saveable.rememberSaveable(trip.id) { mutableStateOf<List<Uri>>(emptyList()) }
+    var day by androidx.compose.runtime.saveable.rememberSaveable(trip.id) { mutableStateOf(trip.startDateIso) }
+    var visit by androidx.compose.runtime.saveable.rememberSaveable(trip.id) { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<MediaItem?>(null) }
     var clipEditing by remember { mutableStateOf<MediaItem?>(null) }
@@ -40,15 +40,25 @@ import kotlinx.coroutines.*
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
-        day = trip.startDateIso; visit = null
-        pending = uris; uris.forEach { BackupCatalog.retain(context, it) }; editing = null
+        val combined = (pending + uris).distinct()
+        if (combined.size > MediaLibraryEditor.MAX_BATCH) {
+            error = "한 번에 최대 ${MediaLibraryEditor.MAX_BATCH}개까지 선택할 수 있습니다. 기존 선택은 유지됩니다."
+            return@rememberLauncherForActivityResult
+        }
+        if (pending.isEmpty()) { day = trip.startDateIso; visit = null }
+        pending = combined
+        error = ""
+        uris.forEach { BackupCatalog.retain(context, it) }
     }
     AlertDialog(onDismissRequest = { if (!busy) onDismiss() }, title = { Text("사진·동영상 추가와 편집") }, text = {
         Column(Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("추가한 파일은 앱에 복사합니다. 선택한 날짜·장소는 여행 안에서의 배치이며 원본 촬영 정보는 바꾸지 않습니다.")
-            Button(enabled = !busy, onClick = { picker.launch(arrayOf("image/*", "video/*")) }) { Text("사진·동영상 추가") }
+            Button(enabled = !busy && editing == null, onClick = { picker.launch(arrayOf("image/*", "video/*")) }) { Text("사진·동영상 추가") }
             if (pending.isNotEmpty() || editing != null) {
                 Text(editing?.fileName ?: "${pending.size}개 선택됨")
+                TextButton(enabled = !busy, onClick = {
+                    pending = emptyList(); editing = null; day = trip.startDateIso; visit = null; error = ""
+                }) { Text(if (editing == null) "선택 초기화" else "날짜·장소 편집 취소") }
                 OutlinedTextField(value = day, onValueChange = { day = it }, label = { Text("날짜 YYYY-MM-DD · 비우면 미확정") })
                 var expanded by remember { mutableStateOf(false) }
                 Box {
@@ -58,6 +68,9 @@ import kotlinx.coroutines.*
                         visits.forEach { v -> DropdownMenuItem(text = { Text("${visitDays[v.id]} · ${v.placeName ?: "이름 없는 방문지"}") }, onClick = { visit = v.id; expanded = false }) }
                     }
                 }
+                if (day.isNotBlank() && runCatching { java.time.LocalDate.parse(day.trim()) }.isFailure) {
+                    Text("날짜는 YYYY-MM-DD 형식으로 입력하세요.", color = MaterialTheme.colorScheme.error)
+                }
                 val expected = visit?.let { visitDays[it] }
                 val mismatch = visit != null && day.trim() != expected
                 if (mismatch) {
@@ -65,7 +78,7 @@ import kotlinx.coroutines.*
                     if (expected != null) TextButton({ day = expected }) { Text("방문일 $expected 로 맞추기") }
                     TextButton({ visit = null }) { Text("날짜 유지하고 장소 해제") }
                 }
-                Button(enabled = !busy && !mismatch, onClick = {
+                Button(enabled = !busy && !mismatch && (day.isBlank() || runCatching { java.time.LocalDate.parse(day.trim()) }.isSuccess), onClick = {
                     val date = day.trim().takeIf { it.isNotBlank() }
                     if (editing == null) runCatching {
                         TravelTasks.enqueue(context, TravelTask(kind = "ADD_MEDIA", label = "사진·동영상 추가 · "+pending.size+"개", trips = listOf(trip.id), uris = pending.map { it.toString() },
@@ -85,8 +98,8 @@ import kotlinx.coroutines.*
                 Text(photo.fileName, maxLines = 2)
                 Text(if (Uri.parse(photo.contentUriString).authority == "${context.packageName}.fileprovider") "앱 보관본" else "원본 연결 · 보관 화면에서 상태 확인", style = MaterialTheme.typography.bodySmall)
                 Row {
-                    TextButton(enabled = !busy, onClick = { editing = photo; pending = emptyList(); day = photo.assignedDayIso ?: ""; visit = photo.matchedVisitId }) { Text("날짜·장소") }
-                    if (photo.isVideo) TextButton(enabled = !busy, onClick = { clipEditing = photo }) { Text("동영상 구간·소리") }
+                    TextButton(enabled = !busy && pending.isEmpty() && editing == null, onClick = { editing = photo; day = photo.assignedDayIso ?: ""; visit = photo.matchedVisitId }) { Text("날짜·장소") }
+                    if (photo.isVideo) TextButton(enabled = !busy && pending.isEmpty() && editing == null, onClick = { clipEditing = photo }) { Text("동영상 구간·소리") }
                 }
             }
             Row { TextButton(enabled = page > 0, onClick = { page-- }) { Text("이전") }; Text("${page + 1} / ${((media.size + 19) / 20).coerceAtLeast(1)}"); TextButton(enabled = (page + 1) * 20 < media.size, onClick = { page++ }) { Text("다음") } }

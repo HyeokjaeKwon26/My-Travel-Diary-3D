@@ -51,8 +51,13 @@ class VideoStudioAndroidTest {
         val model = TravelMapRenderModel(items.filterIsInstance<TripDayItem.VisitItem>().map { it.visit },
             items.filterIsInstance<TripDayItem.MovementItem>().map { it.segment })
         compose.runOnUiThread { compose.activity.setContent { MaterialTheme { ExportVideoDialog(trip, model, {}, { error("unexpected book edit") }) } } }
+        // The button must stay under the user's finger as the map scan and size estimate arrive.
+        val orientation = compose.onNodeWithText("가로 16:9")
+        compose.waitUntil(15000) { compose.onAllNodesWithText("가로 16:9").fetchSemanticsNodes().isNotEmpty() }
+        val firstTop = orientation.performScrollTo().fetchSemanticsNode().boundsInWindow.top
         compose.waitUntil(15000) { compose.onAllNodesWithTag("studio.action").fetchSemanticsNodes().isNotEmpty() &&
             compose.onAllNodes(hasTestTag("studio.action") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(firstTop, orientation.fetchSemanticsNode().boundsInWindow.top, 1f)
         val supported = VideoResolution.values().filter { runCatching { it.supportedOrFallback() == it }.getOrDefault(false) }
         supported.groupBy { it.landscape }.forEach { (landscape, sizes) ->
             val name = if (landscape) "가로 16:9" else "세로 9:16"

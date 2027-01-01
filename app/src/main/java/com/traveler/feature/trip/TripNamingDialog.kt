@@ -50,6 +50,7 @@ internal fun TripNamingDialog(
     val ink = Color(0xFF1A342F)
     val muted = Color(0xFF536B64)
     val valid = title.isNotBlank() && (title.trim().length <= 100 || title.trim() == trip.title.trim())
+    val subtitleValid = manual?.trim()?.let { it.length <= 100 || it == trip.bookEdits.tripSubtitle?.trim() } ?: true
     val host = androidx.compose.ui.platform.LocalView.current
     val bars = remember(host, androidx.compose.ui.platform.LocalConfiguration.current) {
         androidx.core.view.ViewCompat.getRootWindowInsets(host)?.getInsets(
@@ -66,7 +67,7 @@ internal fun TripNamingDialog(
                     verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = onClose, enabled = !busy) { Text(if (creating) "건너뛰기" else "취소", color = muted) }
                     Text("여행 제목", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Button(enabled = valid && !busy && facts != null, colors = ButtonDefaults.buttonColors(containerColor = pine),
+                    Button(enabled = valid && subtitleValid && !busy && facts != null, colors = ButtonDefaults.buttonColors(containerColor = pine),
                         onClick = {
                             busy = true
                             scope.launch {
@@ -93,12 +94,12 @@ internal fun TripNamingDialog(
                         focusedTextColor = ink, unfocusedTextColor = ink, cursorColor = pine,
                         focusedBorderColor = pine, unfocusedBorderColor = Color(0xFF9CAFA7),
                         focusedLabelColor = pine, unfocusedLabelColor = muted)
-                    OutlinedTextField(title, { if (it.length <= maxOf(100, title.length)) title = it },
+                    OutlinedTextField(title, { title = it },
                         Modifier.fillMaxWidth().testTag("tripTitle"), singleLine = true, enabled = !busy,
-                        colors = field, label = { Text("제목") }, isError = !valid)
-                    OutlinedTextField(preview, { if (it.length <= 100) manual = it },
+                        colors = field, label = { Text(if (title.trim().length > 100 && !valid) "제목은 100자까지 입력하세요" else "제목") }, isError = !valid)
+                    OutlinedTextField(preview, { manual = it },
                         Modifier.fillMaxWidth().testTag("tripSubtitle"), singleLine = true, enabled = !busy && facts != null,
-                        colors = field, label = { Text(if (manual == null) "부제 · 자동" else "부제 · 직접 입력") })
+                        colors = field, isError = !subtitleValid, label = { Text(if (!subtitleValid) "부제는 100자까지 입력하세요" else if (manual == null) "부제 · 자동" else "부제 · 직접 입력") })
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         TextButton(enabled = !busy && manual != null, onClick = { manual = null }) {
                             Text("자동 생성", color = if (manual == null) muted else pine)
@@ -131,7 +132,7 @@ internal fun TripNamingDialog(
                             if (active) Text("✓", color = pine)
                         }
                     }
-                    OutlinedButton(onClick = { page = (page + 1) % 3 }, enabled = !busy,
+                    OutlinedButton(onClick = { page = (page + 1) % 3 }, enabled = !busy && ideas.isNotEmpty(),
                         modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
                         Text("다른 추천 보기   ${page + 1} / 3", color = pine)
                     }

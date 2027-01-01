@@ -476,7 +476,12 @@ class CreateTripUseCase(
                 finalTripMediaCount = finalTripCount
             )
 
-            val detectedCities = visitsWithTimezones.mapNotNull { it.placeName }.distinct().take(5)
+            // The parser widens the UTC window for time zones. Only visits on displayed
+            // local days may name this journey.
+            val detectedCities = tripDays.asSequence().flatMap { it.items.asSequence() }
+                .filterIsInstance<TripDayItem.VisitItem>()
+                .mapNotNull { it.visit.placeName?.takeIf(String::isNotBlank) }
+                .distinct().take(5).toList()
             val title = customTitle?.takeIf { it.isNotBlank() }
                 ?: if (detectedCities.isNotEmpty()) "Trip to ${detectedCities.joinToString(", ")}" else "Trip $startDate ~ $endDate"
 

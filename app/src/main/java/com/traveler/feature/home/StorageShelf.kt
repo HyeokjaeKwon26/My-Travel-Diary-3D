@@ -66,7 +66,9 @@ private fun usage(c: Context): Usage {
     val tasks by TravelTasks.state.collectAsState()
     var revision by remember { mutableIntStateOf(0) }
     var clearing by remember { mutableStateOf(false) }
-    val usage by produceState<Usage?>(null,revision) { value = withContext(Dispatchers.IO) { usage(c) } }
+    val usage by androidx.compose.runtime.key(revision) {
+        produceState<Usage?>(null,revision) { value = withContext(Dispatchers.IO) { usage(c) } }
+    }
     var deleting by remember { mutableStateOf<File?>(null) }
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }

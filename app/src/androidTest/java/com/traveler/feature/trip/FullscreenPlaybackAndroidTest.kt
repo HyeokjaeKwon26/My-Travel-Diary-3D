@@ -89,6 +89,11 @@ class FullscreenPlaybackAndroidTest {
             compose.onNodeWithContentDescription("Fullscreen").assertIsDisplayed()
             assertEquals(paused,progress(),.00001f)
             compose.onNodeWithContentDescription("Play").assertIsDisplayed()
+            // A second Back closes playback, leaving the original diary mounted.
+            compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            compose.mainClock.advanceTimeBy(500)
+            compose.onNodeWithContentDescription("Start Playback").assertIsDisplayed()
+            compose.onNodeWithTag("playback-seek").assertDoesNotExist()
         } finally {
             device.setOrientationNatural();device.unfreezeRotation()
             prefs.edit().putBoolean("internetMaps",priorMaps).commit()

@@ -39,7 +39,7 @@ internal fun TravelStoryTimeline.jumpTo(index:Int):Float {
     val episode=episodes.getOrNull(index) ?: return 0f
     val span=totalStoryDurationSeconds.coerceAtLeast(.001f)
     val start=progressFor(episode.stableId,episode.startTimestampEpochMs)
-    return (start+episode.durationStorySeconds*.30f/span).coerceIn(0f,1f)
+    return (start+minOf(.016f, episode.durationStorySeconds * .1f)/span).coerceIn(0f,1f)
 }
 
 /** A north-up route diagram. Each leg is drawn independently; no false line across a gap. */
@@ -98,7 +98,7 @@ internal fun TravelStoryTimeline.jumpTo(index:Int):Float {
     }
     val day=chapter.days.getOrNull(state.episodeIndex) ?: if(state.isEndCardActive) chapter.days.lastOrNull() else chapter.days.firstOrNull()
     var single by remember { mutableStateOf(day!=null) }
-    val visible=remember(t,single) { t.episodes.indices.filter { !single || chapter.days[it]==day } }
+    val visible=remember(t,single,day,chapter) { t.episodes.indices.filter { !single || chapter.days[it]==day } }
     val photos=remember(t){t.photoMoments.groupBy { it.parentEpisodeIndex }}
     Dialog(onDismissRequest=close,properties=DialogProperties(usePlatformDefaultWidth=false)) {
         Surface(Modifier.safeDrawingPadding().padding(14.dp).widthIn(max=540.dp).fillMaxWidth()

@@ -113,7 +113,7 @@ class TripCardAndroidTest {
         compose.onNodeWithText("방문 기록 12회").assertIsDisplayed()
         compose.onNodeWithText("대표 장소: Place 1 · Place 2 · Place 3 외 9곳").assertIsDisplayed()
         val card = compose.onNodeWithTag("trip-card-layout").fetchSemanticsNode().boundsInRoot
-        val badges = listOf("12584.5 km", "3267 photos", "방문 기록 12회").map {
+        val badges = listOf("12584.5 km", "사진·영상 3267개", "방문 기록 12회").map {
             compose.onNodeWithText(it, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         }
         badges.forEach { assertTrue(card.contains(it.topLeft)); assertTrue(card.contains(it.bottomRight)) }

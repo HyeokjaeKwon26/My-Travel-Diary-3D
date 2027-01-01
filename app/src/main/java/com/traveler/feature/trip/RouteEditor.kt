@@ -43,23 +43,25 @@ import kotlinx.coroutines.launch
             rows.forEach { (date, visits) ->
                 if (visits.isNotEmpty()) {
                     item { HorizontalDivider(); Text(date,style=MaterialTheme.typography.titleSmall) }
+                    val byId = visits.associateBy { it.id }
                     var previous:Visit?=null
                     for (stop in visits) {
                         val id=stop.id
                         val prev=previous
                         val hidden=id in draft.hidden
-                        val merge=prev!=null && draft.merged[id]==prev.id && !hidden
+                        val target = draft.merged[id]?.let(byId::get)?.takeUnless { it.id in draft.hidden }
+                        val merge = target != null && !hidden
                         if (!hidden && !merge) previous=stop
                         item {
                             Text(stop.placeName ?: "방문지",style=MaterialTheme.typography.titleMedium)
                             Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                                 FilterChip(!hidden && !merge, { draft=draft.copy(hidden=draft.hidden-id,merged=draft.merged-id) },{Text("표시")})
                                 FilterChip(hidden,{ draft=draft.copy(hidden=draft.hidden+id,merged=draft.merged.filter { it.key!=id && it.value!=id }) },{Text("숨김")})
-                                if (prev!=null) FilterChip(merge,{
+                                if (prev!=null) FilterChip(merge && target == prev,{
                                     draft=draft.copy(hidden=draft.hidden-id,merged=draft.merged.mapValues { if(it.value==id) prev.id else it.value } + (id to prev.id))
                                 },{ Text("앞과 합치기") })
                             }
-                            if (merge) Text("↳ "+(prev?.placeName ?: "앞 방문지"),color=MaterialTheme.colorScheme.primary)
+                            if (merge) Text("↳ "+(target?.placeName ?: "앞 방문지"),color=MaterialTheme.colorScheme.primary)
                         }
                     }
                 }

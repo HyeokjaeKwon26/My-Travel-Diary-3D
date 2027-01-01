@@ -54,7 +54,14 @@ class JourneyAudioAndroidTest {
             compose.onNodeWithContentDescription(label).performClick()
             compose.mainClock.advanceTimeBy(320)
         }
-        fun sound(active: Boolean) { compose.waitUntil(4000) { manager.isMusicActive == active } }
+        // The 3D surface reports its first frame asynchronously. With autoAdvance
+        // off, Compose cannot deliver sceneReady to the playback effect by itself.
+        fun sound(active: Boolean) {
+            compose.waitUntil(4000) {
+                compose.mainClock.advanceTimeByFrame()
+                manager.isMusicActive == active
+            }
+        }
         sound(false)
         tap("Start Playback")
         sound(true)

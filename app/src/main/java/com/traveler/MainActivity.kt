@@ -76,7 +76,7 @@ fun TravelerAppNavigation(
                     navController.navigate("trip_detail/${android.net.Uri.encode(tripId)}?chapter=${android.net.Uri.encode(day)}")
                 },
                 onNavigateToNewTrip = { navController.navigate("import") },
-                onNavigateToTripDetail = { tripId -> navController.navigate("trip_detail/$tripId") }
+                onNavigateToTripDetail = { tripId -> navController.navigate("trip_detail/${android.net.Uri.encode(tripId)}") }
             )
         }
 
@@ -85,7 +85,7 @@ fun TravelerAppNavigation(
                 viewModel = importViewModel,
                 onNavigateBack = { navController.popBackStack() },
                 onNavigateToTripDetail = { tripId ->
-                    navController.navigate("trip_detail/$tripId") {
+                    navController.navigate("trip_detail/${android.net.Uri.encode(tripId)}") {
                         popUpTo("home")
                     }
                 }

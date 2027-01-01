@@ -15,5 +15,6 @@ data class TravelMapRenderModel(
     val hasExplicitCut: Boolean = false
 ) {
     // Rendering cache, never part of trip identity or persisted data.
+    internal val preparationNote = kotlinx.coroutines.flow.MutableStateFlow("")
     @Volatile internal var regionalNames: com.traveler.feature.map.RegionalNames? = null
 }

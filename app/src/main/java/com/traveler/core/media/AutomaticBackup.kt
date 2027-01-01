@@ -62,7 +62,7 @@ internal object AutomaticBackup {
         return checkNotNull(find()).also { check(Docs.getDocumentId(it) == Docs.getDocumentId(created)) }
     }
 
-    private fun persistentGrant(c: Context, tree: Uri) = c.contentResolver.persistedUriPermissions.any {
+    internal fun persistentGrant(c: Context, tree: Uri) = c.contentResolver.persistedUriPermissions.any {
         it.uri == tree && it.isReadPermission && it.isWritePermission
     }
 

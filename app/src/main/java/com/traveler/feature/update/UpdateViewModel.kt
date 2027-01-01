@@ -57,7 +57,7 @@ class UpdateViewModel @JvmOverloads constructor(application: Application, privat
                     mutable.update { it.copy(visible = true, release = pending, ready = true, message = "받아 둔 업데이트가 있습니다. 설치 버튼을 눌러 계속하세요.") }
                 } else {
                     val result = updater.check(BuildConfig.VERSION_NAME.contains('-'))
-                    prefetch = automatic && result.available != null && mutable.value.autoDownloadWifi && onWifi()
+                    prefetch = automatic && result.available != null && mutable.value.automatic && mutable.value.autoDownloadWifi && onWifi()
                     mutable.update { it.copy(visible = it.visible || result.available != null, release = result.available, ready = false,
                         message = when {
                             result.available != null -> "새 버전을 사용할 수 있습니다. 다운로드는 버튼을 눌렀을 때 시작합니다."
@@ -67,9 +67,9 @@ class UpdateViewModel @JvmOverloads constructor(application: Application, privat
                         }) }
                 }
             } catch (e: CancellationException) { mutable.update { it.copy(message = "확인을 취소했습니다. 다시 시도할 수 있습니다.") }; throw e }
-            catch (e: Exception) { mutable.update { it.copy(message = e.message ?: "네트워크 연결을 확인한 뒤 다시 시도하세요.") } }
+            catch (e: Exception) { mutable.update { it.copy(message = updateMessage(e, "네트워크 연결을 확인한 뒤 다시 시도하세요.")) } }
             finally { mutable.update { it.copy(busy = false) } }
-            if (prefetch && mutable.value.autoDownloadWifi) beginDownload(wifiOnly = true)
+            if (prefetch && mutable.value.automatic && mutable.value.autoDownloadWifi) beginDownload(wifiOnly = true)
         }
     }
 
@@ -88,13 +88,13 @@ class UpdateViewModel @JvmOverloads constructor(application: Application, privat
                     AppUpdater(getApplication()) { uri -> network.openConnection(uri.toURL()) as java.net.HttpURLConnection }
                 } else updater
                 downloadClient.download(release) { done, total ->
-                    check(!wifiOnly || (mutable.value.autoDownloadWifi && onWifi())) { "Wi-Fi 자동 받기가 중단됐습니다. Wi-Fi 연결과 설정을 확인한 뒤 다시 다운로드하세요." }
+                    check(!wifiOnly || (mutable.value.automatic && mutable.value.autoDownloadWifi && onWifi())) { "Wi-Fi 자동 받기가 중단됐습니다. Wi-Fi 연결과 설정을 확인한 뒤 다시 다운로드하세요." }
                     mutable.update { it.copy(progress = done.toFloat() / total) }
                 }
                 mutable.update { it.copy(ready = true, message = "파일과 서명을 확인했습니다. 설치를 눌러 Android 확인 화면으로 이동하세요.") }
             } catch (e: CancellationException) {
                 mutable.update { it.copy(message = "다운로드를 취소했습니다. 다시 시도할 수 있습니다.") }; throw e
-            } catch (e: Exception) { mutable.update { it.copy(message = e.message ?: "다운로드하지 못했습니다. 다시 시도하세요.") } }
+            } catch (e: Exception) { mutable.update { it.copy(message = updateMessage(e, "다운로드하지 못했습니다. 다시 시도하세요.")) } }
             finally { mutable.update { it.copy(busy = false, downloading = false) } }
         }
     }
@@ -109,7 +109,7 @@ class UpdateViewModel @JvmOverloads constructor(application: Application, privat
                 open(updater.installerIntent(file))
                 mutable.update { it.copy(message = "Android 설치 화면에서 업데이트를 확인하세요. 설치를 취소했다면 다시 설치를 누를 수 있습니다.") }
             } catch (e: CancellationException) { mutable.update { it.copy(message = "확인을 취소했습니다. 다시 시도할 수 있습니다.") }; throw e }
-            catch (e: Exception) { mutable.update { it.copy(ready = false, message = e.message ?: "설치 화면을 열 수 없습니다. 다시 다운로드하세요.") } }
+            catch (e: Exception) { mutable.update { it.copy(ready = false, message = updateMessage(e, "설치 화면을 열 수 없습니다. 다시 다운로드하세요.")) } }
             finally { mutable.update { it.copy(busy = false) } }
         }
     }
@@ -117,4 +117,15 @@ class UpdateViewModel @JvmOverloads constructor(application: Application, privat
     fun permissionDenied() { mutable.update { it.copy(message = "업데이트 설치에는 이 앱의 ‘알 수 없는 앱 설치’ 허용이 필요합니다. 기존 앱은 그대로 유지됩니다.") } }
     fun cancel() { work?.cancel() }
     fun close() { if (!mutable.value.busy) mutable.update { it.copy(visible = false) } }
+}
+
+/** Never display transport messages, local paths or exception names in the update dialog. */
+internal fun updateMessage(error: Exception, fallback: String): String = when (error) {
+    is java.net.UnknownHostException, is java.net.ConnectException ->
+        "업데이트 서버에 연결할 수 없습니다. 인터넷 연결을 확인한 뒤 다시 시도하세요."
+    is java.net.SocketTimeoutException -> "서버 응답이 늦어지고 있습니다. 잠시 후 다시 시도하세요."
+    is javax.net.ssl.SSLException -> "안전한 연결을 확인하지 못했습니다. 네트워크와 기기 시각을 확인하세요."
+    is IllegalStateException, is IllegalArgumentException ->
+        error.message?.takeIf { msg -> msg.any { it in '가'..'힣' } && '/' !in msg } ?: fallback
+    else -> fallback
 }

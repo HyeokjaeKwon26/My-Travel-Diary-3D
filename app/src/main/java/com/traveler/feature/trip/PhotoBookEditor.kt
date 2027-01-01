@@ -41,7 +41,7 @@ internal fun PhotoBookEditor(book: PhotoBook, chapter: BookChapter,
     var picker by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
-    var confirmExit by remember { mutableStateOf(false) }
+    var confirmExit by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val edit = ChapterEdit(heading.trim(), note.trim(), if (manual) picks.toList() else null)
     val changed = edit != chapter.edit || title.trim() != initial.title || cover != initial.coverId

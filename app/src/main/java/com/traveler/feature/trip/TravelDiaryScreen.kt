@@ -81,8 +81,8 @@ fun TravelDiaryScreen(
     var fullscreen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val migrationContext = androidx.compose.ui.platform.LocalContext.current
     val migrationPrefs = remember { migrationContext.getSharedPreferences("migration", 0) }
-    var showMediaStorage by remember(tripId) { mutableStateOf(migrationPrefs.getString("pendingTrip", null) == tripId) }
-    var showRefreshConfirmation by remember { mutableStateOf(false) }
+    var showMediaStorage by androidx.compose.runtime.saveable.rememberSaveable(tripId) { mutableStateOf(migrationPrefs.getString("pendingTrip", null) == tripId) }
+    var showRefreshConfirmation by androidx.compose.runtime.saveable.rememberSaveable(tripId) { mutableStateOf(false) }
     androidx.activity.compose.BackHandler(fullscreen) { fullscreen = false }
     com.traveler.feature.map.PlaybackFullscreenEffect(fullscreen)
     var showMapOptions by remember { mutableStateOf(false) }
@@ -121,7 +121,8 @@ fun TravelDiaryScreen(
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
+                    val back = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current
+                    IconButton(onClick = { back?.onBackPressedDispatcher?.onBackPressed() ?: onNavigateBack() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
@@ -1113,7 +1114,7 @@ private fun EditTransportDialog(
     onSelectMode: (TransportMode, Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var shared by remember { mutableStateOf(false) }
+    var shared by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("이동 수단 변경") },
@@ -1154,8 +1155,8 @@ private fun EditVisitDialog(
     onSave: (String, Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var text by remember { mutableStateOf(currentName) }
-    var shared by remember { mutableStateOf(false) }
+    var text by androidx.compose.runtime.saveable.rememberSaveable(currentName) { mutableStateOf(currentName) }
+    var shared by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,

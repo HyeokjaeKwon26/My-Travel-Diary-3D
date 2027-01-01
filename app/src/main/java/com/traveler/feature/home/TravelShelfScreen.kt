@@ -67,11 +67,13 @@ internal fun TravelShelfScreen(viewModel: HomeViewModel, trips: List<Trip>,
     var submitted by remember { mutableIntStateOf(0) }
     val term = appliedSearch(query, index?.days?.size ?: 0, Triple(year,filter,submitted))
     val interpretation = remember(term,today) { MemoryQuery(term,today).interpretation.distinct() }
-    val results by produceState(emptyList<ShelfDay>(), index, term, year, filter, today) {
-        val catalog = index
-        value = withContext(Dispatchers.Default) {
-            com.traveler.core.diagnostics.SessionMetrics.measure(com.traveler.core.diagnostics.Operation.SEARCH) {
-                catalog?.search(term, year, filter,today).orEmpty()
+    val results by androidx.compose.runtime.key(index, term, year, filter, today) {
+        produceState(emptyList<ShelfDay>(), index, term, year, filter, today) {
+            val catalog = index
+            value = withContext(Dispatchers.Default) {
+                com.traveler.core.diagnostics.SessionMetrics.measure(com.traveler.core.diagnostics.Operation.SEARCH) {
+                    catalog?.search(term, year, filter,today).orEmpty()
+                }
             }
         }
     }

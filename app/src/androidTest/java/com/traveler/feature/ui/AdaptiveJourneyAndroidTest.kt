@@ -37,11 +37,15 @@ class AdaptiveJourneyAndroidTest {
     }
     @Test fun datesArePickedFromCalendar() {
         compose.onNodeWithContentDescription("New Trip",useUnmergedTree=true).performClick()
-        compose.onNodeWithText("Select dates",substring=true).performScrollTo().performClick()
-        compose.onNodeWithText("Select travel dates").assertIsDisplayed()
+        // New Trip opens on Photos. Only the Timeline method has a date range.
+        compose.onNodeWithText("타임라인").performClick()
+        compose.onNodeWithText("타임라인 JSON 선택").assertExists()
+        compose.onNodeWithText("일 · 날짜 선택",substring=true).performScrollTo().performClick()
+        compose.onNodeWithText("여행 날짜 선택").assertIsDisplayed()
         device.takeScreenshot(File(context.getExternalFilesDir(null),"rc5-calendar.png"))
-        compose.onNodeWithText("Use dates").performClick()
-        compose.onNodeWithText("Select dates",substring=true).assertExists()
+        compose.onNodeWithText("날짜 적용").assertIsEnabled().performClick()
+        compose.onNodeWithText("여행 날짜 선택").assertDoesNotExist()
+        compose.onNodeWithText("일 · 날짜 선택",substring=true).assertExists()
     }
     @Test fun landscapeExportAndLocalPhotoAnalysis() = runBlocking {
         val original=CanyonDemo.trip()

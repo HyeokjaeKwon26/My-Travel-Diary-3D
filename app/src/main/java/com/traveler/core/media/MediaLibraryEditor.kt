@@ -21,7 +21,7 @@ import java.time.LocalDate
 
 object MediaLibraryEditor {
     private val edits = Mutex()
-    private const val MAX_BATCH = 500
+    internal const val MAX_BATCH = 500
 
     private suspend fun TravelerDatabase.editable(c: Context, id: String, day: String?): TripEntity {
         val trip = tripDao().getTripById(id)

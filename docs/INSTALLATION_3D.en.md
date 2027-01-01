@@ -2,6 +2,15 @@
 
 [Download 12.0.1 for Android 8.0 or later](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v12.0.1/My-Travel-Diary-3D-12.0.1-universal.apk) · [Screenshots](../README.en.md) · [한국어](INSTALLATION_3D.md)
 
+## What's new in 19.0.1
+
+- **Return to the same diary.** Press Back once during inline playback to end the replay. From the photo editor, Back returns to photo storage.
+- **Pick photos in several passes.** Choose more files from a different folder without losing your first selection. The app removes duplicates and refreshes the count when it finishes saving local copies.
+- **Set the frame and quality first.** Portrait and landscape stay in place while the app calculates the duration and estimated file size.
+- **Keep the right leg of a round trip.** When two points are equally close to a stop, the app uses the timing of the visit to split the route. Timeline review also protects manual edits.
+
+Keep the existing 3D app installed. Open it online with startup checks enabled, or tap **업데이트 확인** in the library to check manually.
+
 ## Review a saved route in 19.0.0
 
 - **Review a saved route.** In the diary, choose **경로·사진 관리 → 타임라인 다시 분석** and open the original Timeline JSON. Compare distances and travel modes before you tap **경로 적용**. Use **분석 전 경로로 되돌리기** in the same menu to restore the previous route.

@@ -63,8 +63,13 @@ class ImportTripViewModel(application: Application) : AndroidViewModel(applicati
         if (importJob?.isActive == true) _uiState.value = ImportUiState.Loading(progress.stage, progress, startedMs)
     }
     fun cancelImport() {
-        importJob?.cancel()
-        _uiState.value = ImportUiState.Idle
+        val job = importJob?.takeIf { it.isActive } ?: return
+        job.cancel()
+        _uiState.value = ImportUiState.Loading("가져오기 취소 중…", startedMs = startedMs)
+        viewModelScope.launch {
+            job.join()
+            if (importJob === job) _uiState.value = ImportUiState.Idle
+        }
     }
 
     suspend fun renameTrip(id: String, title: String, subtitle: String?, english: Boolean) {
@@ -78,7 +83,7 @@ class ImportTripViewModel(application: Application) : AndroidViewModel(applicati
             try {
                 _uiState.value = ImportUiState.Loading("사진 읽는 중")
                 val trip = PhotoJourney.save(getApplication(), tripRepository, uris, fallback, title, localTime) {
-                    _uiState.value = ImportUiState.Loading(it, startedMs = startedMs)
+                    if (importJob?.isActive == true) _uiState.value = ImportUiState.Loading(it, startedMs = startedMs)
                 }
                 refine(trip)
                 _uiState.value = ImportUiState.Success(trip.id, trip)
@@ -100,17 +105,18 @@ class ImportTripViewModel(application: Application) : AndroidViewModel(applicati
             _uiState.value = ImportUiState.Loading("Reading and parsing Timeline JSON...")
             try {
                 val context = getApplication<Application>()
-                val stream = context.contentResolver.openInputStream(uri)
-                    ?: throw IllegalArgumentException("Cannot open selected file stream")
-
-                val trip = stream.use { s ->
-                    createTripUseCase.execute(
-                        timelineStream = s,
-                        startDate = startDate,
-                        endDate = endDate,
-                        customTitle = customTitle,
-                        onWorkProgress = ::updateProgress
-                    )
+                val trip = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val stream = context.contentResolver.openInputStream(uri)
+                        ?: throw IllegalArgumentException("파일을 열 수 없습니다. 다시 선택해 주세요.")
+                    stream.use { s ->
+                        createTripUseCase.execute(
+                            timelineStream = s,
+                            startDate = startDate,
+                            endDate = endDate,
+                            customTitle = customTitle,
+                            onWorkProgress = ::updateProgress
+                        )
+                    }
                 }
 
                 refine(trip)

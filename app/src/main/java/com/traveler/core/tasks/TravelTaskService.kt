@@ -194,20 +194,9 @@ class TravelTaskService : Service() {
                 val preview = File(cacheDir, "exports/exhibitions/$cacheId/여행-사진전.html")
                 check(preview.isFile) { "미리보기 보관 기간이 끝났습니다. 사진전을 다시 열어 저장하세요." }
                 currentCoroutineContext().ensureActive()
-                contentResolver.openOutputStream(Uri.parse(task.destination), "wt")?.use { output ->
-                    preview.inputStream().use { input ->
-                        val buffer = ByteArray(65536)
-                        var total = 0L
-                        while (true) {
-                            currentCoroutineContext().ensureActive()
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            output.write(buffer, 0, count)
-                            total += count
-                            progress(task.id, total.toFloat() / preview.length().coerceAtLeast(1L), "사진전 저장 중")
-                        }
-                    }
-                } ?: error("선택한 위치에 사진전을 쓸 수 없습니다.")
+                writeExhibition(contentResolver, Uri.parse(task.destination), preview) { fraction ->
+                    progress(task.id, fraction, "사진전 저장 중")
+                }
                 withContext(NonCancellable) { done(task, id, task.destination) }
             }
             "PHOTO_BOOK" -> {

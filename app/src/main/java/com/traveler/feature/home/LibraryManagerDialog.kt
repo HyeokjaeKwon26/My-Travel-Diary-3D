@@ -103,13 +103,35 @@ import java.util.Date
             }){Text("복원")}})
     }
     val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isNotEmpty()) scope.launch {
-            busy = true; message = "백업 내용을 확인하고 있습니다. 큰 파일은 시간이 걸릴 수 있습니다."; previews = emptyList()
+        if (uris.size > 50) {
+            message = "한 번에 최대 50개를 선택하세요. 기존 선택은 유지됩니다."
+        } else if (uris.isNotEmpty()) scope.launch {
+            busy = true
+            message = "백업 내용을 확인하고 있습니다. 큰 파일은 시간이 걸릴 수 있습니다."
             try {
-                require(uris.size <= 50) { "한 번에 최대 50개를 선택하세요." }
-                previews = uris.map { uri -> BackupCatalog.retain(context, uri); BackupCatalog.preview(context, uri, all) }
-                restoreSelected = previews.filterNot { it.similar || BackupCatalog.recordedImport(context, it.digest) != null }.map { it.uri }.toSet()
-                message = "복원할 여행을 확인하세요. JSON은 사진 원본을 포함하지 않습니다. 중복 표시된 항목을 선택하면 새 여행으로 복원합니다."
+                val filesToCheck = uris.distinct()
+                val valid = withContext(Dispatchers.IO) {
+                    filesToCheck.mapNotNull { uri ->
+                        try {
+                            BackupCatalog.retain(context, uri)
+                            BackupCatalog.preview(context, uri, all)
+                        } catch (e: CancellationException) { throw e }
+                        catch (_: Exception) { null }
+                    }
+                }
+                if (valid.isEmpty()) {
+                    message = "선택한 백업을 읽을 수 없습니다. 파일과 권한을 확인하세요." +
+                        if (previews.isEmpty()) "" else " 이전 복원 후보를 유지합니다."
+                } else {
+                    val choices = valid.distinctBy { it.digest }.filterNot {
+                        it.similar || BackupCatalog.recordedImport(context, it.digest) != null
+                    }.map { it.uri }.toSet()
+                    previews = valid
+                    restoreSelected = if (valid.size == filesToCheck.size) choices else emptySet()
+                    val skipped = filesToCheck.size - valid.size
+                    message = if (skipped > 0) "읽지 못한 파일 ${skipped}개를 제외했습니다. 검사된 여행 ${valid.size}개 중 복원할 항목을 직접 선택하세요."
+                        else "복원할 여행을 확인하세요. JSON은 사진 원본을 포함하지 않습니다. 중복 표시된 항목을 선택하면 새 여행으로 복원합니다."
+                }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { message = "백업을 읽을 수 없습니다. 파일이 손상됐거나 접근할 수 없습니다. 원본 ZIP 또는 JSON을 다시 선택하세요." }
             finally { busy = false }
@@ -147,7 +169,7 @@ import java.util.Date
                     FlowRow { TextButton(onClick = { selected = all.filterNot { it.id in trash }.map { it.id }.toSet() }) { Text("전체 선택") }; TextButton(onClick = { selected = emptySet() }) { Text("해제") } }
                     Text("저장 시 검증한 파일도 옮기거나 삭제하면 복원할 수 없습니다. 아래 검사는 최근 백업과 사진 원본을 다시 읽습니다. 클라우드 파일은 데이터가 사용될 수 있습니다.",
                         style=MaterialTheme.typography.bodySmall)
-                    TextButton(enabled = !busy && all.isNotEmpty(), onClick = {
+                    TextButton(enabled = !busy && all.any { it.id !in trash }, onClick = {
                         busy = true
                         checks = emptyMap()
                         verifying = scope.launch {

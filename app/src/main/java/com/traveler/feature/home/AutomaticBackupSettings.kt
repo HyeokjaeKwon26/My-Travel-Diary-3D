@@ -31,6 +31,19 @@ import java.util.Date
         onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
     val root = config["folder"] as? String
+    val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
+    var granted by remember(root) { mutableStateOf<Boolean?>(null) }
+    DisposableEffect(lifecycle, root) {
+        fun refresh() {
+            granted = root != null && runCatching { AutomaticBackup.persistentGrant(c, Uri.parse(root)) }.getOrDefault(false)
+        }
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) refresh()
+        }
+        lifecycle.addObserver(observer)
+        refresh()
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     val progress by AutomaticBackup.progress.collectAsState()
     var open by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -47,22 +60,30 @@ import java.util.Date
         }
     }
     OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
-        Text(if (root == null) "자동 백업 설정" else progress ?: "자동 백업 · 켜짐")
+        Text(when {
+            root == null -> "자동 백업 설정"
+            granted == false -> "자동 백업 · 폴더 권한 필요"
+            granted == null -> "자동 백업 확인 중"
+            else -> progress ?: "자동 백업 · 켜짐"
+        })
     }
     if (!open) return
     AlertDialog(onDismissRequest = { if (!busy) open = false }, title = { Text("자동 백업") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (root != null) {
-                    Text(progress ?: (config["status"] as? String).orEmpty(), style = MaterialTheme.typography.titleSmall)
+                    Text(if (granted == false) "저장 폴더에 접근할 수 없습니다. 폴더를 다시 선택하세요." else progress ?: (config["status"] as? String).orEmpty(), style = MaterialTheme.typography.titleSmall)
                     (config["last"] as? Long)?.let { Text("마지막 확인 · " + DateFormat.getDateTimeInstance().format(Date(it))) }
-                    Text("저장 위치 · " + android.provider.DocumentsContract.getDocumentId(Uri.parse(root)),
+                    Text("저장 위치 · " + runCatching {
+                        val tree = Uri.parse(root)
+                        "${tree.authority} · ${android.provider.DocumentsContract.getTreeDocumentId(tree)}"
+                    }.getOrDefault("폴더를 다시 선택하세요"),
                         style = MaterialTheme.typography.bodySmall)
-                    Button(enabled = !busy && progress == null, onClick = {
+                    Button(enabled = !busy && granted == true && progress == null, onClick = {
                         error = ""
                         runCatching { AutomaticBackup.now(c) }.onFailure { error = "요청을 등록하지 못했습니다." }
                     }) { Text("지금 백업 요청") }
-                    TextButton(enabled = !busy, onClick = { open = false; onBrowse(Uri.parse(root)) }) {
+                    TextButton(enabled = !busy && granted == true, onClick = { open = false; onBrowse(Uri.parse(root)) }) {
                         Text("자동 백업 목록과 복원 보기")
                     }
                     HorizontalDivider()

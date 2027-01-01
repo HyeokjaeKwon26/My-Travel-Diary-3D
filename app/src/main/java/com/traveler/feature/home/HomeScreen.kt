@@ -113,7 +113,7 @@ fun HomeScreen(
             if (tripToDelete != null) {
                 AlertDialog(
                     onDismissRequest = { tripPendingDelete = null },
-                    title = { Text("‘${tripToDelete.title}’ 여행을 휴지통에 넣을까요?") },
+                    title = { Text("‘${copyTitle(tripToDelete)}’ 여행을 휴지통에 넣을까요?") },
                     text = {
                         Text("휴지통으로 이동합니다. 여행과 앱 보관 사진은 유지되며 백업·복원·휴지통 화면에서 되살릴 수 있습니다.")
                     },

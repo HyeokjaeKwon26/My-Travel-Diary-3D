@@ -23,6 +23,8 @@ import java.time.LocalDate
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.withLock
+import com.traveler.core.database.entity.MemoryCommit
 import kotlinx.serialization.*
 import kotlinx.serialization.json.Json
 import kotlin.math.abs
@@ -50,7 +52,8 @@ internal object TimelineRepair {
         val result=linkedMapOf<String,List<MovementSegmentEntity>>()
         for(row in old) {
             if(row.isUserOverride || row.userOverrideTransportMode!=null ||
-                row.rawPointsJson.contains("MANUAL_USER") || row.sourceId.startsWith("bridge_")) continue
+                row.rawPointsJson.contains("MANUAL_USER") || row.polylineJson.contains("MANUAL_USER") ||
+                row.sourceId.startsWith("bridge_")) continue
             val parts=mutableListOf<MovementSegment>()
             var time=row.startTimestampEpochMs
             while(time<row.endTimestampEpochMs && parts.size<8) {
@@ -152,16 +155,31 @@ internal object TimelineRepair {
                     if(tmp!=null)GZIPOutputStream(tmp.outputStream()).bufferedWriter().use {
                         it.write(json.encodeToString(Backup(id,trip.createdAtEpochMs,trip.totalDistanceMeters,old,stamp(next))))
                     }
-                    db.withTransaction {
-                        available()
-                        check(before==revision()) { "여행이 변경됐습니다. 다시 비교하세요." }
-                        legs.deleteSegmentsForTrip(id)
-                        legs.insertSegments(next)
-                        check(dao.updateDistance(id,distance)==1)
-                        dao.recordChange(id,if(tmp!=null)"타임라인 경로 다시 분석" else "이전 경로 복원")
-                        if(tmp!=null)Files.move(tmp.toPath(),target.toPath(),StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE)
+                    TripMediaFiles.lock.withLock {
+                        currentCoroutineContext().ensureActive()
+                        withContext(NonCancellable) {
+                            val journal = MemoryRecovery(dir, TripMediaFiles.hash(id) + ".route")
+                            journal.stage()
+                            try {
+                                db.withTransaction {
+                                    available()
+                                    check(before == revision()) { "여행이 변경됐습니다. 다시 비교하세요." }
+                                    legs.deleteSegmentsForTrip(id)
+                                    legs.insertSegments(next)
+                                    check(dao.updateDistance(id, distance) == 1)
+                                    dao.recordChange(id, if (tmp != null) "타임라인 경로 다시 분석" else "이전 경로 복원")
+                                    if (tmp != null) Files.move(tmp.toPath(), target.toPath(),
+                                        StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+                                    else Files.deleteIfExists(target.toPath())
+                                    dao.commitMemory(MemoryCommit(journal.key, journal.token))
+                                }
+                            } catch (failure: Throwable) {
+                                journal.finish(false)
+                                throw failure
+                            }
+                            journal.finish(true)
+                        }
                     }
-                    if(tmp==null)target.delete()
                     LibraryIndex.changed(id)
                 } finally { tmp?.delete() }
                 Unit

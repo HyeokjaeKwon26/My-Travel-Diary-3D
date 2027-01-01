@@ -26,8 +26,11 @@ fun TripMediaDialog(trip: Trip, onDismiss: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var audit by remember { mutableStateOf<MediaMigration.Audit?>(null) }
     var page by remember { mutableStateOf(0) }
-    var editor by remember { mutableStateOf(false) }
-    if (editor) MediaEditorDialog(trip) { editor = false; onDismiss() }
+    var editor by androidx.compose.runtime.saveable.rememberSaveable(trip.id) { mutableStateOf(false) }
+    if (editor) {
+        MediaEditorDialog(trip) { editor = false }
+        return
+    }
     var selectedMedia by remember { mutableStateOf<com.traveler.core.model.MediaItem?>(null) }
     var selectedUri by remember { mutableStateOf<android.net.Uri?>(null) }
     suspend fun refresh() {
@@ -40,12 +43,19 @@ fun TripMediaDialog(trip: Trip, onDismiss: () -> Unit) {
             status = result.second
         }
     }
-    LaunchedEffect(trip.id) {
+    val tasks by com.traveler.core.tasks.TravelTasks.state.collectAsState()
+    val keep = tasks.firstOrNull { it.kind == "KEEP" && trip.id in it.trips }
+    val keeping = keep?.active == true
+    LaunchedEffect(trip.id, keep?.id, keeping) {
+        if (keeping) return@LaunchedEffect
         job = currentCoroutineContext()[Job]
         busy = true
         progress = "사진 연결을 확인하고 있습니다."
         try { refresh() }
-        catch (e: CancellationException) { throw e }
+        catch (e: CancellationException) {
+            if (audit == null) message = "연결 확인을 중지했습니다. ‘사진 연결 다시 확인’을 누르면 이어서 확인할 수 있습니다."
+            throw e
+        }
         catch (e: Exception) { message = e.message ?: "사진 연결 상태를 확인하지 못했습니다." }
         finally { withContext(NonCancellable + Dispatchers.Main.immediate) { busy = false; progress = "" } }
     }
@@ -69,7 +79,15 @@ fun TripMediaDialog(trip: Trip, onDismiss: () -> Unit) {
         }
     }
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        runTask { "사진 접근 권한을 확인했습니다. 아래 연결 상태를 확인하세요." }
+        grants ->
+        runTask {
+            when {
+                grants.isEmpty() || grants.none { it.value } -> "사진 접근이 허용되지 않았습니다. 설정에서 사진 권한을 확인하거나 파일을 직접 연결하세요."
+                grants[android.Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED] == true &&
+                    grants[android.Manifest.permission.READ_MEDIA_IMAGES] != true -> "선택한 사진만 접근할 수 있습니다. 누락된 파일을 확인하세요."
+                else -> "허용된 사진과 동영상을 확인했습니다. 연결 상태를 확인하세요."
+            }
+        }
     }
     val reconnect = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         selectedUri = uri
@@ -124,17 +142,18 @@ fun TripMediaDialog(trip: Trip, onDismiss: () -> Unit) {
                         }
                     }
                 }
-                TextButton(enabled = !busy, onClick = { runTask { "사진 연결 상태를 다시 확인했습니다." } }) { Text("사진 연결 다시 확인") }
+                TextButton(enabled = !busy && !keeping, onClick = { runTask { "사진 연결 상태를 다시 확인했습니다." } }) { Text("사진 연결 다시 확인") }
                 HorizontalDivider()
                 Text("여행에 연결된 사진·동영상을 앱에 복사하면 갤러리 원본을 삭제해도 볼 수 있습니다. 복사하지 않은 파일은 원본과 접근 권한이 필요합니다.")
                 status?.let { Text("앱에 보관: ${it.saved} / ${it.total}개 · ${android.text.format.Formatter.formatFileSize(context, it.bytes)}") }
                 Text("보관할 때 추가 저장 공간이 필요합니다. 여행이나 앱을 삭제하면 보관본도 삭제됩니다. 다른 기기로 옮기려면 사진 포함 백업을 별도로 저장하세요.")
-                OutlinedButton(enabled = !busy && audit?.missing?.isEmpty() == true && status?.let { it.saved < it.total } == true,
+                OutlinedButton(enabled = !busy && !keeping && audit?.missing?.isEmpty() == true && status?.let { it.saved < it.total } == true,
                     onClick = { runTask {
                         val result = TripMediaFiles.keep(context, trip) { done, total -> progress = "보관 중 · $done / $total" }
                         "${result.saved}개를 앱에 보관했습니다."
                     } }, modifier = Modifier.fillMaxWidth()) { Text("사진·동영상 모두 앱에 보관") }
-                TextButton(enabled = !busy && audit?.missing?.isEmpty() == true, onClick = {
+                if (keeping) Text(keep?.message.orEmpty().ifBlank { "사진을 보관하고 있습니다." })
+                TextButton(enabled = !busy && !keeping && audit?.missing?.isEmpty() == true && status?.let { it.saved < it.total } == true, onClick = {
                     runCatching { com.traveler.core.tasks.TravelTasks.enqueue(context, com.traveler.core.tasks.TravelTask(kind = "KEEP", label = "사진 백그라운드 보관", trips = listOf(trip.id))); message = "작업 목록에서 진행 상황을 확인하세요." }.onFailure { message = it.message ?: "작업을 시작하지 못했습니다." }
                 }) { Text("다른 화면에서도 계속 보관") }
                 HorizontalDivider()

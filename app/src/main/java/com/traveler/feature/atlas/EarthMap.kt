@@ -82,7 +82,7 @@ internal fun EarthMap(data: TravelArchive, globe: Boolean, selected: AtlasDay?, 
                         val step = if (globe) 120.0 else 360.0
                         camera = camera.move(pan.x*step/size.width,pan.y*step/size.width,scale.toDouble())
                     }
-                }.pointerInput(pins, globe) {
+                }.pointerInput(pins, globe, selected, data) {
                     detectTapGestures(onDoubleTap = { camera = camera.move(0.0,0.0,if (camera.zoom > 7) .125 else 2.0) }) { tap ->
                         val hits = pins.mapNotNull { (point,day) ->
                             current.xy(point,size.width.toFloat(),size.height.toFloat())?.let { day to (it-tap).getDistance() }

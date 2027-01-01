@@ -122,10 +122,11 @@ internal fun unmetered(c:Context):Boolean {
                     HorizontalDivider()
                     Text("여행 경로 상세 지도",style=MaterialTheme.typography.titleMedium)
                     val auto=autoEnabled(app)
-                    val status by preparationNote.collectAsState()
+                    val status by model.preparationNote.collectAsState()
                     Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
                         Text("Wi-Fi에서 정밀 지도 자동 저장",Modifier.weight(1f))
                         Switch(checked=auto, enabled=!offline || auto, onCheckedChange={
+                            model.preparationNote.value = ""
                             prefs.edit().putBoolean(CAMERA_WIFI,it).also { edit ->
                                 if(!it)edit.remove(LONG_WIFI)
                             }.apply()
@@ -170,11 +171,17 @@ internal fun unmetered(c:Context):Boolean {
                         }) { Text(if(confirmStreets) "동의하고 상세 지도 받기" else if(count>0) "상세 지도 이어받기 · ${keys.size-count}개" else "경로 상세 지도 저장 · ${keys.size}개") }
                     }
                     if(count>0 && running==null) {
-                        if(deleteStreets) Text("다른 여행과 함께 쓰는 구역도 삭제됩니다. 여행과 사진은 유지됩니다.")
+                        if(deleteStreets) Text("다른 여행과 함께 쓰는 구역도 삭제됩니다. 모든 여행의 Wi-Fi 정밀 지도 자동 저장과 긴 여행 이어받기가 꺼집니다. 여행과 사진은 유지됩니다.")
                         TextButton(onClick={
                             if(!deleteStreets) deleteStreets=true else {
                                 deleteStreets=false
-                                scope.launch { prefs.edit().putBoolean(CAMERA_WIFI,false).apply(); RoutePack.remove(app,keys);note="" }
+                                prefs.edit().putBoolean(CAMERA_WIFI,false).remove(LONG_WIFI).apply()
+                                model.preparationNote.value = ""
+                                scope.launch {
+                                    try { RoutePack.remove(app,keys); note="상세 지도를 삭제하고 자동 저장을 껐습니다." }
+                                    catch (e: CancellationException) { throw e }
+                                    catch (_: Exception) { note="자동 저장을 껐지만 일부 지도를 지우지 못했습니다." }
+                                }
                             }
                         }) { Text(if(deleteStreets) "상세 지도 삭제 확인" else "상세 지도 관리") }
                     }

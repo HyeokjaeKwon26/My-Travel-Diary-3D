@@ -62,9 +62,9 @@ internal fun TravelArchive.memoir(year:String?, byMonth:Boolean):Memoir {
     val summary=remember(data,monthly) { data.memoir(year,monthly) }
     var short by rememberSaveable(year) { mutableStateOf<String?>(null) }
     var month by rememberSaveable(year) { mutableStateOf<String?>(null) }
-    var note by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val draft=(if(monthly) month else short) ?: summary.draft
+    var note by remember(draft, monthly) { mutableStateOf("") }
     val save=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         if (uri!=null) scope.launch {
             busy=true
