@@ -334,6 +334,7 @@ fun TravelMapView(
                     renderer.chart=savedCoasts
                     renderer.art=artist
                     renderer.publicNames=baseNames
+                    (artist?.lettering ?: baseNames).sourceFootprint = sources.footprint
                     renderer.render(
                         canvas = drawContext.canvas.nativeCanvas,
                         width = width,

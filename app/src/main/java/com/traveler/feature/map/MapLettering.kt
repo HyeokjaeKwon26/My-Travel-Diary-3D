@@ -26,6 +26,8 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
     private val point = FloatArray(2)
     private val route=ScreenRouteIndex()
     private val signs=SignWindow()
+    var sourceFootprint: SourceFootprint? = null
+    private var lastSource: DiaryBox? = null
     var lineOfSight:((GeoPoint)->Boolean)?=null
     private data class Caption(val text:String,val bitmap:Bitmap,val rect:RectF,val x:Float,val y:Float)
     private var previous=ArrayList<Caption>(10)
@@ -156,6 +158,10 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
                center: GeoPoint, latRadius: Double, lonRadius: Double, film: Boolean, symbols: Boolean,
                project: (GeoPoint,FloatArray)->Boolean, draw: (Bitmap,RectF)->Unit, diary: DiaryJourney? = null) {
         // Hysteresis only within a prominence band, never displace a more important city.
+        // A previous offset may be stale after controls appear, hide or change height.
+        val source = sourceFootprint?.project(w, h, film)
+        if (source != lastSource) previous.clear()
+        lastSource = source
         val progress=state?.progress ?: -1f
         if (lastWidth!=w || lastHeight!=h || model.visits!==lastVisits ||
             progress<lastProgress || progress-lastProgress>.055f) {
@@ -192,12 +198,18 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
             if (project(p,point)) route.add(point[0],point[1]) else route.gap()
         }
         var self:RectF?=null
-        fun free(l: Float,t: Float,r: Float,b: Float): Boolean {
+        fun fits(l: Float,t: Float,r: Float,b: Float, tight: Boolean, checkSource: Boolean = true): Boolean {
             if (l<6*u || t<top*u || r>w-6*u || b>h-bottom*u) return false
-            boxes.set(l-4*u,t-3*u,r+4*u,b+3*u)
+            // In a narrow gap the other sprite already provides a halo. Relax only the
+            // extra vertical padding, never the control, actual sprite or route clearance.
+            val pad = if (tight) 0f else 3*u
+            boxes.set(l-4*u,t-pad,r+4*u,b+pad)
+            if (checkSource && source?.intersects(boxes.left, boxes.top, boxes.right, boxes.bottom) == true) return false
             for (other in occupied) if (other!==self && RectF.intersects(other,boxes)) return false
+            if (tight) boxes.set(l-4*u,t-3*u,r+4*u,b+3*u)
             return !route.intersects(boxes.left,boxes.top,boxes.right,boxes.bottom)
         }
+        fun free(l: Float,t: Float,r: Float,b: Float) = fits(l,t,r,b,false)
         fun place(text: String,kind: Kind,x: Float,y: Float,anchor:GeoPoint): Boolean {
             if (text in names || text.isBlank()) return false
             val stop=kind==Kind.STOP
@@ -205,29 +217,47 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
             val metrics = measure(label)
             val width = metrics.width * u
             val height = metrics.height * u
-            var left=if (stop) (x-width/2).coerceIn(6*u,max(6*u,w-width-6*u)) else x-7*u
-            var edge=if (stop) y-(if (symbols || state!=null) 42 else 11)*u-height else y-height*.5f
-            if (pins.isNotEmpty()) {
-                diaryCaption(x,y,width,height,w.toFloat(),u,stop,symbols,pins,::free) ?: return false
-            } else if (!free(left,edge,left+width,edge+height)) {
-                if (!stop) {
-                    if (state?.isOverflight == true || !alternateLabel(x,y,width,height,u,::free)) return false
-                    // The old dot is baked into the left of a town sprite. A moved
-                    // caption must not place a false settlement on the opposite side.
-                    if(kind==Kind.TOWN || kind==Kind.CAPITAL || kind==Kind.PEAK) label = Label(text, Kind.FLOATING)
-                } else {
-                edge=y+(if (state!=null) 38 else 11)*u
-                if (!free(left,edge,left+width,edge+height)) {
-                    // The incoming or outgoing leg can run right under the landmark.
-                    // Try both shoulders before giving up on a recorded destination.
-                    edge=y-height*.5f-(if (symbols) 16f else 0f)*u
-                    left=x+(if (state!=null) 41f else if (symbols) 23f else 10f)*u
-                    if (!free(left,edge,left+width,edge+height)) {
-                        left=x-(if (state!=null) 41f else if (symbols) 23f else 10f)*u-width
-                        if (!free(left,edge,left+width,edge+height)) return false
+            val left = if (stop) (x-width/2).coerceIn(6*u,max(6*u,w-width-6*u)) else x-7*u
+            val edge = if (stop) y-(if (symbols || state!=null) 42 else 11)*u-height else y-height*.5f
+            fun adjacent(l: Float, t: Float): Boolean {
+                if (source == null || !source.intersects(l-4*u,t-3*u,l+width+4*u,t+height+3*u)) return false
+                // The control must be the reason this candidate failed. Otherwise an
+                // off-screen stop can displace an already visible public place name.
+                if (stop && !fits(l,t,l+width,t+height,tight=false,checkSource=false)) return false
+                if (source.nearbyCaption(l,t,width,height,w.toFloat(),u) { a,b,c,d ->
+                    pins.none { it.intersects(a-4*u,b-3*u,c+4*u,d+3*u) } && free(a,b,c,d)
+                }) return true
+                // A second destination can fit between the previous flag and the button.
+                val shelf = source.top - height - u
+                return stop && abs(shelf-t) <= 54*u &&
+                    pins.none { it.intersects(l-4*u,shelf-3*u,l+width+4*u,shelf+height+3*u) } &&
+                    fits(l,shelf,l+width,shelf+height,true)
+            }
+            fun stopAt(l: Float, t: Float) = free(l,t,l+width,t+height) || adjacent(l,t)
+            val shifted = when {
+                pins.isNotEmpty() -> {
+                    if (adjacent(left,edge)) true else {
+                        diaryCaption(x,y,width,height,w.toFloat(),u,stop,symbols,pins,::free) ?: return false
+                        false
                     }
                 }
+                stop -> {
+                    val side = (if (state!=null) 41f else if (symbols) 23f else 10f)*u
+                    val mid = y-height*.5f-(if (symbols) 16f else 0f)*u
+                    // A route can force a destination to a shoulder. Check the button
+                    // again there, not just at the initial position above the anchor.
+                    if (!stopAt(left,edge) && !stopAt(left,y+(if (state!=null) 38 else 11)*u) &&
+                        !stopAt(x+side,mid) && !stopAt(x-side-width,mid)) return false
+                    false
+                }
+                free(left,edge,left+width,edge+height) -> false
+                adjacent(left,edge) -> true
+                state?.isOverflight != true && alternateLabel(x,y,width,height,u,::free) -> true
+                else -> return false
             }
+            // Do not move a town dot or peak symbol to a false coordinate.
+            if (shifted && (kind==Kind.TOWN || kind==Kind.CAPITAL || kind==Kind.PEAK)) {
+                label = Label(text, Kind.FLOATING)
             }
             if (lineOfSight?.invoke(anchor)==false) return false
             val rect=RectF(boxes)

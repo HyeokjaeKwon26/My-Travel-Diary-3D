@@ -10,6 +10,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextDecoration
@@ -20,6 +22,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 internal class MapSources {
     val streets = MutableStateFlow(false)
     var status by mutableStateOf("")
+    var footprint by mutableStateOf<SourceFootprint?>(null)
 }
 internal val LocalMapSources = staticCompositionLocalOf<MapSources?> { null }
 private const val osm = "https://www.openstreetmap.org/copyright"
@@ -30,7 +33,14 @@ internal fun MapSourceButton(sources: MapSources, modifier: Modifier, onOpen: ()
     var show by remember { mutableStateOf(false) }
     val uri = LocalUriHandler.current
     fun close() { show = false; onClose() }
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+    // Measure inside the alignment padding. Include the full touch target and any
+    // visible attribution, relative to the map, even when the diary itself scrolls.
+    Row(modifier.onGloballyPositioned { row ->
+        val map = row.parentLayoutCoordinates ?: return@onGloballyPositioned
+        val start = map.localPositionOf(row, Offset.Zero)
+        sources.footprint = SourceFootprint(map.size.width, map.size.height,
+            DiaryBox(start.x, start.y, start.x + row.size.width, start.y + row.size.height))
+    }, verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = { onOpen(); show = true },
             modifier = Modifier.size(48.dp).testTag("map-sources")) {
             Icon(Icons.Outlined.Info, "지도 정보", tint = Atlas.card,

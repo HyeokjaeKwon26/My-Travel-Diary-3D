@@ -702,6 +702,10 @@ class TravelMapRenderer(
             type.flat(canvas,viewport,renderModel,playbackState,film = false,symbols = false,diary = diary)
         } else {
             placedLabelBounds.clear()
+            // Unstyled live fallback when OpenGL is unavailable.
+            publicNames?.sourceFootprint?.project(width, height, film = false)?.let {
+                placedLabelBounds.add(RectF(it.left, it.top, it.right, it.bottom))
+            }
             placedCityLabels.clear()
             val prioritizedVisits = prepared.preparedVisits.sortedByDescending { it.priorityScore }
 

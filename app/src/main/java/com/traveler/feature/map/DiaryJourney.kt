@@ -92,7 +92,7 @@ internal class DiaryJourney(trip: Trip, private val position: ReadingPosition) {
             // The diary controls are Compose siblings, drawn over the map like the pins.
             add(DiaryBox(0f,0f,144*sx,54*sy))
             add(DiaryBox(width-142*sx,height-64*sy,width.toFloat(),height.toFloat()))
-            add(DiaryBox(0f,height-56*sy,56*sx,height.toFloat()))
+            // The source row is measured separately, even when no pins are visible.
         }
     }
 

@@ -24,6 +24,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
                        private val asyncMaps:Boolean=false,private val onMapReady:()->Unit={}) {
     // Set only by the offline encoder. Interactive map rendering keeps its own style.
     internal var sources: com.traveler.feature.map.MapSources? = null
+    internal var sourceFootprint: com.traveler.feature.map.SourceFootprint? = null
     private var previousStreets = false
     private val lighting=com.traveler.feature.video.LightTrack(scene.timeline)
     private var overviewStreets = false
@@ -746,7 +747,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
             if (theme.styled) drawSymbols(width,height,eye,car)
             if ((shot?.media ?: 0f) < .15f) traceMap("Diary3D.labels") {
                 val labels = placeLayer ?: GlLettering(context,theme,scene,streets.geo).also { placeLayer = it }
-                labels.render(width,height,center,distance,state,motion?.position,eye,matrix,filmExport,diary) { data ->
+                labels.render(width,height,center,distance,state,motion?.position,eye,matrix,filmExport,diary,sourceFootprint) { data ->
                     checkNotNull(stampPass).draw(data,4,GL.GL_TRIANGLE_STRIP)
                 }
                 GL.glBindTexture(GL.GL_TEXTURE_2D,texture)

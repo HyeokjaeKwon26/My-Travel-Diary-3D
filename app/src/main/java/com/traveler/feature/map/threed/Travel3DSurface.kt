@@ -69,6 +69,8 @@ fun Travel3DSurface(scene: SceneGeometry, frames: State<TravelPlaybackState>?, c
             bridge.ecology=ecology
             bridge.diary=diary
             bridge.sources=sources
+            // Observe layout changes even when GL is paused and renders on demand.
+            bridge.sourceFootprint = sources?.footprint
             bridge.theme=theme
             bridge.motion=motion;bridge.speed=speed
             bridge.calm=calm;bridge.mapScale=mapScale
@@ -85,6 +87,7 @@ fun Travel3DSurface(scene: SceneGeometry, frames: State<TravelPlaybackState>?, c
 
 private class SceneBridge(val context: android.content.Context,val scene: SceneGeometry,@Volatile var theme: com.traveler.feature.map.JourneyTheme,val onError:(String)->Unit): GLSurfaceView.Renderer {
     @Volatile var sources: com.traveler.feature.map.MapSources? = null
+    @Volatile var sourceFootprint: com.traveler.feature.map.SourceFootprint? = null
     @Volatile var diary: com.traveler.feature.map.DiaryJourney? = null
     @Volatile var ecology: com.traveler.feature.map.environment.Ecology? = null
     @Volatile var detailWidth=1
@@ -159,6 +162,7 @@ private class SceneBridge(val context: android.content.Context,val scene: SceneG
             renderer?.ecology=ecology
             renderer?.diary=diary
             renderer?.sources=sources
+            renderer?.sourceFootprint=sourceFootprint
             renderer?.motionMode=motion
             renderer?.playbackRate=speed
             output.draw(width,height,quality.scale) { w,h ->

@@ -37,7 +37,8 @@ internal class GlLettering(context: Context, private val style: JourneyTheme, pr
     }
     private val anchors = android.util.LruCache<GeoPoint,Vec3>(640)
     fun render(width: Int,height: Int,center: GeoPoint,distance: Double,state: TravelPlaybackState?,
-               moving: Vec3?,eye: Vec3,m: FloatArray,film: Boolean,diary: com.traveler.feature.map.DiaryJourney?,draw: (FloatBuffer)->Unit) {
+               moving: Vec3?,eye: Vec3,m: FloatArray,film: Boolean,diary: com.traveler.feature.map.DiaryJourney?,
+               sourceFootprint: com.traveler.feature.map.SourceFootprint?, draw: (FloatBuffer)->Unit) {
         val radius = Math.toDegrees(distance)*max(1.0,width.toDouble()/height)*1.16
         val longitudeRadius = radius/max(.045,cos(Math.toRadians(center.latitude)))
         GL.glActiveTexture(GL.GL_TEXTURE0)
@@ -49,6 +50,7 @@ internal class GlLettering(context: Context, private val style: JourneyTheme, pr
             val target=anchors[point]
             target==null || labelInSight(target,eye,scene::ground)
         }
+        type.sourceFootprint = sourceFootprint
         type.layout(width,height,scene.model,state,center,radius,longitudeRadius,film,style.styled,
             project@{ point,out ->
                 val p=if (point===state?.currentPosition && moving!=null) moving
