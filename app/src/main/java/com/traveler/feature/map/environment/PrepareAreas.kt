@@ -1,0 +1,58 @@
+package com.traveler.feature.map.environment
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.compose.runtime.*
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import com.traveler.feature.map.renderer.TravelMapRenderModel
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+
+internal const val CAMERA_WIFI = "camera_wifi_v1"
+internal val preparationNote = MutableStateFlow("")
+
+@Composable internal fun autoEnabled(app:Context):Boolean {
+    val prefs=remember(app) { app.getSharedPreferences("offline_charts",0) }
+    var opted by remember(prefs) { mutableStateOf(prefs.getBoolean(CAMERA_WIFI,false)) }
+    DisposableEffect(prefs) {
+        val watcher=SharedPreferences.OnSharedPreferenceChangeListener { p,_ ->
+            opted=p.getBoolean(CAMERA_WIFI,false)
+        }
+        prefs.registerOnSharedPreferenceChangeListener(watcher)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(watcher) }
+    }
+    return opted
+}
+
+/** Explicit opt-in applies to diaries opened after import as well as older trips.
+ * Never infer consent from the independent visible-map or terrain switches. */
+@Composable internal fun prepareAreas(app:Context, model:TravelMapRenderModel, idle:Boolean) {
+    val enabled=autoEnabled(app)
+    val lifecycle=androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(model,idle,enabled,lifecycle) {
+        if (!idle || !enabled) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            val pref=app.getSharedPreferences("offline_charts",0)
+            fun allowed()=pref.getBoolean(CAMERA_WIFI,false) && unmetered(app)
+            delay(650)
+            if (!allowed()) return@repeatOnLifecycle
+            val keys=withContext(Dispatchers.Default) { CameraTiles.plan(model) }
+            if (withContext(Dispatchers.IO) { RoutePack.saved(app,keys) } == keys.size) return@repeatOnLifecycle
+            try {
+                preparationNote.value="정밀 지도를 준비하는 중입니다."
+                val n=RoutePack.prepare(app,keys,::allowed) { done,total ->
+                    preparationNote.value="정밀 지도 $done / $total"
+                }
+                preparationNote.value=if(n==keys.size) "" else "일부 지역은 기본 지도로 표시합니다."
+            } catch (e:CancellationException) {
+                preparationNote.value=""
+                throw e
+            } catch (e:RoutePack.LimitReached) {
+                preparationNote.value=if(e.global) "저장 공간을 정리해 주세요." else "나머지 구역은 이어서 받을 수 있습니다."
+            } catch (_:Exception) {
+                preparationNote.value="저장한 지도는 유지됩니다. 연결을 확인한 뒤 이어서 받으세요."
+            }
+        }
+    }
+}

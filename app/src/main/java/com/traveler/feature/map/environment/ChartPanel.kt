@@ -17,7 +17,7 @@ import java.util.Locale
 
 private data class LocalCoverage(val ids:Set<Int>,val installed:Set<Int>,val bytes:Long,val disk:Long)
 private fun readable(n:Long) = String.format(Locale.ROOT,"%.2f MB",n/1_000_000.0)
-private fun unmetered(c:Context):Boolean {
+internal fun unmetered(c:Context):Boolean {
     val net=c.getSystemService(ConnectivityManager::class.java)
     val caps=net.getNetworkCapabilities(net.activeNetwork) ?: return false
     return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
@@ -28,6 +28,7 @@ private fun unmetered(c:Context):Boolean {
 @Composable internal fun rememberCharts(model:TravelMapRenderModel, playing:Boolean, offline:Boolean):ChartLayer? {
     val app=LocalContext.current.applicationContext
     val revision by ChartStore.revision.collectAsState()
+    prepareAreas(app,model,!playing && !offline)
     var layer by remember(model) { mutableStateOf<ChartLayer?>(null) }
     var mounted by remember(model) { mutableIntStateOf(-1) }
     LaunchedEffect(model,playing,offline,revision) {
@@ -70,7 +71,7 @@ private fun unmetered(c:Context):Boolean {
     }
     val routes by produceState<Pair<List<GeoDetail.Key>,Int>?>(null,model,revision) {
         value=withContext(Dispatchers.IO) {
-            val keys=RoutePack.plan(model)
+            val keys=com.traveler.feature.map.environment.CameraTiles.plan(model)
             keys to RoutePack.saved(app,keys)
         }
     }
@@ -120,8 +121,18 @@ private fun unmetered(c:Context):Boolean {
                 if (keys.isNotEmpty()) {
                     HorizontalDivider()
                     Text("여행 경로 상세 지도",style=MaterialTheme.typography.titleMedium)
+                    val auto=autoEnabled(app)
+                    val status by preparationNote.collectAsState()
+                    Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+                        Text("Wi-Fi에서 정밀 지도 자동 저장",Modifier.weight(1f))
+                        Switch(checked=auto, enabled=!offline || auto, onCheckedChange={
+                            prefs.edit().putBoolean(CAMERA_WIFI,it).apply()
+                        })
+                    }
+                    Text("켜면 새 여행과 기존 일기를 열 때 재생을 멈춘 동안 종량제가 아닌 Wi-Fi에서 주변 지도를 받습니다. OpenFreeMap이 구역 번호와 IP 주소로 이동 경로를 추정할 수 있습니다.",style=MaterialTheme.typography.bodySmall)
+                    if (auto && status.isNotBlank()) Text(status,style=MaterialTheme.typography.bodySmall)
                     Text("$count / ${keys.size}개 저장됨 · 전체 경로와 주요 구간, 방문지 주변을 배율별로 저장합니다. 긴 경로에서는 일부 구간만 확대할 수 있습니다.",style=MaterialTheme.typography.bodySmall)
-                    Text("한 번에 최대 192개 · 지도 데이터 24 MiB 이내 · 앱 전체 128 MiB. 남은 구역은 다시 동의한 뒤 이어서 받을 수 있습니다.",style=MaterialTheme.typography.bodySmall)
+                    Text("한 번에 최대 192개 · 지도 데이터 24 MiB 이내 · 저장 지도 128 MiB · 빠른 재생용 캐시 24 MiB. 남은 구역은 다시 동의한 뒤 이어서 받을 수 있습니다.",style=MaterialTheme.typography.bodySmall)
                     if (!offline && running==null && count<keys.size) {
                         if (confirmStreets) Text("남은 ${keys.size-count}개 중 기기에 없는 구역만 요청합니다. OpenFreeMap에 경로의 지도 구역 번호와 IP 주소를 전송합니다. 구역 조합으로 이동 경로를 추정할 수 있습니다. 모바일 데이터가 사용될 수 있습니다.",style=MaterialTheme.typography.bodySmall)
                         OutlinedButton(onClick={
@@ -150,7 +161,7 @@ private fun unmetered(c:Context):Boolean {
                         TextButton(onClick={
                             if(!deleteStreets) deleteStreets=true else {
                                 deleteStreets=false
-                                scope.launch { RoutePack.remove(app,keys);note="" }
+                                scope.launch { prefs.edit().putBoolean(CAMERA_WIFI,false).apply(); RoutePack.remove(app,keys);note="" }
                             }
                         }) { Text(if(deleteStreets) "상세 지도 삭제 확인" else "상세 지도 관리") }
                     }

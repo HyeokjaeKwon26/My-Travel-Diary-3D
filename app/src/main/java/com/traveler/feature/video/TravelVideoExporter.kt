@@ -98,7 +98,12 @@ object TravelVideoExporter {
         encoderRef: ((TravelVideoEncoder) -> Unit)? = null,
         onProgress: ((Float) -> Unit)? = null
     ): File? = withContext(Dispatchers.IO) {
-        val timeline = buildExportTimeline(trip, renderModel, profile, includeMusic && followMusic)
+        val pinnedKeys=mutableSetOf<String>()
+        val frozenMaps=ExportMapSnapshot.create(context,renderModel,pinnedKeys) { onProgress?.invoke(it*.01f) }
+        try {
+        val aligned=if(pinnedKeys.isEmpty()) renderModel else
+            com.traveler.feature.map.environment.RouteAlignment.apply(renderModel,frozenMaps,pinnedKeys)
+        val timeline = buildExportTimeline(trip, aligned, profile, includeMusic && followMusic)
         filmLengthWarning(timeline.totalStoryDurationSeconds)?.let { error(it) }
         if (renderModel.hasExplicitCut) {
             val expected = requireNotNull(renderModel.photoSelections).getValue(profile.name).map { it.mediaId }.toSet()
@@ -112,17 +117,15 @@ object TravelVideoExporter {
         check(missing == 0) { "원본 ${missing}개를 열 수 없습니다. 사진 접근과 장면 편집을 확인해 주세요." }
         val spec = resolution.select(fps)
         val environment = if (mapTheme.styled)
-            com.traveler.feature.map.environment.exportEnvironment(context,renderModel) { onProgress?.invoke(it*.02f) }
+            com.traveler.feature.map.environment.exportEnvironment(context,renderModel) { onProgress?.invoke(.01f+it*.02f) }
             else null
-        val frozenMaps=ExportMapSnapshot.create(context, renderModel) { onProgress?.invoke(.02f+it*.01f) }
-        try {
         val basemapStream = context.assets.open("basemap_world.json")
         val renderer = TravelVideoRenderer(
             context = context,
             basemapStream = basemapStream,
-            renderModel = renderModel,
+            renderModel = aligned,
             timeline = timeline,
-            sceneGeometry = com.traveler.feature.map.threed.SceneGeometry(renderModel, timeline, terrain),
+            sceneGeometry = com.traveler.feature.map.threed.SceneGeometry(aligned, timeline, terrain),
             streetCacheDirectory = frozenMaps,
             tripStartDateIso = trip.startDateIso, mapTheme = mapTheme
         ).also { it.environment=environment; it.cinematic = cinematic; it.aerial = aerial }

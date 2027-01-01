@@ -11,7 +11,7 @@ import kotlin.math.*
 /** Separate, optional geometry layer. Only the foreground viewport can initiate a request.
  * Export reads an immutable local snapshot. Local disk work never waits for a network transfer. */
 internal class GeoDetail(private val directory: File, private val live: Boolean, private val theme: JourneyTheme,
-                         scope: CoroutineScope, private val pinned:File?=null, private val changed: () -> Unit) {
+                         scope: CoroutineScope, private val pinned:File?=null, private val shelf:RasterShelf?=null, private val changed: () -> Unit) {
     data class Key(val z: Int, val x: Int, val y: Int) {
         fun parent() = Key(z-1,x shr 1,y shr 1)
         val name get() = "$z-$x-$y.mvt"
@@ -21,20 +21,28 @@ internal class GeoDetail(private val directory: File, private val live: Boolean,
     }
     data class Stroke(val source:Long, val destination:RectF, val opacity:Int, val crop:Rect?)
     data class PublicName(val point:com.traveler.core.common.geo.GeoPoint, val text:String, val layer:String)
-    private val cache = LruCache<Key,Ink>(DetailDemand.CAPACITY)
+    private val cache = LruCache<Key,Ink>(if(Runtime.getRuntime().maxMemory() < 220L*1024*1024) 28 else DetailDemand.CAPACITY)
     private fun render(key:Key, data:ByteArray):Ink {
         val anchors=mutableListOf<VectorInk.Anchor>()
-        val image=VectorInk.draw(data,theme,anchors)
+        val cached=if(key.z in 12..13 && theme==JourneyTheme.ORIGINAL) shelf?.get(data,anchors) else null
+        val image=cached ?: VectorInk.draw(data,theme,anchors)
         val n=(1 shl key.z).toDouble()
         return Ink(image,anchors.map {
             PublicName(com.traveler.core.common.geo.WebMercator.unproject(
                 com.traveler.core.common.geo.WorldPoint((key.x+it.x.toDouble())/n,(key.y+it.y.toDouble())/n)),it.text,it.kind)
         })
     }
+    val atlas=PrecisionAtlas(directory,pinned,theme,live,scope,shelf) { publish() }
+    fun prime(model:com.traveler.feature.map.renderer.TravelMapRenderModel) {
+        val first=model.segments.firstOrNull { !it.isRecordingGap }?.startPoint ?: model.visits.firstOrNull()?.location ?: model.focusedLocation ?: return
+        val p=com.traveler.core.common.geo.WebMercator.project(first)
+        atlas.focus(p.x,p.y)
+    }
     private var lastIndex=-1L
     private var names=emptyList<PublicName>()
     /** Only decoded, local tiles. This operation cannot request data. */
     fun names():List<PublicName> {
+        atlas.labels.takeIf { it.isNotEmpty() }?.let { return it }
         val stamp=versions.get()
         if (stamp!=lastIndex) {
             names=cache.snapshot().entries.sortedByDescending { it.key.z }.flatMap { it.value.labels }
@@ -44,7 +52,8 @@ internal class GeoDetail(private val directory: File, private val live: Boolean,
     }
     @Volatile private var upcoming=emptyList<Key>()
     private val disk = Channel<Unit>(Channel.CONFLATED)
-    private val frozen = if (live) null else directory.list()?.filter { it.endsWith(".mvt") }?.toSet().orEmpty()
+    private val frozen = if (live) null else
+        (directory.list().orEmpty().asSequence()+pinned?.list().orEmpty().asSequence()).filter { it.endsWith(".mvt") }.toSet()
     @Volatile private var visible = emptyList<Key>()
     @Volatile private var enabled = false
     @Volatile var revision = 0L
@@ -71,6 +80,7 @@ internal class GeoDetail(private val directory: File, private val live: Boolean,
                     for (key in plan) if (key in resident) cache.get(key)
                     var dirty = false
                     for (key in plan) {
+                        if (atlas.contains(key)) continue
                         if (keys !== visible || !isActive) break
                         if (cache.get(key)==null && read(key)) dirty = true
                     }
@@ -102,6 +112,7 @@ internal class GeoDetail(private val directory: File, private val live: Boolean,
                 java.nio.file.StandardCopyOption.REPLACE_EXISTING)
         } finally { tmp.delete() }
         cache.put(key, ink)
+        if(key.z>=12) atlas.invalidateIndex()
         publish()
         trim()
     }
@@ -109,7 +120,7 @@ internal class GeoDetail(private val directory: File, private val live: Boolean,
     @Synchronized private fun publish() { revision++; changed() }
 
     private fun read(key: Key): Boolean {
-        if (frozen != null && key.name !in frozen && pinned==null) return false
+        if (frozen != null && key.name !in frozen) return false
         val file = pinned?.let { File(it,key.name) }?.takeIf { it.isFile } ?: File(directory,key.name)
         if (file.length() !in 1L..LIMIT.toLong()) return false
         return try {
@@ -148,10 +159,39 @@ internal class GeoDetail(private val directory: File, private val live: Boolean,
         if (enabled) remote.changed()
     }
 
+    /** A z13 sheet is a base, not a ceiling. Keep close street-level observations
+     * on top when the source contains finer z14 cells. */
+    fun sheet(c:Canvas,left:Double,top:Double,span:Double,height:Double,complete:Boolean,
+              invalidate:(()->Unit)?=null,strokes:MutableList<Stroke>?=null):Boolean {
+        if(!atlas.draw(c,left,top,span,height,complete,invalidate,strokes))return false
+        if(!atlas.hasClose)return true
+        val detail=DetailZoom.at(max(span,height),max(c.width,c.height))
+        if(detail.level!=14 || detail.mix<=0f)return true
+        val n=16384
+        val w=c.width/(span*n)
+        val h=c.height/(height*n)
+        for(j in max(0,floor(top*n).toInt()) until min(n,ceil((top+height)*n).toInt()))
+            for(i in floor(left*n).toInt() until ceil((left+span)*n).toInt()) {
+                val key=Key(14,Math.floorMod(i,n),j)
+                val tile=cache.get(key) ?: if(!live && read(key))cache.get(key) ?: continue else continue
+                val x=(i-left*n)*w
+                val y=(j-top*n)*h
+                val rect=RectF(x.toFloat(),y.toFloat(),(x+w).toFloat(),(y+h).toFloat())
+                val fade=if(!live || invalidate==null)1f else DetailZoom.smooth((android.os.SystemClock.uptimeMillis()-tile.arrived)/380.0)
+                filter.alpha=(255*detail.mix*fade).roundToInt()
+                c.drawBitmap(tile.image,null,rect,filter)
+                strokes?.add(Stroke(tile.id,rect,filter.alpha,null))
+                if(fade<1f)invalidate?.invoke()
+            }
+        return true
+    }
+
     /** Draw the best available ancestor once per patch. Pin the whole export to its snapshot. */
     fun draw(c: Canvas, left: Double, top: Double, span: Double, height: Double,
              invalidate: (() -> Unit)? = null, strokes:MutableList<Stroke>? = null): Boolean {
-        if ((live && cache.size()==0) || (frozen?.isEmpty()==true && pinned==null) || span<=0 || height<=0) return false
+        if (sheet(c,left,top,span,height,true,invalidate,strokes)) return true
+        if (live && cache.size()==0) return sheet(c,left,top,span,height,false,invalidate,strokes)
+        if (frozen?.isEmpty()==true || span<=0 || height<=0) return false
         val detail=DetailZoom.at(max(span,height),max(c.width,c.height))
         val zoom=detail.level
         if(detail.strength<=0f) return false
@@ -162,6 +202,7 @@ internal class GeoDetail(private val directory: File, private val live: Boolean,
         var painted = false
         var fading = false
         fun lookup(key: Key): Ink? {
+            if(atlas.contains(key))return null
             cache.get(key)?.let { return it }
             if (live || !read(key)) return null
             return cache.get(key)
@@ -223,7 +264,7 @@ internal class GeoDetail(private val directory: File, private val live: Boolean,
             }
         }
         if (fading) invalidate?.invoke()
-        return painted
+        return sheet(c,left,top,span,height,false,invalidate,strokes) || painted
     }
 
     companion object {

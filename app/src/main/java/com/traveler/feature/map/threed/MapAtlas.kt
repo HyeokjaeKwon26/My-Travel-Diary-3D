@@ -48,6 +48,19 @@ internal class MapAtlasPainter(context: Context, private val streets: StreetMapS
     private var closed = false
 
     fun prepare(request: AtlasRequest): MapAtlas {
+        val detail=streets.geo
+        if (detail!=null && !theme.styled && !theme.imagery) {
+            val target=synchronized(pool) {
+                check(!closed)
+                if(pool.isEmpty()) Bitmap.createBitmap(size,size,Bitmap.Config.ARGB_8888) else pool.removeFirst()
+            }
+            val strokes=mutableListOf<Stroke>()
+            val w=request.window
+            if(detail.sheet(Canvas(target),w.x,w.y,w.span,w.span,true,strokes=strokes)) {
+                return MapAtlas(request,target,if(window==w) base!! else buildBase(w),strokes)
+            }
+            recycle(target)
+        }
         if (window != request.window || drape.art?.ecology !== request.ecology) {
             drape.art?.ecology = request.ecology
             reference?.recycle()

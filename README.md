@@ -1,26 +1,33 @@
 # My Travel Diary 3D
 
-**한국어** · [English](README.en.md) · Android 8.0 이상 · **17.0.0**
+**한국어** · [English](README.en.md) · Android 8.0 이상 · **18.0.0**
 
 휴대폰 사진이나 Google 지도 타임라인으로 여행 일기를 만드세요. 입체 지형 위에서 지나온 길을 다시 따라가고, 여러 여행에서 고른 사진을 한 권의 화보나 음악이 흐르는 영상으로 남길 수 있습니다.
 
-**[범용 APK 다운로드](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v17.0.0/My-Travel-Diary-3D-17.0.0-universal.apk)** · [ARM64용 APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v17.0.0/My-Travel-Diary-3D-17.0.0-arm64-v8a.apk) · [17.0.0 변경 사항](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v17.0.0) · [설치와 사용법](docs/INSTALLATION_3D.md) · [문제 신고](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
+**[범용 APK 다운로드](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v18.0.0/My-Travel-Diary-3D-18.0.0-universal.apk)** · [ARM64용 APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v18.0.0/My-Travel-Diary-3D-18.0.0-arm64-v8a.apk) · [18.0.0 변경 사항](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v18.0.0) · [설치와 사용법](docs/INSTALLATION_3D.md) · [문제 신고](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
 
-![뉴욕항 리버티섬에서 엘리스섬으로 이동하는 배와 두 섬의 윤곽](docs/screenshots/17.0.0/harbor.png)
+![뉴욕항 리버티섬에서 엘리스섬으로 이동하는 배와 두 섬의 윤곽](docs/screenshots/18.0.0/harbor.png)
 
-*17.0.0에서 내보낸 뉴욕항 영상의 한 장면입니다. 오프라인 지도에 예시 페리 경로를 표시했습니다.*
+*18.0.0에서 뉴욕항 상세 지도를 저장한 뒤 내보낸 영상입니다. 페리 동선은 예시 경로입니다.*
 
-[오프라인 도로](docs/BASEMAP_SOURCE.md#offline-shorelines-and-optional-river-detail)는 주요 구간을 단순하게 그려 실제 도로와 차이가 있습니다. 여행 경로는 주황색 선으로 표시됩니다.
+## 18.0.0에서 달라진 점
 
-## 17.0.0에서 달라진 점
+- **작은 섬과 부두까지 표시합니다.** 경로 주변 지도를 저장하면 섬의 윤곽과 강변 도로가 더 자세히 보입니다. 기본 지도와 다섯 테마는 같은 좌표로 도로·교량·터널을 그립니다.
+- **Wi-Fi에서 미리 준비할 수 있습니다.** 일기에서 **지도 설정 → 오프라인 지도 → 여행 경로 상세 지도**를 열고 **Wi-Fi에서 정밀 지도 자동 저장**을 켜세요. 종량제가 아닌 Wi-Fi에 연결해 일기를 열면 재생을 멈춘 동안 지도를 받습니다. 한 여행만 직접 저장해도 됩니다.
+- **원본 GPS를 보존합니다.** 위치와 진행 방향이 이동 수단에 맞는 한 경로와 가까울 때만 화면에서 위치를 보정합니다. 어느 길인지 모호하거나 직접 편집한 구간은 그대로 둡니다.
 
-- **여정 재생과 영상이 같은 경로를 따릅니다.** 짧은 영상을 선택해도 방문지와 이동 구간은 유지됩니다. 공유하면 저장한 영상이 그대로 전달되므로 집과 직장, 출발지와 도착지가 보이는지 먼저 확인하세요.
-- **인터넷이 없어도 섬과 호수의 윤곽이 보입니다.** 이름이 없는 방문지에는 가까운 섬이나 명소를 단서로 지명을 표시합니다. 직접 입력한 이름을 우선합니다.
-- **타임라인을 가져올 때 GPS와 다른 위치 신호를 대조합니다.** 위치가 갑자기 튀어 생긴 우회 경로를 줄이고, 수상 이동 기록이 충분하면 돌아오는 배와 하선 후 걷는 구간을 나눕니다.
-
-기존 여행을 다시 열면 새 지도와 재생 방식이 적용됩니다. 추가 GPS 기록을 반영하려면 원본 타임라인 JSON에서 같은 날짜를 골라 별도 여행으로 가져오세요. 기존 일기와 편집 내용은 비교가 끝날 때까지 보관하세요. 이전에 만든 MP4를 바꾸려면 새로 내보내야 합니다.
+기존 일기를 다시 만들 필요는 없습니다. 지도 저장이 끝난 뒤 재생하거나 영상을 만드세요. 영상에는 내보내기를 시작할 때 저장된 지도를 씁니다. 예전에 만든 MP4를 바꾸려면 다시 내보내세요. 공유하기 전에 출발지와 도착지가 보여도 괜찮은지 확인하세요.
 
 **앱 실행 시 업데이트 확인**이 켜져 있으면 기존 3D 앱을 온라인에서 열 때 새 버전 안내가 뜹니다. **업데이트 다운로드 → 설치**를 누르고 Android에서 승인하세요. 직접 설치할 때는 기존 앱을 지우지 마세요. 기종을 모르면 범용 APK를 선택하세요.
+
+<details>
+<summary>정밀 지도 자동 저장 스위치 위치 보기</summary>
+
+**여행 경로 상세 지도** 아래에 있는 두 번째 스위치를 켜세요. 위쪽 스위치는 하천 자료를 받는 설정입니다.
+
+<img src="docs/screenshots/18.0.0/precision.png" width="340" alt="3D · 정밀 지도 자동 저장 스위치 위치 보기" />
+
+</details>
 
 ## 재생 중 방문지 찾아가기
 
@@ -28,7 +35,7 @@
 
 <table>
 <tr><th width="33%">방문지와 이동 구간</th><th width="33%">하루 경로</th><th width="33%">여행 전체</th></tr>
-<tr><td valign="top"><img src="docs/screenshots/17.0.0/playback.png" width="300" alt="3D 방문지와 이동 구간" /></td><td valign="top"><img src="docs/screenshots/17.0.0/directory.png" width="300" alt="3D 하루 경로" /></td><td valign="top"><img src="docs/screenshots/17.0.0/whole.png" width="300" alt="3D 여행 전체" /></td></tr>
+<tr><td valign="top"><img src="docs/screenshots/18.0.0/playback.png" width="300" alt="3D 방문지와 이동 구간" /></td><td valign="top"><img src="docs/screenshots/18.0.0/directory.png" width="300" alt="3D 하루 경로" /></td><td valign="top"><img src="docs/screenshots/18.0.0/whole.png" width="300" alt="3D 여행 전체" /></td></tr>
 </table>
 
 1. **오른쪽 위 날짜**를 누르면 그날의 경로와 방문 순서가 열립니다. 금색은 현재 위치, 점선은 추정 경로입니다.
@@ -38,7 +45,7 @@
 
 <table>
 <tr><th width="33%">여행 서재</th><th width="33%">여행 일기</th><th width="33%">영상 제작 설정</th></tr>
-<tr><td valign="top"><img src="docs/screenshots/17.0.0/home.png" width="300" alt="여행 서재" /></td><td valign="top"><img src="docs/screenshots/17.0.0/diary.png" width="300" alt="여행 일기" /></td><td valign="top"><img src="docs/screenshots/17.0.0/export.png" width="300" alt="영상 제작 설정" /></td></tr>
+<tr><td valign="top"><img src="docs/screenshots/18.0.0/home.png" width="300" alt="여행 서재" /></td><td valign="top"><img src="docs/screenshots/18.0.0/diary.png" width="300" alt="여행 일기" /></td><td valign="top"><img src="docs/screenshots/18.0.0/export.png" width="300" alt="영상 제작 설정" /></td></tr>
 </table>
 
 ## 여행 일기 만들기
@@ -82,15 +89,15 @@
 
 호수와 강, 일부 도로의 지명은 [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/) 자료를 앱에 담아 오프라인에서도 표시합니다. 지역과 배율에 따라 정보량이 다릅니다. 도로는 여러 GPS 기록이 일치할 때만 인근 정보로 안내합니다. 3D에서는 불러온 지형을 기준으로 능선 뒤에 가려지는 지명을 걸러냅니다.
 
-**오프라인 준비 → 한 번에 준비**를 누르면 보관할 수 있는 사진과 지역 자료를 모읍니다. 도로와 건물 정보는 별도로 받으세요.
+**오프라인 준비 → 한 번에 준비**를 누르면 보관할 수 있는 사진과 지역 자료를 모읍니다. 도로와 건물도 가능한 구역부터 받습니다. 지도만 따로 저장해도 됩니다.
 
 1. 여행 일기에서 **지도 설정 → 오프라인 지도**를 여세요. 영상 제작 창에서도 같은 메뉴를 사용할 수 있습니다.
 2. 17.0.0부터 해안선과 호수는 기본으로 제공됩니다. **지도 받기**를 누르면 [상세 하천 자료](https://github.com/HyeokjaeKwon26/My-Travel-Diary-Maps/releases/tag/charts-v1.0.0)를 저장합니다. **준비 완료** 표시는 이 자료에 해당합니다.
 3. 도로와 건물까지 보려면 **경로 상세 지도 저장**을 누르세요. 안내를 읽고 **동의하고 상세 지도 받기**를 선택하면 방문지와 주요 이동 구간을 따로 저장합니다.
 
-기본 지도와 다섯 테마는 재생과 영상 제작에 같은 지도 자료를 씁니다. 한 여행에 최대 96개 타일을 고르므로 긴 경로에는 상세 지도가 없는 곳도 있습니다. 앱 전체에 저장할 수 있는 경로 상세 지도는 128MiB입니다.
+기본 지도와 다섯 테마는 재생과 영상 제작에 같은 지도 자료를 씁니다. 한 여행에 최대 192개 타일을 고르므로 긴 경로에는 상세 지도가 없는 곳도 있습니다. 앱 전체에 저장할 수 있는 경로 상세 지도는 128MiB입니다.
 
-경로 상세 지도를 받을 때 [OpenFreeMap](https://openfreemap.org/)에 IP 주소와 타일 좌표가 전달됩니다. 좌표 조합으로 이동 경로를 추정할 수 있습니다. **인터넷 상세 지도**는 일시정지한 화면 주변을 불러오는 별도 설정입니다.
+경로 상세 지도를 받을 때 [OpenFreeMap](https://openfreemap.org/)에 IP 주소와 타일 좌표가 전달됩니다. 좌표 조합으로 이동 경로를 추정할 수 있습니다. 한 번에 최대 24 MiB를 받으며 재생용 이미지 캐시는 최대 24 MiB입니다. **인터넷 상세 지도**는 일시정지한 화면 주변을 불러오는 별도 설정입니다.
 
 ## 한 해의 여행 묶기
 
@@ -102,7 +109,7 @@
 
 <table>
 <tr><th width="50%">백업과 복원</th><th width="50%">앱 정보</th></tr>
-<tr><td valign="top"><img src="docs/screenshots/17.0.0/backup.png" width="300" alt="백업과 복원" /></td><td valign="top"><img src="docs/screenshots/17.0.0/about.png" width="300" alt="앱 정보" /></td></tr>
+<tr><td valign="top"><img src="docs/screenshots/18.0.0/backup.png" width="300" alt="백업과 복원" /></td><td valign="top"><img src="docs/screenshots/18.0.0/about.png" width="300" alt="앱 정보" /></td></tr>
 </table>
 
 1. 서재에서 **백업 → 자동 백업 설정 → 폴더 선택하고 켜기**를 누르세요. 선택한 폴더 아래 **MyTravelDiary-3D**에 저장하므로 2D와 3D의 백업이 섞이지 않습니다.

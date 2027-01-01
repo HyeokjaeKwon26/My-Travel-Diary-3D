@@ -81,7 +81,8 @@ fun TravelMapView(
     var regionalBasemapVersion by remember { mutableStateOf(if (RegionalBasemapCache.isReady) 1 else 0) }
 
 
-    val renderModel = remember(visits, segments, photos, focusedLocation, photoSelections) {
+    var playbackSession by remember(initialIsPlaying, initialPlaybackProgress) { mutableStateOf(initialIsPlaying || initialPlaybackProgress > 0f) }
+    val rawMap = remember(visits, segments, photos, focusedLocation, photoSelections) {
         TravelMapRenderModel(
             visits = visits,
             segments = segments,
@@ -91,6 +92,15 @@ fun TravelMapView(
         )
     }
 
+    val packGeneration by com.traveler.feature.map.environment.ChartStore.revision.collectAsState()
+    var renderModel by remember(rawMap) { mutableStateOf(rawMap) }
+    LaunchedEffect(rawMap,packGeneration,playbackSession) {
+        if (!playbackSession) {
+            val pack=com.traveler.feature.map.environment.RoutePack.folder(context)
+            val aligned=com.traveler.feature.map.environment.RouteAlignment.apply(rawMap,pack)
+            if (!playbackSession) renderModel=aligned
+        }
+    }
     SideEffect { renderer.diary = journey }
     val storyTimeline = remember(renderModel) {
         com.traveler.feature.map.story.TravelStoryTimeline.build(renderModel, com.traveler.core.media.StoryDurationProfile.STANDARD,
@@ -118,7 +128,6 @@ fun TravelMapView(
 
     var isPlaying by remember(initialIsPlaying) { mutableStateOf(initialIsPlaying) }
     var playbackProgress by remember(initialPlaybackProgress) { mutableStateOf(initialPlaybackProgress) }
-    var playbackSession by remember(initialIsPlaying, initialPlaybackProgress) { mutableStateOf(initialIsPlaying || initialPlaybackProgress > 0f) }
     var playbackSpeed by remember { mutableStateOf(1.0f) }
     var controlsVisible by remember { mutableStateOf(true) }
     var controlsInteraction by remember { mutableStateOf(0) }

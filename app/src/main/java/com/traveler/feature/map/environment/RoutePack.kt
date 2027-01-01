@@ -13,8 +13,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.math.*
 
-/** Explicit, bounded, trip-scoped offline acquisition. No HTTP on playback, export
- * or a Wi-Fi preference change. Shared immutable tiles are addressed by XYZ. */
+/** Bounded, consent-based offline acquisition. No HTTP from the renderer or exporter. Shared immutable tiles are addressed by XYZ. */
 internal object RoutePack {
     private val lock=Mutex()
     internal const val MAX=192
@@ -157,13 +156,13 @@ internal object RoutePack {
 
     fun saved(c:Context,keys:List<Key>)=keys.count { File(folder(c),it.name).length() in 1L..GeoDetail.LIMIT.toLong() }
 
-    suspend fun prepare(c:Context, keys:List<Key>, progress:(Int,Int)->Unit) = withContext(Dispatchers.IO) {
+    suspend fun prepare(c:Context, keys:List<Key>, allowed:()->Boolean={ true }, progress:(Int,Int)->Unit) = withContext(Dispatchers.IO) {
         lock.withLock {
             require(keys.size <= MAX && keys.distinct().size == keys.size)
             val dir=folder(c).apply { mkdirs() }
             val local=File(c.cacheDir,"street_maps_v1")
             val job=currentCoroutineContext().job
-            val server=MapSource { job.isActive }
+            val server=MapSource { job.isActive && allowed() }
             var template:String?=null
             var used=dir.listFiles().orEmpty().sumOf { it.length() }
             var remaining=PASS_BYTES
@@ -171,6 +170,7 @@ internal object RoutePack {
             val missing=keys.filter { File(dir,it.name).length() !in 1L..GeoDetail.LIMIT.toLong() }
             try {
                 for(key in missing) {
+                    if (!allowed()) throw CancellationException("Map preparation paused")
                     ensureActive()
                     if (used >= CAP) throw LimitReached(true)
                     val fromCache=File(local,key.name)
@@ -193,7 +193,11 @@ internal object RoutePack {
                     check(dir.usableSpace>bytes.size+16L*1024*1024)
                     remaining-=bytes.size
                     // Decode before publication. Keep a valid partial set on cancel or error.
-                    VectorInk.draw(bytes,JourneyTheme.ORIGINAL,mutableListOf()).recycle()
+                    val labels=mutableListOf<VectorInk.Anchor>()
+                    val image=VectorInk.draw(bytes,JourneyTheme.ORIGINAL,labels)
+                    try {
+                        if(key.z in 12..13) RasterShelf(RasterShelf.folder(c)).put(bytes,image,labels)
+                    } finally { image.recycle() }
                     val tmp=File.createTempFile("pack",".part",dir)
                     try {
                         tmp.writeBytes(bytes)
@@ -210,6 +214,7 @@ internal object RoutePack {
     }
     suspend fun clear(c:Context) = withContext(Dispatchers.IO) {
         lock.withLock {
+            RasterShelf(RasterShelf.folder(c)).clear()
             folder(c).listFiles().orEmpty().filter { it.isFile }.forEach {
                 check(it.delete() || !it.exists()) { "사용 중인 상세 지도가 있습니다." }
             }
@@ -220,6 +225,7 @@ internal object RoutePack {
     suspend fun remove(c:Context,keys:List<Key>)=withContext(Dispatchers.IO) {
         lock.withLock {
             keys.forEach { File(folder(c),it.name).delete() }
+            RasterShelf(RasterShelf.folder(c)).clear()
             ChartStore.revision.value++
         }
     }

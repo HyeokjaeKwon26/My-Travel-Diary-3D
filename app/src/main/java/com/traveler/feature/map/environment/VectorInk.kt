@@ -131,6 +131,60 @@ internal object VectorInk {
         return Layer(name,extent,features,keys.indexOf("class"),values,keys)
     }
 
+    /** Route hints use the exact transportation geometry that feeds the renderer.
+     * Decode no labels, roofs or bitmaps. Never link adjacent MoveTo contours. */
+    fun lines(data:ByteArray, emit:(String,Double,Double,Double,Double)->Unit) {
+        require(data.size in 1..GeoDetail.LIMIT)
+        val r=Reader(data)
+        var budget=420000
+        var layerCount=0
+        while (r.p<r.end) {
+            val tag=r.number()
+            if (tag!=26) { r.skip(tag);continue }
+            check(++layerCount<=32)
+            val layer=layer(r.sub()) ?: continue
+            if(layer.name!="transportation" || layer.key<0)continue
+            val extent=layer.size.toDouble()
+            for (feature in layer.features) {
+                var kind=""
+                var type=0
+                var geometry:Reader?=null
+                while(feature.p<feature.end) {
+                    when(val field=feature.number()) {
+                        18 -> {
+                            val tags=feature.sub()
+                            while(tags.p<tags.end) {
+                                val k=tags.number()
+                                val v=tags.number()
+                                if(k==layer.key)kind=layer.values.getOrNull(v).orEmpty()
+                            }
+                        }
+                        24 -> type=feature.number()
+                        34 -> geometry=feature.sub()
+                        else -> feature.skip(field)
+                    }
+                }
+                if(type!=2 || kind.isEmpty())continue
+                val stream=geometry ?: continue
+                var x=0;var y=0
+                var moved=false
+                while(stream.p<stream.end) {
+                    val word=stream.number()
+                    val op=word and 7
+                    val count=word ushr 3
+                    require(count in 1..budget && (op==1 || (op==2 && moved)))
+                    budget-=count
+                    repeat(count) {
+                        val u=x+stream.delta()
+                        val v=y+stream.delta()
+                        require(u in -layer.size..2*layer.size && v in -layer.size..2*layer.size)
+                        if(op==2)emit(kind,x/extent,y/extent,u/extent,v/extent)
+                        x=u;y=v;moved=true
+                    }
+                }
+            }
+        }
+    }
     data class Anchor(val x:Float,val y:Float,val text:String,val kind:String)
     fun draw(bytes: ByteArray, theme: JourneyTheme, anchors:MutableList<Anchor>?=null): Bitmap {
         require(bytes.size in 1..3_145_728)
@@ -184,9 +238,8 @@ internal object VectorInk {
         val ladders = DaylightInk.Road.entries
         // At most one path per road class and level. Appending contours avoids a
         // second decode and thousands of individual Canvas calls per urban tile.
-        val roads = if (daylight) arrayOfNulls<Path>(ladders.size*3) else null
+        val roads = arrayOfNulls<Path>(ladders.size*3)
         fun drawRoads() {
-            if (roads == null) return
             fun stroke(geometry: Path, color: Int, width: Float, alpha: Int) {
                 pen.style = Paint.Style.STROKE
                 pen.color = color
@@ -200,12 +253,19 @@ internal object VectorInk {
                 for (road in ladders) {
                     val geometry = roads[level*ladders.size+road.ordinal] ?: continue
                     if (level==2) stroke(geometry,0xff716a5a.toInt(),road.core+road.casing+1.12f,112)
-                    if (road.casing>0) stroke(geometry,road.rim,road.core+road.casing,
+                    if (road.casing>0) stroke(geometry,if(daylight) road.rim else ink,road.core+road.casing,
                         if (level==0) 77 else if (road.ordinal<DaylightInk.Road.TERTIARY.ordinal) 148 else 240)
                 }
                 for (road in ladders) {
                     val geometry = roads[level*ladders.size+road.ordinal] ?: continue
-                    stroke(geometry,road.color,road.core,when {
+                    val surface=when {
+                        daylight -> road.color
+                        road==DaylightInk.Road.RAIL -> ink
+                        theme==JourneyTheme.REALM -> 0xfff2cd69.toInt()
+                        theme==JourneyTheme.SCROLL -> mix(paper,ink,64)
+                        else -> mix(paper,Color.WHITE,160)
+                    }
+                    stroke(geometry,surface,road.core,when {
                         level==0 -> 128
                         road==DaylightInk.Road.TRAIL -> 160
                         else -> 255
@@ -229,7 +289,7 @@ internal object VectorInk {
             val refKey=layer.keys.indexOf("ref")
             val localKey=layer.keys.indexOf("name")
             val koreanKey=layer.keys.indexOf("name:ko")
-            val brunnelKey=if (daylight && layer.name=="transportation") layer.keys.indexOf("brunnel") else -1
+            val brunnelKey=if (layer.name=="transportation") layer.keys.indexOf("brunnel") else -1
             val scale = 384f / layer.size
             for (feature in layer.features) {
                 var kind = ""
@@ -301,15 +361,12 @@ internal object VectorInk {
                     continue
                 }
                 if (type != 2 && type != 3) continue
-                val route = if (layer.name != "transportation") null else if (roads != null) {
+                val route = if (layer.name != "transportation") null else {
                     val road = DaylightInk.road(kind) ?: continue
                     if (type==2) {
                         val slot = DaylightInk.level(brunnel)*ladders.size+road.ordinal
                         roads[slot] ?: Path().also { roads[slot] = it }
                     } else null
-                } else {
-                    if (kind=="ferry" || kind=="aerialway" || kind=="path" || kind=="track") continue
-                    null
                 }
                 val shape = route ?: path
                 if (route == null) {
@@ -391,12 +448,7 @@ internal object VectorInk {
                         fill(roof,185)
                         line(ink,.65f,155)
                     }
-                    "transportation" -> {
-                        val major = kind == "motorway" || kind == "trunk" || kind == "primary"
-                        val w = if (major) 3.2f else if (kind == "secondary" || kind == "tertiary") 2f else 1.1f
-                        line(ink,w+1.25f,if (major) 196 else 112)
-                        line(if (kind == "rail") ink else mix(paper,Color.WHITE,160),w,230)
-                    }
+                    "transportation" -> if(type==3) fill(paper,220)
                     else -> if (type == 3) when (kind) {
                         "wood","forest","grass","park","meadow","scrub" -> fill(green,84)
                         "residential","industrial","commercial","railway" -> fill(mix(paper,ink,52),165)

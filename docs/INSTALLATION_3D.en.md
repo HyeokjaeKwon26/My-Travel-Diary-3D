@@ -34,7 +34,9 @@ The initial pass uses the models installed on your phone. Open the map and diary
 
 Automatic preparation is optional. When enabled, opening a trip on unmetered Wi-Fi downloads the missing regions. If a transfer stops, completed regions remain available. Tap **지도 받기** again to resume.
 
-Tap **경로 상세 지도 저장 → 동의하고 상세 지도 받기** to save streets, buildings and names around stops and along selected parts of the journey. OpenFreeMap receives your IP address and tile coordinates, which may reveal the route. The app selects up to 96 tiles per journey and retains up to 128 MiB across trips. Completed tiles remain after cancellation. Removing data through **상세 지도 관리** affects other trips using those tiles. **인터넷 상세 지도** separately caches the visible area while paused.
+In **여행 경로 상세 지도**, turn on **Wi-Fi에서 정밀 지도 자동 저장** to prepare maps over unmetered Wi-Fi when a diary is open and playback is stopped. This is off by default. You can also save a single trip manually.
+
+Tap **경로 상세 지도 저장 → 동의하고 상세 지도 받기** to save streets, buildings and names around stops and along selected parts of the journey. OpenFreeMap receives your IP address and tile coordinates, which may reveal the route. The app selects up to 192 tiles per journey. It processes up to 24 MiB per pass, keeps up to 128 MiB of maps across trips and caches up to 24 MiB of rendered images. Completed tiles remain after cancellation. Removing data through **상세 지도 관리** affects other trips using those tiles. **인터넷 상세 지도** separately caches the visible area while paused.
 
 ## Start with your photos or Timeline
 

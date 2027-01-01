@@ -9,9 +9,9 @@ import com.traveler.feature.map.renderer.TravelMapRenderModel
 /** Freeze the allowed local cache before encoding, so live eviction/downloads cannot
  * change the map halfway through a video. No route-wide requests to public tile servers. */
 object ExportMapSnapshot {
-    suspend fun create(context: Context, onProgress: (Float)->Unit) = create(context,null,onProgress)
+    suspend fun create(context: Context, onProgress: (Float)->Unit) = create(context,null,onProgress=onProgress)
 
-    internal suspend fun create(context: Context, model: TravelMapRenderModel?, onProgress: (Float)->Unit): File {
+    internal suspend fun create(context: Context, model: TravelMapRenderModel?, pinnedKeys:MutableSet<String>?=null, onProgress: (Float)->Unit): File {
         val area = model?.let { FilmTileArea(it) }
         val dir=File(TravelVideoExporter.getExportTempDir(context),"maps_${java.util.UUID.randomUUID()}").apply { mkdirs() }
         try {
@@ -27,6 +27,7 @@ object ExportMapSnapshot {
                 catch (_:Exception) {
                     if (tile.isFile) tile.copyTo(target)
                 }
+                if(target.isFile) pinnedKeys?.add(tile.name)
             }
             val files=source.listFiles().orEmpty().filter { (it.extension=="png" && it.length()<=1_048_576) || (it.extension=="mvt" && it.length()<=3_145_728) }
                 .filter { area?.contains(it.name) != false }.sortedByDescending { it.lastModified() }

@@ -73,6 +73,12 @@ When enabled, street detail requests visible vector tiles from OpenFreeMap while
 
 ## 7.0.0 · 경로 상세 지도 / Saved route detail
 
-**경로 상세 지도 저장**에서 전송 안내를 확인하고 동의하면 [OpenFreeMap](https://openfreemap.org/)에 선택한 타일의 확대 단계와 좌표, IP 주소가 전달됩니다. 이 요청들을 조합하면 이동 경로나 방문지를 추정할 수 있습니다. 사진, 일기, 원본 타임라인은 전송하지 않습니다. 저장된 타일은 앱 전용 공간에서 여러 여행이 함께 쓰며 **상세 지도 관리**에서 삭제할 수 있습니다. 여행당 최대 96개를 선택합니다. 앱 전체 한도는 128MiB입니다. 해안선 자동 준비와 일시정지 중의 지도 요청은 별도 설정입니다.
+**경로 상세 지도 저장**에서 전송 안내를 확인하고 동의하면 [OpenFreeMap](https://openfreemap.org/)에 선택한 타일의 확대 단계와 좌표, IP 주소가 전달됩니다. 이 요청들을 조합하면 이동 경로나 방문지를 추정할 수 있습니다. 사진, 일기, 원본 타임라인은 전송하지 않습니다. 저장된 타일은 앱 전용 공간에서 여러 여행이 함께 쓰며 **상세 지도 관리**에서 삭제할 수 있습니다. 여행당 최대 192개를 선택합니다. 한 번에 최대 24 MiB까지 처리하고 앱 전체에서 최대 128 MiB의 지도를 보관합니다. 재생용 이미지 캐시는 별도로 최대 24 MiB까지 저장합니다. 해안선 자동 준비와 일시정지 중의 지도 요청은 별도 설정입니다.
 
-Saving route detail requires a separate confirmation. OpenFreeMap receives tile coordinates, zoom levels and your IP address. The requests may reveal stops and parts of the route. They do not contain your photos, journal text or source timeline. The app selects up to 96 tiles per trip and stores up to 128 MiB in private, shared map storage across trips. Removing tiles under **상세 지도 관리** affects every trip using those tiles. The controls for regional coastline downloads and visible-area browsing are separate.
+Manual downloads require confirmation. Automatic downloads require a separate opt-in. OpenFreeMap receives tile coordinates, zoom levels and your IP address. The requests may reveal stops and parts of the route. They do not contain your photos, journal text or source timeline. The app selects up to 192 tiles per trip, processes up to 24 MiB per pass and stores up to 128 MiB in private map storage across trips. A separate cache holds up to 24 MiB of rendered tiles. Removing tiles under **상세 지도 관리** affects every trip using those tiles. The controls for regional coastline downloads and visible-area browsing are separate.
+
+## 18.0.0 · 정밀 지도 자동 저장 / Automatic detail downloads
+
+**Wi-Fi에서 정밀 지도 자동 저장**은 처음에는 꺼져 있습니다. 켜면 일기를 열 때 재생을 멈춘 동안 종량제가 아닌 Wi-Fi에서 경로 주변 지도 구역을 준비합니다. OpenFreeMap은 IP 주소와 구역 번호로 여행 경로를 추정할 수 있습니다. 사진이나 일기, 원본 GPS 파일은 이 요청에 포함하지 않습니다. 저장한 지도는 여행 간 공유합니다. 저장 공간에서 지도 자료를 정리하면 자동 저장도 꺼집니다. 지도 설정에서 수동으로 요청하는 다운로드와 현재 화면의 인터넷 상세 지도는 별도 기능입니다.
+
+Automatic detailed map downloads are off by default. When enabled, opening a diary while playback is stopped can request tiles around the route on unmetered Wi-Fi. OpenFreeMap receives the IP address and tile coordinates, which may reveal the itinerary. These requests contain no photos, diary text or original GPS files. Saved map data is shared across trips. Clearing downloaded maps turns off this option. Manual downloads and the visible-map switch have separate controls.

@@ -1,4 +1,4 @@
 <resources>
-    <string name="release_summary_version" translatable="false">17.0.0</string>
-    <string name="release_summary" translatable="false">여정 재생과 내보내기가 같은 경로를 따릅니다. 섬과 호수의 윤곽을 기본 지도에 담고 잘못 튄 위치와 배에서 내린 뒤의 이동을 더 정확히 구분합니다.</string>
+    <string name="release_summary_version" translatable="false">18.0.0</string>
+    <string name="release_summary" translatable="false">여행지 주변의 도로와 해안선을 더 자세히 저장합니다. Wi-Fi 자동 저장을 켜면 일기를 열 때 지도를 미리 준비하고, 재생과 영상에 같은 지도와 경로 보정을 적용합니다.</string>
 </resources>

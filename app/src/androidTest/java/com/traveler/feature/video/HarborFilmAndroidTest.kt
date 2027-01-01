@@ -44,8 +44,11 @@ class HarborFilmAndroidTest {
         for (timeline in listOf(live,film)) {
             check(PlaceResolver.prepareChapters(app,timeline).leg(1) == "리버티섬 → 엘리스섬")
         }
+        val startNs=System.nanoTime()
         val file = requireNotNull(TravelVideoExporter.exportVideo(app,trip,model,
             StoryDurationProfile.SHORT,includeMusic=false,resolution=VideoResolution.LANDSCAPE_HD))
+        val elapsed=System.nanoTime()-startNs
+        File(app.getExternalFilesDir(null),"pilot.txt").writeText("export=$elapsed")
         val decoder = MediaMetadataRetriever()
         try {
             decoder.setDataSource(file.absolutePath)

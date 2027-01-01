@@ -89,6 +89,7 @@ private fun usage(c: Context): Usage {
                 check(TravelTasks.state.value.none { it.active }) { "진행 중인 작업이 끝나면 다시 시도하세요." }
                 withContext(Dispatchers.IO) {
                     ChartStore.remove(c,ChartStore.catalog(c).keys)
+                    c.getSharedPreferences("offline_charts",0).edit().putBoolean("camera_wifi_v1",false).apply()
                     RoutePack.clear(c)
                     EnvironmentStore.clear(c)
                     com.traveler.core.terrain.JourneyTerrain.clearTemporary(c)

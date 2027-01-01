@@ -450,6 +450,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
     }
 
     fun initialize() {
+        streets.geo?.prime(scene.model)
         // Overlap the cold decode with GL setup. A moving camera can supersede an
         // atlas request before it finishes if that request must also decode the world.
         val app = context.applicationContext
@@ -677,7 +678,11 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
             GL.glUniform1f(alphaUniform,1f)
             terrain.draw(matrix,filmExport,positionAttribute,colorAttribute,uvAttribute)
         }
-        traceMap("Diary3D.globeDraw") {
+        // At close range the dense local mesh hides the entire distant globe.
+        // Keep the ordinary pass whenever coverage, opacity, or the limb is uncertain.
+        val covered = distance in .00001..0.0099 && mapWindow != null &&
+            (mapWindow?.span ?: 1.0) < .03 && localBase?.let { OpaqueCoverage.covers(it,matrix) } == true
+        if (!covered) traceMap("Diary3D.globeDraw") {
             world?.let { drawGrid(globeGrid, it, if (regional && mapWindow != null) 3f else 1f) }
         }
         probe?.invoke("globe")
