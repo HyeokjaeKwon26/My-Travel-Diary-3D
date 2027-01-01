@@ -2,9 +2,17 @@
 
 [Download 12.0.1 for Android 8.0 or later](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v12.0.1/My-Travel-Diary-3D-12.0.1-universal.apk) · [Screenshots](../README.en.md) · [한국어](INSTALLATION_3D.md)
 
+## Review a saved route in 19.0.0
+
+- **Review a saved route.** In the diary, choose **경로·사진 관리 → 타임라인 다시 분석** and open the original Timeline JSON. Compare distances and travel modes before you tap **경로 적용**. Use **분석 전 경로로 되돌리기** in the same menu to restore the previous route.
+- **Follow connected roads and paths.** For nearby fixes, the app looks for a connected road, rail line, footpath or ferry route on the saved map. It checks direction and bridge or tunnel levels. When several routes fit equally well it keeps the recorded line. A sudden jump and immediate return are checked against travel speed and location uncertainty.
+- **Save detail for later stops too.** In map settings, open **오프라인 지도 → 여행 경로 상세 지도**. Enable **Wi-Fi에서 정밀 지도 자동 저장** to see **긴 여행 지도 이어받기**. This separate switch allows up to six consecutive passes on unmetered Wi-Fi.
+
+Review leaves your notes, visits and photos in place. It skips manual edits, mismatched intervals and splits that could break photo links. Map-based adjustments affect replay and export only. Sparse GPS records may still differ from the path you took.
+
 ## Choosing photos again in 10.0.0
 
-Open **사진 다시 고르기** in a diary to see how many photos can reuse earlier results and how many need a landmark check.
+Open **경로·사진 관리** in a diary to see how many photos can reuse earlier results and how many need a landmark check.
 
 - **Changed your preferences?** Choose **사진만 다시 고르기**. If the saved analysis is complete, the app picks photos for playback and each movie length without opening the originals.
 - **Added a regional model?** Choose **명소만 추가 확인** when offered. It keeps the face and scene results. The app flags names inferred from the scene and the camera location.
@@ -36,7 +44,7 @@ Automatic preparation is optional. When enabled, opening a trip on unmetered Wi-
 
 In **여행 경로 상세 지도**, turn on **Wi-Fi에서 정밀 지도 자동 저장** to prepare maps over unmetered Wi-Fi when a diary is open and playback is stopped. This is off by default. You can also save a single trip manually.
 
-Tap **경로 상세 지도 저장 → 동의하고 상세 지도 받기** to save streets, buildings and names around stops and along selected parts of the journey. OpenFreeMap receives your IP address and tile coordinates, which may reveal the route. The app selects up to 192 tiles per journey. It processes up to 24 MiB per pass, keeps up to 128 MiB of maps across trips and caches up to 24 MiB of rendered images. Completed tiles remain after cancellation. Removing data through **상세 지도 관리** affects other trips using those tiles. **인터넷 상세 지도** separately caches the visible area while paused.
+Tap **경로 상세 지도 저장 → 동의하고 상세 지도 받기** to save streets, buildings and names around stops and along selected parts of the journey. OpenFreeMap receives your IP address and tile coordinates, which may reveal the route. The app plans for up to 1,024 tiles per journey. It processes up to 192 tiles and 24 MiB per pass, keeps up to 128 MiB of maps across trips and caches up to 24 MiB of rendered images. Completed tiles remain after cancellation. Removing data through **상세 지도 관리** affects other trips using those tiles. **인터넷 상세 지도** separately caches the visible area while paused.
 
 ## Start with your photos or Timeline
 
@@ -69,7 +77,7 @@ These steps follow [Google's Android Timeline export guide](https://support.goog
 
 ## Review the photos in a trip
 
-Tap the title to change it or select a suggested title and subtitle. Use the photo book to edit notes. Open **사진 다시 고르기** in the diary to choose a mode. The **작업** menu in the library offers standard reanalysis and full reconstruction.
+Tap the title to change it or select a suggested title and subtitle. Use the photo book to edit notes. Open **경로·사진 관리** in the diary to choose a mode. The **작업** menu in the library offers standard reanalysis and full reconstruction.
 
 | Choose | Use it to |
 | --- | --- |

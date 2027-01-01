@@ -107,7 +107,7 @@ internal object VectorInk {
     private val sights=setOf("park","attraction","viewpoint","museum","monument","castle","stadium","airport","zoo","dam","national_park")
     private val order = listOf("landcover","landuse","park","water","waterway","building","transportation","water_name","transportation_name","place","poi","mountain_peak")
 
-    private fun layer(r: Reader): Layer? {
+    private fun layer(r: Reader, numbers:Boolean=false): Layer? {
         var name = ""
         var extent = 4096
         val features = ArrayList<Reader>()
@@ -121,7 +121,17 @@ internal object VectorInk {
                 34 -> {
                     val value = r.sub()
                     check(values.size < 65536)
-                    values.add(if (value.p < value.end && value.number() == 10) value.text() else "")
+                    val code=if(value.p<value.end)value.number() else 0
+                    values.add(when {
+                        code==10 -> value.text()
+                        numbers && code==48 && value.end-value.p<=4 -> value.delta().toString()
+                        numbers && code in setOf(32,40,56) -> {
+                            // Only small numeric road tags matter. Skip unrelated 64-bit IDs.
+                            if(value.end-value.p<=4)value.number().toString()
+                            else if(value.end-value.p==10 && value.data[value.p].toInt()==-1)"-1" else ""
+                        }
+                        else -> ""
+                    })
                 }
                 40 -> extent = r.number()
                 else -> r.skip(tag)
@@ -133,7 +143,10 @@ internal object VectorInk {
 
     /** Route hints use the exact transportation geometry that feeds the renderer.
      * Decode no labels, roofs or bitmaps. Never link adjacent MoveTo contours. */
-    fun lines(data:ByteArray, emit:(String,Double,Double,Double,Double)->Unit) {
+    fun lines(data:ByteArray, emit:(String,Double,Double,Double,Double)->Unit) =
+        network(data) { kind,x,y,u,v,_,_ -> emit(kind,x,y,u,v) }
+
+    fun network(data:ByteArray, emit:(String,Double,Double,Double,Double,String,Int)->Unit) {
         require(data.size in 1..GeoDetail.LIMIT)
         val r=Reader(data)
         var budget=420000
@@ -142,11 +155,19 @@ internal object VectorInk {
             val tag=r.number()
             if (tag!=26) { r.skip(tag);continue }
             check(++layerCount<=32)
-            val layer=layer(r.sub()) ?: continue
+            val layer=layer(r.sub(),true) ?: continue
             if(layer.name!="transportation" || layer.key<0)continue
             val extent=layer.size.toDouble()
+            val height=layer.keys.indexOf("layer")
+            val subtype=layer.keys.indexOf("subclass")
+            val structure=layer.keys.indexOf("brunnel")
+            val way=layer.keys.indexOf("oneway")
             for (feature in layer.features) {
                 var kind=""
+                var level=""
+                var brunnel=""
+                var detail=""
+                var direction=0
                 var type=0
                 var geometry:Reader?=null
                 while(feature.p<feature.end) {
@@ -156,7 +177,18 @@ internal object VectorInk {
                             while(tags.p<tags.end) {
                                 val k=tags.number()
                                 val v=tags.number()
-                                if(k==layer.key)kind=layer.values.getOrNull(v).orEmpty()
+                                val text=layer.values.getOrNull(v).orEmpty()
+                                when(k) {
+                                    layer.key -> kind=text
+                                    subtype -> detail=text
+                                    height -> level=if(text=="0")"" else text
+                                    structure -> brunnel=text
+                                    way -> direction=when(text) {
+                                        "1","yes","true" -> 1
+                                        "-1","reverse" -> -1
+                                        else -> 0
+                                    }
+                                }
                             }
                         }
                         24 -> type=feature.number()
@@ -165,6 +197,8 @@ internal object VectorInk {
                     }
                 }
                 if(type!=2 || kind.isEmpty())continue
+                if(kind=="path" && detail=="cycleway")kind=detail
+                if((kind=="transit" || kind=="rail") && (detail=="subway" || detail=="light_rail"))kind=detail
                 val stream=geometry ?: continue
                 var x=0;var y=0
                 var moved=false
@@ -178,7 +212,7 @@ internal object VectorInk {
                         val u=x+stream.delta()
                         val v=y+stream.delta()
                         require(u in -layer.size..2*layer.size && v in -layer.size..2*layer.size)
-                        if(op==2)emit(kind,x/extent,y/extent,u/extent,v/extent)
+                        if(op==2)emit(kind,x/extent,y/extent,u/extent,v/extent,brunnel+level,direction)
                         x=u;y=v;moved=true
                     }
                 }

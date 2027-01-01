@@ -10,6 +10,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 
 internal const val CAMERA_WIFI = "camera_wifi_v1"
+internal const val LONG_WIFI="camera_wifi_long_v1"
 internal val preparationNote = MutableStateFlow("")
 
 @Composable internal fun autoEnabled(app:Context):Boolean {
@@ -41,10 +42,23 @@ internal val preparationNote = MutableStateFlow("")
             if (withContext(Dispatchers.IO) { RoutePack.saved(app,keys) } == keys.size) return@repeatOnLifecycle
             try {
                 preparationNote.value="정밀 지도를 준비하는 중입니다."
-                val n=RoutePack.prepare(app,keys,::allowed) { done,total ->
-                    preparationNote.value="정밀 지도 $done / $total"
+                val extended=pref.getBoolean(LONG_WIFI,false)
+                val limit=if(extended) 6 else 1
+                for(pass in 1..limit) {
+                    fun permitted()=allowed() && (!extended || pref.getBoolean(LONG_WIFI,false))
+                    val prior=withContext(Dispatchers.IO) { RoutePack.saved(app,keys) }
+                    try {
+                        val n=RoutePack.prepare(app,keys,::permitted) { done,total ->
+                            preparationNote.value="정밀 지도 $done / $total"
+                        }
+                        preparationNote.value=if(n==keys.size) "" else "일부 지역은 기본 지도로 표시합니다."
+                        break
+                    } catch(e:RoutePack.LimitReached) {
+                        if(e.global || pass>=limit || !permitted() ||
+                            withContext(Dispatchers.IO) { RoutePack.saved(app,keys) }<=prior)throw e
+                        delay(1000)
+                    }
                 }
-                preparationNote.value=if(n==keys.size) "" else "일부 지역은 기본 지도로 표시합니다."
             } catch (e:CancellationException) {
                 preparationNote.value=""
                 throw e

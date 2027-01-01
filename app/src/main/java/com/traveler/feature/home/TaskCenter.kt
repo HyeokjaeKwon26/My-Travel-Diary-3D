@@ -52,7 +52,7 @@ import java.io.File
             }
             if (trips.isNotEmpty() && tasks.none { it.photoAnalysis && it.active }) {
                 OutlinedButton({ open=false;photos=true },Modifier.fillMaxWidth()) {
-                    Text("여행별 일반 재분석 · 전체 재구성")
+                    Text("여행별 경로·사진 관리")
                 }
                 LibraryAnalysisCard(trips, manual = true)
             }

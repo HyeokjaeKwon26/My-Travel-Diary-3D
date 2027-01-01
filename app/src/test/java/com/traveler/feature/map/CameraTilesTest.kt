@@ -23,4 +23,18 @@ class CameraTilesTest {
         val edge=CameraTiles.around(GeoDetail.Key(13,0,0),2)
         check(edge.size==15 && edge.any { it.x==8191 } && edge.all { it.y in 0..2 })
     }
+    @Test fun longTripCoversLateStopsAndNeverDownloadsACorridorAcrossAFlight() {
+        val points=List(470){GeoPoint(38.0,-100.0+it*.055)}
+        val leg=MovementSegment("road",0,100000000L,points.first(),points.last(),
+            simplifiedPoints=points,distanceMeters=2250000.0,durationMillis=100000000L,
+            transport=TransportPrediction(TransportMode.CAR,.99f,"test"))
+        val road=TravelMapRenderModel(emptyList(),listOf(leg))
+        val keys=CameraTiles.plan(road)
+        check(keys==keys.distinct() && keys.size in 193..1024)
+        check(keys==CameraTiles.plan(road))
+        check(points.all { RoutePack.key(it,13) in keys })
+        check(keys.containsAll(RoutePack.plan(road)))
+        val flight=road.copy(segments=listOf(leg.copy(transport=TransportPrediction(TransportMode.AIRPLANE,.95f,"test"))))
+        check(RoutePack.key(points[200],13) !in CameraTiles.plan(flight))
+    }
 }

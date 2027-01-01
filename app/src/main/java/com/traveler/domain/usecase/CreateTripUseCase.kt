@@ -46,6 +46,15 @@ class CreateTripUseCase(
         customTitle: String? = null,
         onProgress: ((String) -> Unit)? = null,
         onWorkProgress: ((ImportProgress) -> Unit)? = null
+    ): Trip = compute(timelineStream,startDate,endDate,customTitle,onProgress,onWorkProgress,true)
+
+    /** Same parser, time zones and validation as import, but no repository write. */
+    internal suspend fun previewRoute(input: InputStream,start:LocalDate,end:LocalDate) =
+        compute(input,start,end,null,null,null,false)
+
+    private suspend fun compute(
+        timelineStream:InputStream, startDate:LocalDate, endDate:LocalDate, customTitle:String?,
+        onProgress:((String)->Unit)?, onWorkProgress:((ImportProgress)->Unit)?, save:Boolean
     ): Trip = withContext(Dispatchers.Default) {
         fun report(stage: String, fraction: Float, done: Int? = null, total: Int? = null) {
             onProgress?.invoke(stage)
@@ -489,7 +498,7 @@ class CreateTripUseCase(
 
             // Save trip to Room database
             report("Saving travel story…", .98f)
-            tripRepository.saveTrip(prepareMemories(trip))
+            if (save) tripRepository.saveTrip(prepareMemories(trip))
             report("Travel story saved", 1f)
 
             trip

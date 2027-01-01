@@ -16,7 +16,8 @@ import kotlin.math.*
 /** Bounded, consent-based offline acquisition. No HTTP from the renderer or exporter. Shared immutable tiles are addressed by XYZ. */
 internal object RoutePack {
     private val lock=Mutex()
-    internal const val MAX=192
+    internal const val MAX=1024
+    internal const val BATCH=192
     internal const val PASS_BYTES=24L*1024*1024
     internal class LimitReached(val global:Boolean) : Exception()
     private const val CAP=128L*1024*1024
@@ -26,7 +27,7 @@ internal object RoutePack {
         val n=1 shl z
         return Key(z,Math.floorMod(floor(u*n/16).toInt(),n),floor(v*n/16).toInt().coerceIn(0,n-1))
     }
-    private fun <T> sample(points:List<T>,limit:Int):List<T> {
+    internal fun <T> sample(points:List<T>,limit:Int):List<T> {
         if(points.size<=limit) return points
         return List(limit) { points[(it.toLong()*points.lastIndex/(limit-1)).toInt()] }
     }
@@ -74,7 +75,7 @@ internal object RoutePack {
         fun level(z: Int) = path.mapTo(linkedSetOf()) { Key(z,it.x shr (12-z),it.y shr (12-z)) }
         val middle = level(10)
         val base = level(6).apply { addAll(low) }
-        val budget = (96 + 2 * (middle.size - 36).coerceAtLeast(0)).coerceAtMost(MAX)
+        val budget = (96 + 2 * (middle.size - 36).coerceAtLeast(0)).coerceAtMost(BATCH)
         fun distribute(keys: Collection<Key>, slots: Int = budget-result.size) {
             val left = keys.distinct().filterNot(result::contains)
             val count = minOf(left.size,slots,budget-result.size)
@@ -128,7 +129,7 @@ internal object RoutePack {
     }
 
     /** Grid walk in fractional Mercator cells. The x coordinate wraps at the date line. */
-    private fun walk(a:Pair<Double,Double>, b:Pair<Double,Double>, z:Int, into:MutableSet<Key>):Int {
+    internal fun walk(a:Pair<Double,Double>, b:Pair<Double,Double>, z:Int, into:MutableSet<Key>):Int {
         val n = 1 shl z
         val x0 = a.first * n / 16
         val y0 = (a.second * n / 16).coerceIn(0.0,n.toDouble())
@@ -169,7 +170,8 @@ internal object RoutePack {
             var count=saved(c,keys)
             val missing=keys.filter { File(dir,it.name).length() !in 1L..GeoDetail.LIMIT.toLong() }
             try {
-                for(key in missing) {
+                for((i,key) in missing.withIndex()) {
+                    if(i>=BATCH)throw LimitReached(false)
                     if (!allowed()) throw CancellationException("Map preparation paused")
                     ensureActive()
                     if (used >= CAP) throw LimitReached(true)

@@ -334,7 +334,7 @@ fun TravelDiaryScreen(
                                     }
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         TextButton(onClick = { showRefreshConfirmation = true }, modifier = Modifier.weight(1f)) {
-                                            Text("사진 다시 고르기", fontSize = 13.sp)
+                                            Text("경로·사진 관리", fontSize = 13.sp)
                                         }
                                         TextButton(onClick = { showMediaStorage = true }, modifier = Modifier.weight(1f)) {
                                             Text("사진 보관·백업", fontSize = 13.sp)

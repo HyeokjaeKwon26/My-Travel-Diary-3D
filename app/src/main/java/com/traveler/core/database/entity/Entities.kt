@@ -62,6 +62,7 @@ data class VisitEntity(
         Index(value = ["endTimestampEpochMs"])
     ]
 )
+@kotlinx.serialization.Serializable
 data class MovementSegmentEntity(
     val tripId: String,
     val sourceId: String,

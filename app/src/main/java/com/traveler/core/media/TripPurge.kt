@@ -44,7 +44,7 @@ internal object TripPurge {
             val dir = TripMediaFiles.directory(c,id)
             check(!dir.exists() || dir.deleteRecursively()) { "보관본 정리를 다음 실행에서 이어갑니다." }
             val hash = TripMediaFiles.hash(id)
-            for (suffix in listOf(".undo",".pending",".json")) {
+            for (suffix in listOf(".undo",".pending",".json",".route.gz")) {
                 val file = File(File(c.filesDir,"trip_memories"),hash+suffix)
                 check(!file.exists() || file.delete()) { "사진 분석 기록 정리를 다음 실행에서 이어갑니다." }
             }

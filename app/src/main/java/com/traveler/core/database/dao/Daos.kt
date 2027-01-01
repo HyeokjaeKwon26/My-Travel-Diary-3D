@@ -65,6 +65,9 @@ interface TripDao {
     @Query("UPDATE trips SET totalMediaCount = (SELECT COUNT(*) FROM trip_media WHERE tripId = :tripId) WHERE id = :tripId")
     suspend fun refreshCount(tripId: String)
 
+    @Query("UPDATE trips SET totalDistanceMeters=:distance WHERE id=:id")
+    suspend fun updateDistance(id:String,distance:Double):Int
+
     @Query("UPDATE trips SET title = :title WHERE id = :tripId")
     suspend fun rename(tripId: String, title: String): Int
 

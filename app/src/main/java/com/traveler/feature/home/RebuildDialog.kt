@@ -64,6 +64,52 @@ internal fun RebuildDialog(trips: List<Trip>, dismiss: ()->Unit, openTrip: (Stri
             if (Build.VERSION.SDK_INT >= 29) add(Manifest.permission.ACCESS_MEDIA_LOCATION)
         }.toTypedArray())
     }
+    var route by remember { mutableStateOf<RoutePreview?>(null) }
+    fun compare(id:String,uri:android.net.Uri?) {
+        if(work!=null || selected?.id!=id)return
+        progress="타임라인과 저장된 이동 구간을 비교합니다."
+        error=""
+        work=scope.launch {
+            try { route=TimelineRepair.preview(context.applicationContext,id,uri) }
+            catch(e:CancellationException){ throw e }
+            catch(e:Exception) { error=if(e is IllegalStateException && e.message?.any { it in '가'..'힣' }==true)
+                e.message!! else "경로를 읽지 못했습니다. 저장한 여행은 유지됩니다." }
+            finally {work=null}
+        }
+    }
+    var requestedTrip by remember { mutableStateOf<String?>(null) }
+    val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val id=requestedTrip
+        requestedTrip=null
+        if(uri!=null && id!=null)compare(id,uri)
+    }
+    val review=route
+    if(review!=null) {
+        AlertDialog(onDismissRequest={if(!saving)route=null},
+            title={Text(if(review.undo)"이전 경로로 복원" else "타임라인 비교")},
+            text={LazyColumn(verticalArrangement=Arrangement.spacedBy(10.dp)){
+                item {
+                    Text("%.2f km → %.2f km".format(review.before/1000,review.after/1000),style=MaterialTheme.typography.titleLarge)
+                    Text("사진 ${review.media}개와 일기, 방문지, 직접 편집한 이동은 유지합니다.")
+                    if(!review.undo)Text("변경 ${review.changes.size}구간 · 유지 ${review.kept}구간. 적용 후 직전 경로로 되돌릴 수 있습니다.")
+                    if(error.isNotEmpty())Text(error,color=MaterialTheme.colorScheme.error)
+                    if(saving) LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
+                items(review.changes){Text(it,style=MaterialTheme.typography.bodyMedium)}
+            }},
+            confirmButton={Button(enabled=!saving,onClick={
+                val id=selected!!.id
+                saving=true
+                work=scope.launch {
+                    try { review.apply.invoke();dismiss();openTrip(id) }
+                    catch(e:CancellationException){throw e}
+                    catch(_:Exception){error="변경 사항을 저장하지 못했습니다. 여행을 다시 열어 확인하세요."}
+                    finally {saving=false;work=null}
+                }
+            }){Text(if(review.undo)"복원" else "경로 적용")}},
+            dismissButton={TextButton(enabled=!saving,onClick={route=null;error=""}){Text("취소")}})
+        return
+    }
     if (confirmUndo) AlertDialog(onDismissRequest={confirmUndo=false},title={Text("이전 사진 구성으로 되돌릴까요?")},
         text={Text("직전 분석 또는 재구성 전의 추천과 사진 배치를 복원합니다. 갤러리 원본, 여행 일기와 경로는 그대로 남습니다.")},
         confirmButton={TextButton({
@@ -85,7 +131,7 @@ internal fun RebuildDialog(trips: List<Trip>, dismiss: ()->Unit, openTrip: (Stri
             result.changes.mapNotNullTo(hashSetOf<String>()) { if (it.id !in ids) it.id else null }
         }
     }
-    AlertDialog(onDismissRequest=::cancel, title={ Text(if (result!=null) "변경안 확인" else "여행 사진 관리") },
+    AlertDialog(onDismissRequest=::cancel, title={ Text(if (result!=null) "변경안 확인" else "여행 경로·사진 관리") },
         text={
             LazyColumn(Modifier.fillMaxWidth().heightIn(max=500.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
                 selected?.let { trip ->
@@ -105,14 +151,28 @@ internal fun RebuildDialog(trips: List<Trip>, dismiss: ()->Unit, openTrip: (Stri
                         Text(progress)
                     }
                     selected==null -> {
-                        item { Text("일반 재분석 또는 전체 재구성을 진행할 여행을 선택하세요.") }
+                        item { Text("경로나 사진을 다시 분석할 여행을 선택하세요.") }
                         items(trips,key={it.id}) { trip ->
                             OutlinedButton(onClick={ selected=trip },modifier=Modifier.fillMaxWidth()) {
                                 Text("${trip.title}\n${trip.startDateIso} · ${trip.totalMediaCount}개")
                             }
                         }
                     }
-                    result==null -> item {
+                    result==null -> {
+                        item {
+                            val id=selected!!.id
+                            val undo by produceState(false,id) { value=withContext(Dispatchers.IO){ TimelineRepair.hasUndo(context,id) } }
+                            Text("이동 경로",style=MaterialTheme.typography.titleSmall)
+                            Text("원본 타임라인 JSON을 골라 경로만 비교하세요. 확인 전에는 저장하지 않습니다.",
+                                style=MaterialTheme.typography.bodySmall)
+                            OutlinedButton({
+                                requestedTrip=id
+                                picker.launch(arrayOf("application/json","text/plain","application/octet-stream"))
+                            },Modifier.fillMaxWidth().testTag("timeline-review")){Text("타임라인 다시 분석")}
+                            if(undo) TextButton({compare(id,null)}){Text("분석 전 경로로 되돌리기")}
+                            HorizontalDivider()
+                        }
+                        item {
                         val id=selected!!.id
                         var info by remember(id,exact) { mutableStateOf<AnalysisPreview?>(null) }
                         var failed by remember(id,exact) { mutableStateOf(false) }
@@ -180,6 +240,7 @@ internal fun RebuildDialog(trips: List<Trip>, dismiss: ()->Unit, openTrip: (Stri
                             TextButton({confirmUndo=true},Modifier.fillMaxWidth()){Text("직전 사진 구성으로 되돌리기")}
                         }
                         Text("일반 재분석과 전체 재구성은 필요한 명소 모델을 받습니다. 대륙당 약 23~51MB이며 모바일 데이터를 쓸 수 있습니다.",style=MaterialTheme.typography.bodySmall)
+                    }
                     }
                     else -> {
                         item {

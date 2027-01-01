@@ -234,7 +234,7 @@ class TripMemoryStore(
             prepared.copy(memorySnapshot = snapshot)
         } }
 
-    suspend fun delete(tripId: String) = withContext(Dispatchers.IO) { writer(tripId).withLock { PhotoHistory.clear(directory,tripId); File(directory, hash(tripId)+".pending").delete(); file(tripId).delete() } }
+    suspend fun delete(tripId: String) = withContext(Dispatchers.IO) { writer(tripId).withLock { TimelineRepair.clear(directory,tripId); PhotoHistory.clear(directory,tripId); File(directory, hash(tripId)+".pending").delete(); file(tripId).delete() } }
 }
 
 fun Trip.memoryPhotos(): List<MediaItem> = days.flatMap { day -> day.items.flatMap { item -> when (item) {

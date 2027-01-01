@@ -20,6 +20,13 @@ internal class TimelineSignals(points: List<LocationPoint>, private val radio: S
     }
 
     fun refine(input: List<LocationPoint>, start: Long, end: Long, mode: TransportMode): Result {
+        val result=merge(input,start,end,mode)
+        if(mode==TransportMode.AIRPLANE)return result
+        val clean=MotionGuard.filter(result.points,mode)
+        return if(clean.size==result.points.size)result else Result(clean,true)
+    }
+
+    private fun merge(input:List<LocationPoint>,start:Long,end:Long,mode:TransportMode):Result {
         if (end <= start || sorted.isEmpty() || mode == TransportMode.AIRPLANE) return Result(input)
         val samples = sorted.subList(lower(start), lower(end))
         val gps = samples.filter { it.timestampEpochMs > start && it.source == LocationSource.DEVICE_SENSOR &&

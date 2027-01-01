@@ -126,13 +126,26 @@ internal fun unmetered(c:Context):Boolean {
                     Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
                         Text("Wi-Fi에서 정밀 지도 자동 저장",Modifier.weight(1f))
                         Switch(checked=auto, enabled=!offline || auto, onCheckedChange={
-                            prefs.edit().putBoolean(CAMERA_WIFI,it).apply()
+                            prefs.edit().putBoolean(CAMERA_WIFI,it).also { edit ->
+                                if(!it)edit.remove(LONG_WIFI)
+                            }.apply()
                         })
                     }
                     Text("켜면 새 여행과 기존 일기를 열 때 재생을 멈춘 동안 종량제가 아닌 Wi-Fi에서 주변 지도를 받습니다. OpenFreeMap이 구역 번호와 IP 주소로 이동 경로를 추정할 수 있습니다.",style=MaterialTheme.typography.bodySmall)
+                    if(auto) {
+                        var extended by remember(prefs) { mutableStateOf(prefs.getBoolean(LONG_WIFI,false)) }
+                        Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+                            Text("긴 여행 지도 이어받기",Modifier.weight(1f))
+                            Switch(checked=extended, enabled=!offline || extended,onCheckedChange={
+                                extended=it
+                                prefs.edit().putBoolean(LONG_WIFI,it).apply()
+                            })
+                        }
+                        Text("켜면 한 번에 최대 6회까지 자동으로 이어받습니다. Wi-Fi 연결이나 동의가 해제되면 중지합니다.",style=MaterialTheme.typography.bodySmall)
+                    }
                     if (auto && status.isNotBlank()) Text(status,style=MaterialTheme.typography.bodySmall)
                     Text("$count / ${keys.size}개 저장됨 · 전체 경로와 주요 구간, 방문지 주변을 배율별로 저장합니다. 긴 경로에서는 일부 구간만 확대할 수 있습니다.",style=MaterialTheme.typography.bodySmall)
-                    Text("한 번에 최대 192개 · 지도 데이터 24 MiB 이내 · 저장 지도 128 MiB · 빠른 재생용 캐시 24 MiB. 남은 구역은 다시 동의한 뒤 이어서 받을 수 있습니다.",style=MaterialTheme.typography.bodySmall)
+                    Text("여행당 최대 1,024개 구역을 계획합니다. 한 회에 최대 192개, 지도 데이터 24 MiB까지 받습니다. 지도 저장 한도는 128 MiB, 빠른 재생용 캐시는 24 MiB입니다.",style=MaterialTheme.typography.bodySmall)
                     if (!offline && running==null && count<keys.size) {
                         if (confirmStreets) Text("남은 ${keys.size-count}개 중 기기에 없는 구역만 요청합니다. OpenFreeMap에 경로의 지도 구역 번호와 IP 주소를 전송합니다. 구역 조합으로 이동 경로를 추정할 수 있습니다. 모바일 데이터가 사용될 수 있습니다.",style=MaterialTheme.typography.bodySmall)
                         OutlinedButton(onClick={

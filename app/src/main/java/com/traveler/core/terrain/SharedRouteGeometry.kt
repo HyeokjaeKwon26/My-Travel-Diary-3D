@@ -36,19 +36,8 @@ object SharedRouteGeometry {
     internal fun fixes(segment: MovementSegment): List<com.traveler.core.model.LocationPoint> {
         if (segment.rawPoints.size < 2) return segment.rawPoints
         val raw=segment.rawPoints.sortedBy { it.timestampEpochMs }.distinctBy { it.timestampEpochMs }
-        val rejected=raw.indices.filter { i ->
-            if(i==0 || i==raw.lastIndex) false else {
-                val a=raw[i-1];val p=raw[i];val b=raw[i+1]
-                val before=(p.timestampEpochMs-a.timestampEpochMs)/1000.0
-                val after=(b.timestampEpochMs-p.timestampEpochMs)/1000.0
-                val speedLimit=if(segment.effectiveMode==TransportMode.AIRPLANE) 400.0 else 100.0
-                before in .001..60.0 && after in .001..60.0 &&
-                    GeodesicUtils.distanceMeters(a.coordinate,p.coordinate)>maxOf(1000.0,before*speedLimit) &&
-                    GeodesicUtils.distanceMeters(p.coordinate,b.coordinate)>maxOf(1000.0,after*speedLimit) &&
-                    GeodesicUtils.distanceMeters(a.coordinate,b.coordinate)<500.0
-            }
-        }.toSet()
-        return if (rejected.isEmpty()) raw else raw.filterIndexed { i, _ -> i !in rejected }
+        if(segment.isUserOverride || segment.userOverrideMode!=null || segment.isRecordingGap)return raw
+        return com.traveler.core.timeline.MotionGuard.filter(raw,segment.effectiveMode)
     }
 
     fun path(segment: MovementSegment): List<GeoPoint> = path(segment, fixes(segment))
