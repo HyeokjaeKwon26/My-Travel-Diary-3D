@@ -46,7 +46,7 @@ internal object DayWriter {
         val shield=PhotoShield(trip)
         val visits=day?.items.orEmpty().filterIsInstance<TripDayItem.VisitItem>()
             .filterNot { shield.hidden(it.visit) }.sortedBy { it.timestampEpochMs }
-        val names=visits.mapNotNull { it.visit.placeName?.trim()?.takeIf { n ->
+        val names=visits.mapNotNull { it.visit.displayPlaceName?.trim()?.takeIf { n ->
             n.isNotEmpty() && n.length<=52 && !n.equals("unknown",true) && !n.startsWith("INFERRED_")
         } }.map(lang::place)
         val photos=chapter.media.filterNot { it.isVideo || shield.hidden(it) }

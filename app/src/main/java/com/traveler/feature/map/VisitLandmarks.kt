@@ -20,7 +20,7 @@ internal object VisitLandmarks {
 
     fun resolve(visits: List<Visit>, water: (GeoPoint) -> Boolean?): Map<String,String> = buildMap {
         for (visit in visits) {
-            if (visit.isUserOverride || visit.placeName == "Private place" || visit.publicCaption() != null ||
+            if (visit.hasAutomaticPlaceLabel || visit.isUserOverride || visit.placeName == "Private place" || visit.publicCaption() != null ||
                 visit.durationMillis < 120_000 || visit.confidence < .45f) continue
             val nearby = WorldPlaces.nearby(visit.location, 260.0)
             if (nearby.isEmpty()) continue

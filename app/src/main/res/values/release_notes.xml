@@ -1,4 +1,4 @@
 <resources>
-    <string name="release_summary_version" translatable="false">19.0.3</string>
-    <string name="release_summary" translatable="false">새 여행 화면에서 예시 여행 만들기를 뺐습니다. 사진이나 타임라인으로 새 일기를 만들거나 백업을 복원할 수 있습니다. 이미 저장한 예시 여행은 그대로 열 수 있습니다.</string>
+    <string name="release_summary_version" translatable="false">20.0.0</string>
+    <string name="release_summary" translatable="false">지도와 일기, 영상에 자동으로 붙던 Home과 Work 표시를 숨겼습니다. 직접 붙인 장소명과 기존 사진은 유지됩니다. 자동차와 버스가 급경사에서 부드럽게 기울고, 바퀴와 그림자가 같은 경로를 따라갑니다.</string>
 </resources>

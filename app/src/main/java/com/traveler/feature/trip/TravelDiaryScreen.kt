@@ -384,7 +384,7 @@ fun TravelDiaryScreen(
                                         }
                                         is TripDayItem.ContextualPhotosItem -> {
                                             ContextualPhotosCard(
-                                                contextLabel = item.contextLabel,
+                                                contextLabel = if (item.parentVisit?.hasAutomaticPlaceLabel == true) "머문 곳" else item.contextLabel,
                                                 photos = item.photos,
                                                 onCardClick = {
                                                     journey.focus(recordRow)
@@ -522,7 +522,7 @@ fun TravelDiaryScreen(
             // Edit Visit Name Dialog
             editingVisit?.let { visit ->
                 EditVisitDialog(
-                    currentName = visit.placeName ?: "",
+                    currentName = visit.displayPlaceName ?: "",
                     onSave = { newName, shared ->
                         viewModel.overrideVisitName(visit.id, newName, shared)
                     },

@@ -251,7 +251,7 @@ object PhotoStoryEngine {
                     startTimestampEpochMs = v.startTimestampEpochMs,
                     endTimestampEpochMs = v.endTimestampEpochMs,
                     spatialAnchor = v.location,
-                    label = v.placeName,
+                    label = v.displayPlaceName,
                     importanceScore = score,
                     clusters = clusters,
                     rawPhotoCount = vPhotos.size,

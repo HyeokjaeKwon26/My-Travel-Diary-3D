@@ -77,7 +77,7 @@ internal fun Trip.destinations() = days.flatMap { day ->
             is TripDayItem.ContextualPhotosItem -> item.parentVisit
             else -> null
         } ?: return@mapNotNull null
-        val name = v.placeName?.takeIf { it.isNotBlank() } ?: v.placeAddress?.takeIf { it.isNotBlank() }
+        val name = if (v.hasAutomaticPlaceLabel) "머문 곳" else v.displayPlaceName ?: v.placeAddress?.takeIf { it.isNotBlank() }
             ?: java.lang.String.format(java.util.Locale.ROOT, "%.4f, %.4f", v.location.latitude, v.location.longitude)
         PhotoDestination(day.dateIso, v.id, name)
     }

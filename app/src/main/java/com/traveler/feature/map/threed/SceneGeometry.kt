@@ -44,7 +44,7 @@ data class SceneRoute(val episodeIndex: Int, val id: String, val startMs: Long, 
                       val xyz: List<Vec3>, val distances: List<Double>, val uncertainEdges: List<Boolean>,
                       val mode: TransportMode, val estimated: Boolean)
 
-data class SceneMotion(val position:Vec3,val forward:Vec3,val slope:Double,val turn:Double)
+data class SceneMotion(val position:Vec3,val forward:Vec3,val slope:Double,val turn:Double, val wheelPhase: Double? = null, val cameraForward: Vec3 = forward)
 
 class SceneGeometry(val model: TravelMapRenderModel, val timeline: TravelStoryTimeline, val packs: List<TerrainPack>) {
     private val terrainIndex=com.traveler.core.terrain.TerrainSpatialIndex(packs)
@@ -103,6 +103,13 @@ class SceneGeometry(val model: TravelMapRenderModel, val timeline: TravelStoryTi
                 ep.segment.geometryProvenance.name.contains("INTERPOLAT") ||
                 (ep.segment.simplifiedPoints.size < 2 && ep.segment.rawPoints.size < 2))
     }
+    private val roads = routes.map { r ->
+        val ep = timeline.episodes[r.episodeIndex] as StoryEpisode.MovementEpisode
+        if (!VehicleAnimation.roadMode(r.mode) || ep.segment.isRecordingGap || r.distances.lastOrNull() == null ||
+            r.distances.last() < 1.0 || r.xyz.size < 2) null
+        else RoadProfile(r, ep.durationStorySeconds - (timeline.byEpisode[r.episodeIndex]?.total ?: 0.0), ep.headingTrack)
+    }
+
     private val routeNumbers=IntArray(timeline.episodes.size) { -1 }.also { index ->
         routes.forEachIndexed { i,route -> index[route.episodeIndex]=i }
     }
@@ -159,6 +166,13 @@ class SceneGeometry(val model: TravelMapRenderModel, val timeline: TravelStoryTi
         val fallback=EarthGeometry.forward(state.currentPosition,state.currentHeadingDegrees.toDouble())
         val (r,b) = sample ?: return SceneMotion(position,fallback,0.0,0.0)
         val d=r.distances[b.first]+(r.distances[b.first+1]-r.distances[b.first])*b.second
+        val road = roads[routeNumbers[r.episodeIndex]]
+        if (road != null) {
+            // Match the same path heading used by the flat renderer. The camera has its own wider window.
+            val front = (fallback - up * fallback.dot(up)).unit()
+            val follow = EarthGeometry.forward(state.currentPosition, road.cameraHeading(d))
+            return SceneMotion(position, front, road.slope(d), road.turn(d), road.phase(d), follow)
+        }
         val span=if(r.mode==TransportMode.AIRPLANE) 5000.0 else 150.0
         val before=atDistance(r,d-span);val after=atDistance(r,d+span)
         fun tangent(v:Vec3):Vec3 { val flat=v-up*v.dot(up);return if(flat.length()>1e-12) flat.unit() else fallback }

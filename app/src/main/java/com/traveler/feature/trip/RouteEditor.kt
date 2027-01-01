@@ -53,7 +53,7 @@ import kotlinx.coroutines.launch
                         val merge = target != null && !hidden
                         if (!hidden && !merge) previous=stop
                         item {
-                            Text(stop.placeName ?: "방문지",style=MaterialTheme.typography.titleMedium)
+                            Text(stop.displayPlaceName ?: "방문지",style=MaterialTheme.typography.titleMedium)
                             Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                                 FilterChip(!hidden && !merge, { draft=draft.copy(hidden=draft.hidden-id,merged=draft.merged-id) },{Text("표시")})
                                 FilterChip(hidden,{ draft=draft.copy(hidden=draft.hidden+id,merged=draft.merged.filter { it.key!=id && it.value!=id }) },{Text("숨김")})
@@ -61,7 +61,7 @@ import kotlinx.coroutines.launch
                                     draft=draft.copy(hidden=draft.hidden-id,merged=draft.merged.mapValues { if(it.value==id) prev.id else it.value } + (id to prev.id))
                                 },{ Text("앞과 합치기") })
                             }
-                            if (merge) Text("↳ "+(target?.placeName ?: "앞 방문지"),color=MaterialTheme.colorScheme.primary)
+                            if (merge) Text("↳ "+(target?.displayPlaceName ?: "앞 방문지"),color=MaterialTheme.colorScheme.primary)
                         }
                     }
                 }

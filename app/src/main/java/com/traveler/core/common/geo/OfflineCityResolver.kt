@@ -371,26 +371,9 @@ object OfflineCityResolver {
     ): EffectivePlaceLabel {
         val trimmed = rawPlaceName?.trim()
 
-        // 1. Semantic normalization: INFERRED_HOME / HOME
-        if (trimmed != null && (trimmed.equals("INFERRED_HOME", ignoreCase = true) || trimmed.equals("HOME", ignoreCase = true))) {
-            val nearest = resolveNearestCity(location, maxDistanceKm = 60.0)
-            val displayName = if (nearest != null) "Home · ${nearest.name}" else "Home"
-            return EffectivePlaceLabel(
-                displayName = displayName,
-                shouldShowOnMap = true,
-                isCityFallback = false
-            )
-        }
-
-        // 2. Semantic normalization: INFERRED_WORK / WORK
-        if (trimmed != null && (trimmed.equals("INFERRED_WORK", ignoreCase = true) || trimmed.equals("WORK", ignoreCase = true))) {
-            val nearest = resolveNearestCity(location, maxDistanceKm = 60.0)
-            val displayName = if (nearest != null) "Work · ${nearest.name}" else "Work"
-            return EffectivePlaceLabel(
-                displayName = displayName,
-                shouldShowOnMap = true,
-                isCityFallback = false
-            )
+        // No reverse lookup or address fallback for automatically classified stops.
+        if (com.traveler.core.model.Visit.isAutomaticPlaceLabel(trimmed, isUserOverride)) {
+            return EffectivePlaceLabel("머문 곳", shouldShowOnMap = false, isCityFallback = false)
         }
 
         // 3. Genuine non-blank place name

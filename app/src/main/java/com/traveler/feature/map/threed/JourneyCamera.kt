@@ -105,3 +105,14 @@ class JourneyCamera(private val scene: SceneGeometry) {
         return JourneyFrame(focus, (blended*2.7*fit).coerceIn(.00035,4.0))
     }
 }
+
+/** C1 transition onto the safety floor, always maintaining at least 200 metres. */
+internal fun cameraClearance(height: Double, ground: Double): Double {
+    val floor = ground + 200.0
+    val delta = height - floor
+    return when {
+        delta >= 50 -> height
+        delta <= -50 -> floor
+        else -> floor + (delta + 50) * (delta + 50) / 200.0
+    }
+}

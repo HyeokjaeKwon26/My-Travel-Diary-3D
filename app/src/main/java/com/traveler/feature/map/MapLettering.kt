@@ -275,6 +275,7 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
         }
         for (v in model.visits) {
             if (privateStop || names.size>=min(4,maxNames-2)) break
+            if (v.hasAutomaticPlaceLabel) continue
             val text=v.publicCaption() ?: model.regionalNames?.stops?.get(v.id) ?: continue
             if (text=="Private place" || text=="Stop" || !visible(v.location)) continue
             place(text,Kind.STOP,point[0],point[1],v.location)

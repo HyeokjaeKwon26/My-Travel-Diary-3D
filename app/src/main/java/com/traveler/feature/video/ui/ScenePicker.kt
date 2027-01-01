@@ -32,7 +32,7 @@ internal fun ScenePicker(candidates: List<PhotoStoryMoment>, plan: FilmPlan, rep
     var selection by remember { mutableStateOf(initial) }
     var last by remember { mutableStateOf<String?>(null) }
     var filter by remember { mutableIntStateOf(0) }
-    val places = remember(plan) { plan.model.visits.associate { it.id to it.placeName } }
+    val places = remember(plan) { plan.model.visits.associate { it.id to it.displayPlaceName } }
     val available = remember(candidates, replace) {
         if (replace == null) candidates else candidates.filterNot { it.mediaId in initial }
     }

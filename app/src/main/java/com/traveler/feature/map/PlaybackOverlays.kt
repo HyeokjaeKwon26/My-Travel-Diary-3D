@@ -91,7 +91,7 @@ internal fun PlaybackOverlays(frames: State<TravelPlaybackState>, timeline: Trav
             // Reserve two short rows across the full map. Separate side cards can
             // starve the region label and collide with attribution above controls.
             val scale = density.fontScale.coerceAtLeast(1f)
-            val place = region ?: state.currentVisit?.placeName ?: day
+            val place = region ?: state.currentVisit?.displayPlaceName ?: day
             Column(Modifier.align(Alignment.TopCenter).padding(6.dp).fillMaxWidth()
                 .onSizeChanged { headerHeight = with(density) { it.height.toDp() } }
                 .testTag("playback-info").background(cardColor, RoundedCornerShape(10.dp))
@@ -110,7 +110,7 @@ internal fun PlaybackOverlays(frames: State<TravelPlaybackState>, timeline: Trav
             Row(Modifier.align(Alignment.TopCenter).padding(horizontal = 8.dp, vertical = 4.dp)
                 .fillMaxWidth().background(cardColor, RoundedCornerShape(10.dp))
                 .padding(horizontal = 9.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(region ?: state.currentVisit?.placeName ?: day,
+                Text(region ?: state.currentVisit?.displayPlaceName ?: day,
                     Modifier.weight(1f).testTag(if (region == null) "playback-info" else "journey-region"), color = Atlas.paper, fontSize = 12.sp,
                     lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(date+(if(browse!=null) " ›" else ""), Modifier.testTag("playback-date").then(open),
@@ -134,7 +134,7 @@ internal fun PlaybackOverlays(frames: State<TravelPlaybackState>, timeline: Trav
                             state.isRecordingGap -> Icons.Default.MoreHoriz to "기록 없는 구간"
                             state.isTitleCardActive -> Icons.Default.Map to "여정의 시작"
                             state.isEndCardActive -> Icons.Default.Flag to "여정의 끝"
-                            state.currentVisit != null -> Icons.Default.Place to (state.currentVisit.placeName ?: "머문 곳")
+                            state.currentVisit != null -> Icons.Default.Place to (state.currentVisit.displayPlaceName ?: "머문 곳")
                             else -> when (state.currentTransportMode) {
                                 TransportMode.CAR -> Icons.Default.DirectionsCar to "자동차"
                                 TransportMode.WALK -> Icons.Default.DirectionsWalk to "걷기"

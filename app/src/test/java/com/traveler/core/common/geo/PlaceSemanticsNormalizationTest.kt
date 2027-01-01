@@ -5,30 +5,23 @@ import org.junit.Test
 
 class PlaceSemanticsNormalizationTest {
 
-    @Test
-    fun inferredHome_normalizesToHomeWithNearestCity() {
-        val nyLoc = GeoPoint(40.7128, -74.0060)
-        val label = OfflineCityResolver.getEffectivePlaceName(
-            rawPlaceName = "INFERRED_HOME",
-            isUserOverride = false,
-            location = nyLoc
-        )
-        assertEquals("Home · New York", label.displayName)
-        assertTrue(label.shouldShowOnMap)
-        assertFalse(label.isCityFallback)
-    }
-
-    @Test
-    fun inferredWork_normalizesToWorkWithNearestCity() {
-        val bostonLoc = GeoPoint(42.3601, -71.0589)
-        val label = OfflineCityResolver.getEffectivePlaceName(
-            rawPlaceName = "INFERRED_WORK",
-            isUserOverride = false,
-            location = bostonLoc
-        )
-        assertEquals("Work · Boston", label.displayName)
-        assertTrue(label.shouldShowOnMap)
-        assertFalse(label.isCityFallback)
+    @Test fun automaticNamesNeverPromoteAnAddressOrCity() {
+        val point = GeoPoint(40.7128, -74.0060)
+        for (raw in listOf("Home", "  work ", "INFERRED_HOME", "inferred_work", "Home · New York", "Work · Boston")) {
+            val label = OfflineCityResolver.getEffectivePlaceName(raw, false, point, "123 Test St")
+            assertEquals("머문 곳", label.displayName)
+            assertFalse(label.shouldShowOnMap)
+            assertFalse(label.isCityFallback)
+            val v = com.traveler.core.model.Visit("stable", raw, location = point,
+                startTimestampEpochMs = 1, endTimestampEpochMs = 2)
+            assertNull(v.displayPlaceName)
+            assertEquals(raw, v.placeName)
+            assertEquals(raw.trim(), v.copy(isUserOverride = true).displayPlaceName)
+            assertTrue(OfflineCityResolver.getEffectivePlaceName(raw, true, point).shouldShowOnMap)
+        }
+        for (name in listOf("Home Depot", "Work Café", "Homework", "Homewood")) {
+            assertEquals(name, OfflineCityResolver.getEffectivePlaceName(name, false, point).displayName)
+        }
     }
 
     @Test

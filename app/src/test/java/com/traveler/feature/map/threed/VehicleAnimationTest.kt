@@ -40,15 +40,129 @@ class VehicleAnimationTest {
         }
     }
 
-    @Test fun uphillAndDownhillPitchFollowRealElevationAndAreExaggerated() {
+    @Test fun uphillAndDownhillPitchFollowRealElevationWithoutAmplification() {
         for(sign in listOf(-1,1)) {
             val scene=scene(listOf(GeoPoint(36.0,-112.0,1800.0),GeoPoint(36.03,-112.0,1800.0+sign*500)),TransportMode.CAR)
-            val state=(20..80).map { scene.timeline.evaluate(it/100f) }.first { it.currentSegment!=null }
-            val slope=scene.motion(state).slope
-            assertTrue(sign*slope>.05)
+            val state = scene.timeline.evaluate(.5f)
+            val slope = scene.motion(state).slope
+            assertTrue(sign * slope > .02)
             val pose=VehicleAnimation.pose(TransportMode.CAR,0.0,slope,0.0)
-            assertTrue(sign*pose.pitch>sign*slope*2)
+            assertTrue(sign * pose.pitch > 0)
+            assertTrue(abs(pose.pitch) <= minOf(abs(slope), Math.toRadians(6.0)))
         }
+    }
+
+    @Test fun flatRoadKeepsARigidBodyWhileWheelsTurn() {
+        for (mode in listOf(TransportMode.CAR, TransportMode.BUS)) {
+            for (frame in 0..240) {
+                val pose = VehicleAnimation.pose(mode, frame / 30.0, 0.0, 0.0)
+                assertEquals(VehiclePose(0.0, 0.0, 0.0, 1.0, pose.phase), pose)
+                assertTrue(abs(VehicleAnimation.pose(mode, frame / 30.0, 1.0, -1.0).roll) <= Math.toRadians(2.0))
+            }
+        }
+    }
+
+    @Test fun roughRoadIsBoundedWithoutChangingRouteOrDependingOnFrameOrder() {
+        val points = (0..80).map { i ->
+            GeoPoint(36.0 + i * .001, -112.0, 500.0 + 100 * sin(i * .6))
+        }
+        val scene = scene(points, TransportMode.CAR)
+        val line = scene.timeline
+        var previous = 0.0
+        var changes = 0
+        for (n in 0 until (line.totalStoryDurationSeconds * 30).toInt()) {
+            val state = line.evaluateAtStoryTime(n / 30f)
+            val motion = scene.motion(state)
+            assertEquals(scene.routePosition(state), motion.position)
+            val pose = VehicleAnimation.pose(TransportMode.CAR, n / 30.0, motion.slope, motion.turn)
+            assertTrue(abs(pose.pitch - previous) <= Math.toRadians(.301))
+            if (abs(pose.pitch) > .0001) changes++
+            previous = pose.pitch
+            scene.motion(line.evaluate(.97f))
+            assertEquals(motion, scene.motion(state))
+        }
+        assertTrue(changes > 10)
+    }
+
+    @Test fun tyresStayPlantedAndOnlyHubsSpin() {
+        val road = ToyVehicle.RoadMesh()
+        for (mode in listOf(TransportMode.CAR, TransportMode.BUS, TransportMode.CAR)) {
+            val start = road.sample(mode, 0.0).copyOf()
+            val spun = road.sample(mode, .37)
+            assertFalse(start.contentEquals(spun))
+            for (i in start.indices step 7) {
+                assertEquals(start[i], spun[i], 0f)
+                if (start[i+1] < .1f) assertEquals(start[i+1], spun[i+1], 0f)
+            }
+            assertEquals(0f, (1 until spun.size step 7).minOf { spun[it] }, 1e-6f)
+            assertArrayEquals(start, road.sample(mode, 0.0), 0f)
+        }
+        val roadScene = scene(listOf(GeoPoint(0.0,0.0), GeoPoint(0.0,.02)), TransportMode.CAR)
+        val mid = roadScene.timeline.evaluate(.5f)
+        val pose = roadScene.motion(mid)
+        assertTrue(checkNotNull(pose.wheelPhase) > 0.0)
+        assertEquals(pose, roadScene.motion(mid.copy(animationTimeSeconds = 420.0)))
+    }
+
+    @Test fun northWrappingBendsAndCameraFloorAreContinuous() {
+        val trip = scene((0..14).map {
+            GeoPoint(36.0 + it * .002, -112.0 + (if (it % 2 == 0) .0004 else -.0004))
+        }, TransportMode.CAR)
+        val states = (1..99).map { trip.timeline.evaluate(it / 100f) }
+        val poses = states.map(trip::motion)
+        for ((i, pose) in poses.withIndex()) {
+            assertTrue(pose.cameraForward.dot(EarthGeometry.north(states[i].currentPosition)) > .8)
+            assertEquals(1.0, pose.forward.length(), 1e-8)
+            assertTrue(abs(VehicleAnimation.pose(TransportMode.CAR, 0.0, pose.slope, pose.turn).roll) <= Math.toRadians(2.0))
+        }
+        assertEquals(poses, states.reversed().map(trip::motion).reversed())
+        for (i in 0..400) {
+            val h = 1000.0 + i
+            val y = cameraClearance(h, 1000.0)
+            assertTrue(y >= max(1200.0, h))
+            val step = cameraClearance(h+1, 1000.0) - y
+            assertTrue(step in 0.0..1.0)
+        }
+    }
+
+    @Test fun canyonStressKeepsPositionAndRateAcrossEveryPlaybackSpeed() {
+        val pack = java.io.File("src/main/assets/terrain/grand_canyon.terrain.json").inputStream().use {
+            com.traveler.core.terrain.TerrainPack.read(it)
+        }
+        val base = CanyonDemo.trip().days.flatMap { it.items }.filterIsInstance<TripDayItem.MovementItem>().first().segment
+        val model = TravelMapRenderModel(emptyList(), listOf(base))
+        val line = TravelStoryTimeline.build(model)
+        val canyon = SceneGeometry(model, line, listOf(pack))
+        val flat = SceneGeometry(model, line, emptyList())
+        for (speed in listOf(.5, 1.0, 1.5, 2.0, 3.0, 4.0, 8.0)) {
+            var last = 0.0
+            for (i in 0..(line.totalStoryDurationSeconds * 30 / speed).toInt()) {
+                val at = i * speed / 30.0
+                val state = line.evaluateAtStoryTime(at.toFloat())
+                if (state.currentSegment == null) continue
+                val sample = canyon.motion(state)
+                val pose = VehicleAnimation.pose(TransportMode.CAR, at, sample.slope, sample.turn)
+                assertTrue(abs(pose.pitch - last) <= Math.toRadians(.301 * speed))
+                assertEquals(canyon.routePosition(state), sample.position)
+                assertEquals(0.0, flat.motion(state).slope, 1e-9)
+                last = pose.pitch
+            }
+        }
+    }
+
+    @Test fun missingElevationsAndCliffEdgesDoNotTurnIntoRoadGrades() {
+        val road = scene(listOf(GeoPoint(36.0, -112.0), GeoPoint(36.02, -112.0)), TransportMode.BUS)
+        val route = road.routes.single()
+        val ep = road.timeline.episodes.single() as com.traveler.feature.map.story.StoryEpisode.MovementEpisode
+        val ramp = route.copy(
+            xyz = route.points.mapIndexed { i, p -> EarthGeometry.position(p, i * 8.0) },
+            uncertainEdges = route.uncertainEdges.indices.map { it in 18..26 }
+        )
+        val profile = RoadProfile(ramp, 5.0, ep.headingTrack)
+        val length = route.distances.last()
+        assertEquals(0.0, profile.slope(length * .5), 1e-9)
+        assertTrue(profile.slope(length * .2) > 0.0)
+        assertEquals(0.0, profile.slope(length), 1e-9)
     }
 
     @Test fun bankLowersTheInsideWing() {

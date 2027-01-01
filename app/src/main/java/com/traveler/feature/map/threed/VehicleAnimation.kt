@@ -7,7 +7,16 @@ import kotlin.math.*
 data class VehiclePose(val pitch:Double,val roll:Double,val bounce:Double,val stretch:Double,val phase:Double)
 
 object VehicleAnimation {
+    internal fun roadMode(mode: TransportMode) = mode == TransportMode.CAR || mode == TransportMode.BUS
+    internal val maxPitch = Math.toRadians(6.0)
+    internal val maxBank = Math.toRadians(2.0)
+
     fun pose(mode:TransportMode,seconds:Double,slope:Double,turn:Double,moving:Boolean=true):VehiclePose {
+        if (roadMode(mode)) {
+            val pitch = maxPitch * tanh(slope / maxPitch)
+            val roll = maxBank * tanh(turn * 2.0)
+            return VehiclePose(pitch, roll, 0.0, 1.0, if (moving) seconds * 2 * PI * 1.65 else 0.0)
+        }
         val frequency=when(mode) { TransportMode.RUN->2.8;TransportMode.WALK->1.8;TransportMode.BICYCLE->2.3
             TransportMode.AIRPLANE->.75;TransportMode.FERRY->.65;else->1.65 }
         val phase=seconds*2*PI*frequency

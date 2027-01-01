@@ -707,7 +707,7 @@ class TripRepositoryImpl(
                 val contextualVisitItems = otherVisitPhotos.groupBy { it.matchedVisitId!! }.map { (visitId, photos) ->
                     val filteredPhotos = photos.filter { emittedMediaIds.add(it.id) }
                     val v = visitMap[visitId]
-                    val label = if (v != null) "${v.placeName ?: "Place"} — continued stay" else "Continued stay"
+                    val label = if (v?.hasAutomaticPlaceLabel == true) "머문 곳" else if (v != null) "${v.displayPlaceName ?: "Place"} — continued stay" else "Continued stay"
                     TripDayItem.ContextualPhotosItem(
                         parentVisit = v,
                         parentSegment = null,

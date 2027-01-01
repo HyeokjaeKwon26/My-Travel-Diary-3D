@@ -14,14 +14,14 @@ internal val TravelPlaybackState.isOverflight: Boolean
 
 internal enum class PlaceEvidence { MANUAL, RECORD, ESTIMATE, ROAD, MOVE, GAP, PRIVATE }
 internal data class PlaceCue(val headline: String, val line: String, val evidence: PlaceEvidence)
-internal fun Visit.publicCaption() = placeName?.trim()?.takeUnless {
+internal fun Visit.publicCaption() = displayPlaceName?.takeUnless {
     it.isEmpty() || it=="Private place" || it.equals("Stop",true) || it.equals("Unknown",true)
 }
 
 /** Previous and following diary entries, never across a missing segment, hidden stop or local day. */
 internal class PlaceChapters(val timeline: TravelStoryTimeline, private val hints: Map<String,String> = emptyMap()) {
     fun caption(visit: Visit): String? = visit.publicCaption() ?: hints[visit.id]?.takeUnless {
-        visit.isUserOverride || visit.placeName == "Private place"
+        visit.hasAutomaticPlaceLabel || visit.isUserOverride || visit.placeName == "Private place"
     }
     private val episodes=timeline.episodes
     val days=episodes.map { ep ->
@@ -109,6 +109,7 @@ internal class PlaceResolver(private val atlas:JourneyPlaces, private val towns:
         val visit=s.currentVisit
         if(visit?.placeName=="Private place") return PlaceCue("비공개 장소","위치 숨김",PlaceEvidence.PRIVATE)
         if(s.isRecordingGap) return PlaceCue("위치 기록 없음","다음 기록부터 표시",PlaceEvidence.GAP)
+        if (visit?.hasAutomaticPlaceLabel == true) return PlaceCue("머문 곳", "방문 기록", PlaceEvidence.RECORD)
         val area=atlas.area(s.currentPosition)
         val label=visit?.publicCaption()
         if(visit!=null) {

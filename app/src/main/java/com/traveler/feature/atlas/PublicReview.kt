@@ -68,7 +68,7 @@ import kotlinx.coroutines.withContext
                         val on=stop.id in omitted
                         FilterChip(on,{
                             omitted=ArrayList(if (on) omitted-stop.id else omitted+stop.id)
-                        },{ Text((if (on) "제외 · " else "") + (stop.placeName ?: "방문지 ${i+1}")) })
+                        },{ Text((if (on) "제외 · " else "") + (stop.displayPlaceName ?: "방문지 ${i+1}")) })
                     }
                 }
             },

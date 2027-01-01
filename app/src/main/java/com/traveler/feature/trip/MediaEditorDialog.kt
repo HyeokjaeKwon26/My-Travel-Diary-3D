@@ -62,10 +62,10 @@ import kotlinx.coroutines.*
                 OutlinedTextField(value = day, onValueChange = { day = it }, label = { Text("날짜 YYYY-MM-DD · 비우면 미확정") })
                 var expanded by remember { mutableStateOf(false) }
                 Box {
-                    TextButton(onClick = { expanded = true }) { Text(visits.firstOrNull { it.id == visit }?.let { v -> "${visitDays[v.id]} · ${v.placeName ?: "방문지"} ▾" } ?: "장소 미지정 ▾") }
+                    TextButton(onClick = { expanded = true }) { Text(visits.firstOrNull { it.id == visit }?.let { v -> "${visitDays[v.id]} · ${v.displayPlaceName ?: "방문지"} ▾" } ?: "장소 미지정 ▾") }
                     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                         DropdownMenuItem(text = { Text("장소 미지정") }, onClick = { visit = null; expanded = false })
-                        visits.forEach { v -> DropdownMenuItem(text = { Text("${visitDays[v.id]} · ${v.placeName ?: "이름 없는 방문지"}") }, onClick = { visit = v.id; expanded = false }) }
+                        visits.forEach { v -> DropdownMenuItem(text = { Text("${visitDays[v.id]} · ${v.displayPlaceName ?: "이름 없는 방문지"}") }, onClick = { visit = v.id; expanded = false }) }
                     }
                 }
                 if (day.isNotBlank() && runCatching { java.time.LocalDate.parse(day.trim()) }.isFailure) {

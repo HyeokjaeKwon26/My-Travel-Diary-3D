@@ -110,18 +110,23 @@ internal class FilmDirection(private val timeline: TravelStoryTimeline, private 
     private val starts = FloatArray(timeline.episodes.size)
     private val captions = timeline.episodes.mapIndexed { index, episode ->
         when (episode) {
-            is StoryEpisode.VisitEpisode -> episode.visit.placeName.orEmpty()
+            is StoryEpisode.VisitEpisode -> episode.visit.displayPlaceName.orEmpty()
             is StoryEpisode.MovementEpisode -> {
                 val before = timeline.episodes.getOrNull(index - 1) as? StoryEpisode.VisitEpisode
                 val after = timeline.episodes.getOrNull(index + 1) as? StoryEpisode.VisitEpisode
                 val a = before?.visit?.takeIf {
                     GeodesicUtils.distanceMeters(it.location, episode.pathPoints.first()) < 1500
-                }?.placeName
+                }?.displayPlaceName
                 val b = after?.visit?.takeIf {
                     GeodesicUtils.distanceMeters(it.location, episode.pathPoints.last()) < 1500
-                }?.placeName
-                if (!a.isNullOrBlank() && !b.isNullOrBlank() && a != b && !episode.segment.isRecordingGap)
-                    "$a  –  $b" else ""
+                }?.displayPlaceName
+                when {
+                    episode.segment.isRecordingGap -> ""
+                    a != null && b != null && a != b -> "$a  –  $b"
+                    before?.visit?.hasAutomaticPlaceLabel == true -> b.orEmpty()
+                    after?.visit?.hasAutomaticPlaceLabel == true -> a.orEmpty()
+                    else -> ""
+                }
             }
         }.replace(Regex("\\s+"), " ").trim()
     }

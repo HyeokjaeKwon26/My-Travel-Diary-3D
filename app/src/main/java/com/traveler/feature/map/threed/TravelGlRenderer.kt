@@ -162,6 +162,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
     private val terrain = TerrainSurface(scene)
     private var routes = emptyList<Mesh>()
     private val ribbonVisibility = scene.routes.map { RibbonVisibility(it.xyz) }
+    private val roadMesh = ToyVehicle.RoadMesh()
     private val vehicleBuffer = ByteBuffer.allocateDirect(16384 * 36).order(ByteOrder.nativeOrder()).asFloatBuffer()
     private var positionAttribute=0; private var colorAttribute=0; private var uvAttribute=0
     private var matrixUniform=0; private var textureUniform=0; private var useTextureUniform=0; private var alphaUniform=0
@@ -614,7 +615,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         val up=focus.unit()
         val centerPoint=GeoPoint(Math.toDegrees(asin(up.y)),Math.toDegrees(atan2(-up.z,up.x)))
         // North-up changes only the camera, never the vehicle's route heading.
-        val forward=if(calm || motion==null) EarthGeometry.north(centerPoint) else motion.forward
+        val forward=if(calm || motion==null) EarthGeometry.north(centerPoint) else motion.cameraForward
         val shot = filmShot
         val distance=camera.distance
         val cameraRight=forward.cross(up).unit()
@@ -632,10 +633,14 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
             val radial=eye.unit()
             val eyePoint=GeoPoint(Math.toDegrees(asin(radial.y)),Math.toDegrees(atan2(-radial.z,radial.x)))
             val floor=scene.ground(eyePoint)
-            if(floor!=null && (eye.length()-1)*EarthGeometry.R<floor+200) eye=radial*(1+(floor+200)/EarthGeometry.R)
+            if (floor != null) {
+                val height = (eye.length()-1) * EarthGeometry.R
+                val safe = cameraClearance(height, floor)
+                if (safe > height) eye = radial * (1 + safe / EarthGeometry.R)
+            }
         }
         val lead = flight?.lead(flightIndex)?.times(distance) ?: if (shot != null && motion != null && state?.currentSegment != null && !state.isRecordingGap)
-            motion.forward * (.075 * sin(PI*shot.phase) * distance) else Vec3(0.0,0.0,0.0)
+            motion.cameraForward * (.075 * sin(PI*shot.phase) * distance) else Vec3(0.0,0.0,0.0)
         val target=focus+forward*(distance*if(shot == null) .10 else .045)+lead
         Matrix.setLookAtM(view,0,eye.x.toFloat(),eye.y.toFloat(),eye.z.toFloat(),target.x.toFloat(),target.y.toFloat(),target.z.toFloat(),up.x.toFloat(),up.y.toFloat(),up.z.toFloat())
         Matrix.perspectiveM(projection,0,42f,width.toFloat()/max(1,height),max(.000001,distance/8).toFloat(),(if(distance<.1) max(.03,distance*8) else distance+3).toFloat())
@@ -761,12 +766,16 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
             val modelSize=VehicleAnimation.scale(distance,width,height,mode) * (if (filmExport) .59 else .72)
             val pose=VehicleAnimation.pose(mode,state.animationTimeSeconds ?: (state.progress.toDouble()*scene.timeline.totalStoryDurationSeconds),
                 motion.slope,motion.turn,state.currentSegment!=null)
-            val front=motion.forward.unit();val right=front.cross(up).unit()
-            val pitchedFront=front*cos(pose.pitch)+up*sin(pose.pitch)
-            val pitchedUp=up*cos(pose.pitch)-front*sin(pose.pitch)
+            val road = motion.wheelPhase != null && VehicleAnimation.roadMode(mode)
+            val localUp = if (road) motion.position.unit() else up
+            val front=motion.forward.unit();val right=front.cross(localUp).unit()
+            val pitchedFront=front*cos(pose.pitch)+localUp*sin(pose.pitch)
+            val pitchedUp=localUp*cos(pose.pitch)-front*sin(pose.pitch)
             val rolledRight=right*cos(pose.roll)+pitchedUp*sin(pose.roll)
             val rolledUp=pitchedUp*cos(pose.roll)-right*sin(pose.roll)
-            val origin=motion.position+motion.position.unit()*(modelSize*(.15+pose.bounce))
+            val origin = if (road) motion.position else motion.position+motion.position.unit()*(modelSize*(.15+pose.bounce))
+            val contactRight = if (road) rolledRight else right
+            val contactFront = if (road) pitchedFront else front
             run {
                 // A radial contact shadow follows the same world-space point as the mesh.
                 vehicleBuffer.clear()
@@ -777,19 +786,24 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
                 shadow(motion.position,.55f)
                 for (k in 0..32) {
                     val a = k*PI/16
-                    shadow(motion.position + right*(cos(a)*modelSize*2) + front*(sin(a)*modelSize*2.6),0f)
+                    shadow(motion.position + contactRight*(cos(a)*modelSize*2) + contactFront*(sin(a)*modelSize*2.6),0f)
                 }
                 GL.glDisable(GL.GL_DEPTH_TEST)
                 checkNotNull(solidPass).draw(vehicleBuffer,34,GL.GL_TRIANGLE_FAN)
                 GL.glEnable(GL.GL_DEPTH_TEST)
             }
-            val toy=ToyVehicle.mesh(mode,pose.phase,true,state.currentVisit != null)
+            val toy = if (road) roadMesh.sample(mode, checkNotNull(motion.wheelPhase))
+                else ToyVehicle.mesh(mode,pose.phase,true,state.currentVisit != null)
             check(toy.size/7<=16384)
             vehicleBuffer.clear()
             for(i in toy.indices step 7) {
-                val p=origin+rolledRight*(toy[i]*modelSize)+rolledUp*(toy[i+1]*modelSize*pose.stretch)+
-                    pitchedFront*(toy[i+2]*modelSize)
-                vehicleBuffer.put(p.x.toFloat()).put(p.y.toFloat()).put(p.z.toFloat())
+                // Do not allocate transient vector objects for every triangle in every frame.
+                val x = toy[i] * modelSize
+                val y = toy[i+1] * modelSize * pose.stretch
+                val z = toy[i+2] * modelSize
+                vehicleBuffer.put((origin.x + rolledRight.x*x + rolledUp.x*y + pitchedFront.x*z).toFloat())
+                vehicleBuffer.put((origin.y + rolledRight.y*x + rolledUp.y*y + pitchedFront.y*z).toFloat())
+                vehicleBuffer.put((origin.z + rolledRight.z*x + rolledUp.z*y + pitchedFront.z*z).toFloat())
                 for(c in 3..6) vehicleBuffer.put(toy[i+c])
                 vehicleBuffer.put(0f).put(0f)
             }

@@ -54,6 +54,7 @@ data class TripVisitSummary(
             val regionCache = mutableMapOf<Pair<Double, Double>, String?>()
             val candidates = uniqueVisits.mapIndexedNotNull { index, visit ->
                 val name = names[index]
+                if (Visit.isAutomaticPlaceLabel(name, visit.isUserOverride)) return@mapIndexedNotNull null
                 val generic = name?.lowercase(Locale.ROOT) in genericNames
                 when {
                     name != null && visit.isUserOverride -> Candidate(name, 0, false, index, visit)

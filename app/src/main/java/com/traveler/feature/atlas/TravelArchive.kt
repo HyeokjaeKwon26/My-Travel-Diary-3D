@@ -118,7 +118,7 @@ internal data class TravelArchive(val days: List<AtlasDay>, val failed: Int = 0)
                 }.sortedWith(compareBy<Plate> { it.sensitive }.thenByDescending { it.rank }).take(4).map { it.copy(photo = resolve(it.photo)) }.toList()
                 val prints=items.filterIsInstance<TripDayItem.VisitItem>().mapNotNull { item ->
                     val v=item.visit
-                    val label=v.placeName?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                    val label=v.displayPlaceName?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
                     if(shield.hidden(v)) return@mapNotNull null
                     val shot=item.photos.filterNot { it.isVideo || shield.hidden(it) }
                         .maxByOrNull { RepresentativeMediaSelector.scorePhoto(it)+(taste[it.visualFeatures?.category] ?: 0) }

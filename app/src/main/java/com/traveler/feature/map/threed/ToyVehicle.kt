@@ -14,12 +14,48 @@ object ToyVehicle {
     private val green=floatArrayOf(.18f,.82f,.49f,1f)
     private val skin=floatArrayOf(1f,.75f,.46f,1f)
 
-    fun mesh(mode:TransportMode,phase:Double, film:Boolean = false, visit:Boolean = false):FloatArray {
+    fun mesh(mode:TransportMode,phase:Double, film:Boolean = false, visit:Boolean = false):FloatArray =
+        build(mode, phase, film, visit, null)
+
+    private data class Hub(val first: Int, val y: Double, val z: Double)
+
+    /** Renderer-owned. Never share writable vertex data across preview and export GL contexts. */
+    class RoadMesh {
+        private var mode: TransportMode? = null
+        private val hubs = mutableListOf<Hub>()
+        private var rest = FloatArray(0)
+        private var vertices = FloatArray(0)
+
+        fun sample(vehicle: TransportMode, phase: Double): FloatArray {
+            if (vehicle != mode) {
+                require(VehicleAnimation.roadMode(vehicle))
+                hubs.clear()
+                rest = build(vehicle, 0.0, true, false, hubs)
+                vertices = rest.copyOf()
+                mode = vehicle
+            }
+            // Spin the painted hub triangles only. Rotating polygonal tyres makes
+            // their apparent ground contact and silhouette pulsate every few frames.
+            val c = cos(phase)
+            val s = sin(phase)
+            for (hub in hubs) {
+                for (i in hub.first until hub.first + 3 * 7 step 7) {
+                    val y = rest[i+1] - hub.y
+                    val z = rest[i+2] - hub.z
+                    vertices[i+1] = (hub.y + y*c - z*s).toFloat()
+                    vertices[i+2] = (hub.z + y*s + z*c).toFloat()
+                }
+            }
+            return vertices
+        }
+    }
+
+    private fun build(mode: TransportMode, phase: Double, film: Boolean, visit: Boolean, hubs: MutableList<Hub>?): FloatArray {
         val gold = if (film) floatArrayOf(.93f,.56f,.19f,1f) else this.gold
         val glass = if (film) floatArrayOf(.16f,.27f,.36f,1f) else this.glass
         val blue = if (film) floatArrayOf(.21f,.35f,.45f,1f) else this.blue
         val red = if (film) floatArrayOf(.74f,.30f,.18f,1f) else this.red
-        val b=Builder()
+        val b=Builder(hubs)
         fun p(x:Double,y:Double,z:Double)=Vec3(x,y,z)
         fun box(x:Double,y:Double,z:Double,w:Double,h:Double,l:Double,c:FloatArray)=b.box(p(x,y,z),p(w,h,l),c)
         fun wheel(x:Double,z:Double,r:Double=.43)=b.wheel(p(x,r,z),r,phase)
@@ -160,7 +196,7 @@ object ToyVehicle {
         return b.data.toFloatArray()
     }
 
-    private class Builder {
+    private class Builder(private val hubs: MutableList<Hub>?) {
         val data=ArrayList<Float>(10000)
         fun tri(a:Vec3,b:Vec3,c:Vec3,color:FloatArray,shade:Float=1f) {
             for(p in listOf(a,b,c)) { data.add(p.x.toFloat());data.add(p.y.toFloat());data.add(p.z.toFloat())
@@ -202,6 +238,7 @@ object ToyVehicle {
                 tri(c+p-d,c+q-d,c+q+d,ink);tri(c+p-d,c+q+d,c+p+d,ink)
                 for(sign in listOf(-1.0,1.0)) {
                     tri(c+d*sign,c+p+d*sign,c+q+d*sign,ink)
+                    hubs?.add(Hub(data.size, c.y, c.z))
                     tri(c+d*(sign*1.05),c+p*.57+d*(sign*1.05),c+q*.57+d*(sign*1.05),if(i%3==0)gold else white)
                 }
             }

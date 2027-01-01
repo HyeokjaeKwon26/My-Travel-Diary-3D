@@ -49,7 +49,7 @@ internal fun diaryStops(trip: Trip) = buildList {
             fun record(visit: Visit?, segment: MovementSegment?, media: List<MediaItem>, label: String? = null) {
                 val photo = media.firstOrNull { it.isRepresentative } ?: media.firstOrNull()
                 val location = visit?.location ?: photo?.location ?: segment?.startPoint ?: return
-                val title = label ?: visit?.placeName?.takeIf { it.isNotBlank() }
+                val title = (if (visit?.hasAutomaticPlaceLabel == true) null else label) ?: visit?.displayPlaceName
                     ?: if (segment != null) "이동 구간" else "방문 장소"
                 val episode = when {
                     visit != null -> "ep_visit_" + visit.id

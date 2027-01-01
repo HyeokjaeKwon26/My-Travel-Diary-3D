@@ -887,7 +887,8 @@ class TravelMapRenderer(
 
     private fun renderPlaybackContextBanner(canvas: Canvas, width: Int, playbackState: TravelPlaybackState) {
         val bannerText = if (playbackState.isRecordingGap) PlaybackOverlayContent.mode(playbackState) else if (playbackState.currentVisit != null) {
-            val vName = playbackState.currentVisit.placeName ?: "Stop"
+            if (playbackState.currentVisit.hasAutomaticPlaceLabel) return
+            val vName = playbackState.currentVisit.displayPlaceName ?: "Stop"
             val nearest = OfflineCityResolver.resolveNearestCity(playbackState.currentVisit.location, 50.0)
             if (nearest != null && !vName.contains(nearest.name)) "$vName · ${nearest.name}" else vName
         } else {

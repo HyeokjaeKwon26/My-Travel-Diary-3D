@@ -153,7 +153,7 @@ internal fun FilmPlan.scenes(): List<FilmScene> {
             val state = timeline.evaluateAtStoryTime(at)
             val mode = state.currentSegment?.effectiveMode
             val km = kotlin.math.round(state.currentTraveledDistanceMeters / 1000).toInt()
-            val label = state.currentVisit?.placeName ?: when (mode) {
+            val label = state.currentVisit?.displayPlaceName ?: when (mode) {
                 TransportMode.AIRPLANE -> "비행"
                 TransportMode.CAR -> "자동차"
                 TransportMode.FERRY -> "배"
@@ -171,7 +171,7 @@ internal fun FilmPlan.scenes(): List<FilmScene> {
     }
     for (moment in photos.sortedBy { it.displayStartStorySeconds }) {
         mapUntil(moment.displayStartStorySeconds)
-        val label = places[moment.parentId]?.placeName?.takeIf { it.isNotBlank() }
+        val label = places[moment.parentId]?.displayPlaceName?.takeIf { it.isNotBlank() }
             ?: if (moment.parentType == "MOVEMENT") "이동 중" else "방문지"
         tiles += FilmScene("photo-" + moment.mediaId, label,
             (moment.displayStartStorySeconds + moment.displayEndStorySeconds) / 2, moment)

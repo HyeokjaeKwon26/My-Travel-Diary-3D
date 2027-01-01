@@ -42,12 +42,14 @@ class TripVisitSummaryTest {
         ))
         assertEquals(6, summary.visitCount)
         assertEquals(listOf("Niagara Falls", "Museum", "Park"), summary.representativeNames)
-        assertEquals(1, summary.otherNamedPlaceCount)
+        assertEquals(0, summary.otherNamedPlaceCount)
         assertEquals(1, summary.unnamedVisitCount)
     }
 
-    @Test fun actualHomeOnlyRecordStillHasItsName() {
-        assertEquals(listOf("Home"), TripVisitSummary.from(listOf(TripVisitLabel("1", "Home"))).representativeNames)
+    @Test fun autoHomeOnlyRecordStillCountsButHasNoCaption() {
+        val summary = TripVisitSummary.from(listOf(TripVisitLabel("1", "Home")))
+        assertEquals(1, summary.visitCount)
+        assertTrue(summary.representativeNames.isEmpty())
     }
 
     @Test fun emptyJourneyHasZeroVisitsAndNoNames() {
@@ -82,7 +84,9 @@ class TripVisitSummaryTest {
             TripVisitLabel("manual", "My favourite picnic spot", boston, isUserOverride = true)
         ))
         assertEquals(listOf("My favourite picnic spot", "My hotel", "Grand Canyon 인근"), summary.representativeNames)
-        assertEquals(1, summary.otherNamedPlaceCount)
+        // The automatically classified stop counts as a visit, not as an extra named destination.
+        assertEquals(0, summary.otherNamedPlaceCount)
+        assertEquals(4, summary.visitCount)
     }
 
     @Test fun photosAndDurationPreferMeaningfulStopsOverBriefPasses() {

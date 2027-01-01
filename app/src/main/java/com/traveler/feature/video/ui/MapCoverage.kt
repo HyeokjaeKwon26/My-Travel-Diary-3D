@@ -55,7 +55,7 @@ private fun scan(c: Context, model: TravelMapRenderModel, styled:Boolean):List<C
         }
         val km=String.format(java.util.Locale.ROOT,"%.1f km",segment.distanceMeters/1000)
         row("${index+1}구간  ·  $km",listOf(segment.startPoint)+middle+segment.endPoint)
-    }.ifEmpty { model.visits.filterNot { it.placeName=="Private place" }.mapIndexed { i, stop -> row(stop.placeName ?: "방문지 ${i+1}", listOf(stop.location)) } }
+    }.ifEmpty { model.visits.filterNot { it.placeName=="Private place" }.mapIndexed { i, stop -> row(stop.displayPlaceName ?: "방문지 ${i+1}", listOf(stop.location)) } }
 }
 
 @Composable internal fun MapCoverage(model:TravelMapRenderModel,styled:Boolean) {
