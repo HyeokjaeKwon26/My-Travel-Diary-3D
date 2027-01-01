@@ -1,14 +1,16 @@
 # My Travel Diary 3D user guide
 
-[Download 20.0.0 for Android 8.0 or later](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v20.0.0/My-Travel-Diary-3D-20.0.0-universal.apk) · [Screenshots](../README.en.md) · [한국어](INSTALLATION_3D.md)
+[Download 21.0.0 for Android 8.0 or later](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v21.0.0/My-Travel-Diary-3D-21.0.0-universal.apk) · [Screenshots](../README.en.md) · [한국어](INSTALLATION_3D.md)
 
-## What changed in 20.0.0
+## What changed in 21.0.0
 
-On winding roads, the car and bus now lean gently. The wheels turn with the distance travelled. The camera follows a wider stretch of the route, so small steering changes no longer pull the view from side to side.
+In portrait view, the 3D map now searches around the vehicle separately. Nearby towns stay in consideration when the camera zooms out to show distant cities.
 
-The diary, map and new films omit automatic **Home** and **Work** labels. Names you entered yourself stay visible. In the Boston example, the first stop reads **머문 곳** (a stop) and the name **케임브리지** (Cambridge) remains on the last stop.
+During replay, check the map and the location card to see where you are. Town names can move beside the vehicle, and the map uses the space below the route when the playback controls disappear. Blue lettering marks lakes and rivers. Small signs identify numbered roads.
 
-Open an existing trip to see the change. **Your coordinates and route are still visible.** Check the start and end before sharing. Export again to apply the change to an older video.
+**What does the distance mean?** When one town is clearly nearby, the card says ‘인근’ (nearby). Otherwise it can show the approximate straight-line distance to a town centre in the same region. This distance does not measure the road ahead. Seeing a town on the map never adds it to your visited places.
+
+**Open an existing trip to see the changes.** Your photos and trips need no further processing. Newly exported videos use the same label placement rules. Previously saved videos stay as they are.
 
 ## Starting a trip
 

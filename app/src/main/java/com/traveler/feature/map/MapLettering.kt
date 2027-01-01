@@ -26,6 +26,11 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
     private val point = FloatArray(2)
     private val route=ScreenRouteIndex()
     private val signs=SignWindow()
+    private val closeSigns=SignWindow()
+    private val localWindow by lazy { Localities.load(app).Window() }
+    // Half the shorter ground dimension at the vehicle, in latitude degrees.
+    // Perspective frustum bounds also contain the horizon and are much larger.
+    var groundRadius: Double? = null
     var sourceFootprint: SourceFootprint? = null
     private var lastSource: DiaryBox? = null
     var lineOfSight:((GeoPoint)->Boolean)?=null
@@ -109,15 +114,29 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
             c.restore()
             ink.color = ivory
             c.drawText(name,17f,base,ink)
+        } else if (kind == Kind.STREET && (name.endsWith("번 도로") ||
+                (name.length <= 9 && name.any { it.isDigit() } && name.none { it.isLowerCase() }))) {
+            // Neutral route badge. Never infer a national highway class from a bare number.
+            val radius = if (pixel) 0f else 4f
+            ink.color = ivory
+            c.drawRoundRect(2f,2f,w-2f,h-2f,radius,radius,ink)
+            ink.style = Paint.Style.STROKE
+            ink.color = dark
+            ink.strokeWidth = 1.25f
+            c.drawRoundRect(3f,3f,w-3f,h-3f,radius,radius,ink)
+            ink.style = Paint.Style.FILL
+            c.drawText(name,(w-ink.measureText(name))*.5f,base,ink)
         } else {
             val outline = if (peak) 0xfffcf1d3.toInt() else ivory
             ink.style = Paint.Style.STROKE
             ink.color = outline
             ink.strokeWidth = if (big) 3.8f else 3.25f
-            c.drawText(name,15f,base,ink)
+            c.drawText(name,if (kind == Kind.WATER || kind == Kind.STREET) 10f else 15f,base,ink)
             ink.style = Paint.Style.FILL
-            ink.color = if(kind==Kind.WATER) 0xff114e70.toInt() else dark
-            c.drawText(name,15f,base,ink)
+            ink.color = if (kind==Kind.WATER) {
+                if (style==JourneyTheme.SCROLL) 0xff225b65.toInt() else 0xff114e70.toInt()
+            } else dark
+            c.drawText(name,if (kind == Kind.WATER || kind == Kind.STREET) 10f else 15f,base,ink)
             if (peak) {
                 val triangle = Path().apply {
                     moveTo(7f,y-5);lineTo(12f,y+3);lineTo(2f,y+3);close()
@@ -177,8 +196,16 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
         val u = min(w,h)/360f
         val wide = w>h*1.4f
         val top = if (film) 54f else if (state==null) 26f else if (wide) 78f else 94f
-        val bottom = if (film) 85f else if (state==null) 42f else if (wide) 85f else min(150f,h/u*.32f)
-        val maxNames = if (wide) 10 else 7
+        val bottom = when {
+            film -> 85f
+            state == null -> 42f
+            source != null && sourceFootprint?.controlsHidden == true -> 18f
+            wide -> 85f
+            else -> min(150f,h/u*.32f)
+        }
+        val ground = groundRadius ?: min(latRadius, lonRadius * cos(Math.toRadians(center.latitude)))
+        val orient = state != null && !state.isOverflight && state.activePhoto == null && ground < 3.0
+        val maxNames = if (wide) (if (orient) 12 else 10) else if (orient) 8 else 7
         occupied.clear()
         val pins = if (state == null && !film) diary?.obstacles(w,h).orEmpty() else emptyList()
         val privateStop = state?.currentVisit?.placeName=="Private place"
@@ -188,9 +215,11 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
         }
         fun visible(p: GeoPoint): Boolean = project(p,point) &&
             point[0] in 0f..w.toFloat() && point[1] in 0f..h.toFloat()
+        var vehicle: RectF? = null
         if (state!=null && visible(state.currentPosition)) {
             val x=point[0]; val y=point[1]
-            occupied.add(RectF(x-34*u,y-34*u,x+34*u,y+30*u))
+            vehicle = RectF(x-34*u,y-34*u,x+34*u,y+30*u)
+            occupied.add(vehicle)
         }
         val points = state?.currentSegment?.simplifiedPoints
         route.reset(w,h)
@@ -217,7 +246,11 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
             val metrics = measure(label)
             val width = metrics.width * u
             val height = metrics.height * u
-            val left = if (stop) (x-width/2).coerceIn(6*u,max(6*u,w-width-6*u)) else x-7*u
+            val left = when {
+                stop -> (x-width/2).coerceIn(6*u,max(6*u,w-width-6*u))
+                kind == Kind.WATER || kind == Kind.STREET -> x-width/2
+                else -> x-7*u
+            }
             val edge = if (stop) y-(if (symbols || state!=null) 42 else 11)*u-height else y-height*.5f
             fun adjacent(l: Float, t: Float): Boolean {
                 if (source == null || !source.intersects(l-4*u,t-3*u,l+width+4*u,t+height+3*u)) return false
@@ -253,6 +286,8 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
                 free(left,edge,left+width,edge+height) -> false
                 adjacent(left,edge) -> true
                 state?.isOverflight != true && alternateLabel(x,y,width,height,u,::free) -> true
+                orient && (kind==Kind.TOWN || kind==Kind.CAPITAL) &&
+                    vehicle?.contains(x,y)==true && besideVehicle(vehicle,x,y,width,height,u,::free) -> true
                 else -> return false
             }
             // Do not move a town dot or peak symbol to a false coordinate.
@@ -284,23 +319,45 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
         // Deliberately prefer only one of each type before filling the other slots.
         val prepared=model.regionalNames
         if (prepared!=null && state!=null && !state.isOverflight && names.size<maxNames-2) {
-            val candidates=signs.around(prepared,center,latRadius,lonRadius)
+            // Query around the road surface, not the distant edge of the skyward frustum.
+            // Town and water anchors remain real projected coordinates even when zooming.
+            val span = if (orient) min(max(latRadius,lonRadius), ground*1.6) else max(latRadius,lonRadius)
+            val candidates=signs.around(prepared,center,span,span)
             var occupiedKinds=0
+            var waterCount=0
+            val before=names.size
+            val lake=signs.lakeAnchor
+            if (orient && lake!=null && visible(lake.point) &&
+                place(lake.name,Kind.WATER,point[0],point[1],lake.point)) waterCount++
             for (sign in candidates) {
-                if(names.size>=maxNames-2 || Integer.bitCount(occupiedKinds)>=3) break
+                if(names.size>=maxNames-2 || names.size-before>=3) break
                 val category=1 shl sign.kind
-                if(occupiedKinds and category!=0 || sign.name in names || !visible(sign.point)) continue
+                val water=sign.kind==PlaceAtlas.LAKE || sign.kind==PlaceAtlas.RIVER
+                if((if (water) waterCount>=2 else occupiedKinds and category!=0) ||
+                    sign.name in names || !visible(sign.point)) continue
                 val kind=when(sign.kind) {
                     PlaceAtlas.LAKE,PlaceAtlas.RIVER -> Kind.WATER
                     PlaceAtlas.LANDMARK -> Kind.FLOATING
                     else -> Kind.STREET
                 }
-                if(place(sign.name,kind,point[0],point[1],sign.point)) occupiedKinds=occupiedKinds or category
+                if(place(sign.name,kind,point[0],point[1],sign.point)) {
+                    occupiedKinds=occupiedKinds or category
+                    if (water) waterCount++
+                }
+            }
+            // The regional pass intentionally omits roads. Query only a small cached
+            // neighbourhood instead of loading every road in a whole province.
+            if (orient && span > .25 && ground <= .75 && occupiedKinds and (1 shl PlaceAtlas.ROAD)==0 &&
+                names.size<maxNames-2) {
+                for (sign in closeSigns.around(prepared,center,.18,.18)) {
+                    if (sign.kind==PlaceAtlas.ROAD && visible(sign.point) &&
+                        place(sign.name,Kind.STREET,point[0],point[1],sign.point)) break
+                }
             }
         }
         // The regional index fills offline gaps. Reserve at most two slots for
         // nearby streets and waterways, and avoid repeating translated town names.
-        if (!privateStop && state?.isOverflight != true && max(latRadius,lonRadius)<.35) {
+        if (!privateStop && state?.isOverflight != true && (max(latRadius,lonRadius)<.35 || (orient && ground < .14))) {
             var streetNames=0
             var towns=0
             for (item in detail?.names().orEmpty()) {
@@ -322,20 +379,28 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
                 }
             }
         }
-        val nearby=window.around(center,latRadius,lonRadius)
-        // Keep previous labels ahead of new rivals within each band while panning.
-        bands@ for (band in 2 downTo 0) for (known in 1 downTo 0) for (place in nearby) {
-            if (place.rank.let { if (it>=165) 2 else if (it>=110) 1 else 0 } != band) continue
-            if ((place.text in retained) != (known==1)) continue
-            if (names.size>=maxNames) break@bands
-            if (!visible(place.point) || names.any { it.substringBefore(" · ")==place.text ||
-                    it.substringAfter(" · ")==place.text }) continue
-            val x=point[0];val y=point[1]
-            if (x<12*u || x>w-35*u || y<(top+11)*u || y>h-(bottom+11)*u) continue
-            if (occupied.any { it.contains(x,y) } && pins.none {
-                    it.intersects(x-12*u,y-12*u,x+12*u,y+12*u) }) continue
-            val kind=if (place.peak) Kind.PEAK else if (place.rank>=165) Kind.CAPITAL else Kind.TOWN
-            place(place.text,kind,x,y,place.point)
+        // Respect major cities first. Fill sparse projected views from a separate
+        // high-resolution window, never let distant high-ranked towns evict every local one.
+        fun towns(nearby: List<Localities.Place>) {
+            bands@ for (band in 2 downTo 0) for (known in 1 downTo 0) for (place in nearby) {
+                if (place.rank.let { if (it>=165) 2 else if (it>=110) 1 else 0 } != band) continue
+                if ((place.text in retained) != (known==1)) continue
+                if (names.size>=maxNames) break@bands
+                if (!visible(place.point) || names.any { it.substringBefore(" · ")==place.text ||
+                        it.substringAfter(" · ")==place.text }) continue
+                val x=point[0];val y=point[1]
+                if (x<6*u || x>w-6*u || y<(top-8)*u || y>h-(bottom-8)*u) continue
+                if (occupied.any { it.contains(x,y) } && !(orient && vehicle?.contains(x,y)==true) && pins.none {
+                        it.intersects(x-12*u,y-12*u,x+12*u,y+12*u) }) continue
+                val kind=if (place.peak) Kind.PEAK else if (place.rank>=165) Kind.CAPITAL else Kind.TOWN
+                place(place.text,kind,x,y,place.point)
+            }
+        }
+        towns(window.around(center,latRadius,lonRadius))
+        if (orient && names.size < (if (wide) 7 else 5) && max(latRadius,lonRadius)>=.6) {
+            val dy = (ground * 1.25).coerceIn(.08, .56)
+            val dx = min(.58, dy / cos(Math.toRadians(center.latitude)).coerceAtLeast(.04))
+            towns(localWindow.around(center,dy,dx))
         }
         // Reserve the full greedy set first. Reusing an offset can never evict a later name.
         for (item in batch) {

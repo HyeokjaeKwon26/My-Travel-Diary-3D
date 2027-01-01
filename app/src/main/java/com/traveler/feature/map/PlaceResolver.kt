@@ -65,14 +65,52 @@ internal class PlaceChapters(val timeline: TravelStoryTimeline, private val hint
 /** A centre point may only be a proximity hint. Never persist it or use it as evidence of a stop. */
 internal class PlaceResolver(private val atlas:JourneyPlaces, private val towns:Localities, val chapters:PlaceChapters, private val map:PlaceAtlas?=null) {
     private val window=towns.Window()
+    private val references = towns.Window()
+    private var referenceKey = Long.MIN_VALUE
+    private var reference: String? = null
+
+    /** A distance to a mapped town centre gives orientation without claiming a visit,
+     * a destination, or a road match. Keep this separate from the strict 3 km rule. */
+    internal fun bearings(point: GeoPoint): String? {
+        if (abs(point.latitude) > 85 || atlas.area(point)==null) return null
+        val y = (point.latitude*250).roundToInt()
+        val x = (point.longitude*250).roundToInt()
+        val cell = (y.toLong() shl 32) xor (x.toLong() and 0xffffffffL)
+        val p = GeoPoint(y/250.0, x/250.0)
+        if (!atlas.sameRegion(p,point)) return null
+        if (referenceKey == cell) return reference
+        val scale = cos(Math.toRadians(p.latitude))
+        var best = Double.POSITIVE_INFINITY
+        var result: Localities.Place? = null
+        var distance = 0
+        for (town in references.around(p,.23,.23/scale)) {
+            if (town.peak) continue
+            val dy = p.latitude-town.point.latitude
+            val dx = Math.IEEEremainder(p.longitude-town.point.longitude,360.0)*scale
+            val km = hypot(dx,dy)*111.195
+            if (km > 25.0) continue
+            // A larger centre may be more useful than a tiny hamlet a kilometre nearer.
+            val score = km - (town.rank-80).coerceIn(0,100)*.045
+            if (score < best && atlas.sameRegion(point,town.point)) {
+                result = town
+                best = score
+                distance = km.roundToInt()
+            }
+        }
+        referenceKey = cell
+        reference = result?.let { if (distance == 0) "${it.text} 1km 이내" else "${it.text} 약 ${distance}km" }
+        return reference
+    }
+
     private var key=Long.MIN_VALUE
     private var hint:String?=null
     fun proximity(point:GeoPoint):String? {
         val y=(point.latitude*500).roundToInt()
         val x=(point.longitude*500).roundToInt()
         val cell=(y.toLong() shl 32) xor (x.toLong() and 0xffffffffL)
-        if (cell==key) return hint
         val p=GeoPoint(y/500.0,x/500.0)
+        if (!atlas.sameRegion(p,point)) return null
+        if (cell==key) return hint
         val scale=cos(Math.toRadians(p.latitude)).coerceAtLeast(.001)
         var best=Double.POSITIVE_INFINITY
         var second=Double.POSITIVE_INFINITY
@@ -84,7 +122,7 @@ internal class PlaceResolver(private val atlas:JourneyPlaces, private val towns:
             if(d<best) {second=best;best=d;winner=site} else if (d<second) second=d
         }
         val area=atlas.area(p)
-        hint=winner?.takeIf { best<=3 && second-best>=.8 && area!=null && area==atlas.area(it.point) }
+        hint=winner?.takeIf { best<=3 && second-best>=.8 && area!=null && atlas.sameRegion(point,it.point) }
             ?.let { it.text+" 인근" }
         key=cell
         return hint
@@ -135,10 +173,11 @@ internal class PlaceResolver(private val atlas:JourneyPlaces, private val towns:
         if (s.isOverflight) {
             return PlaceCue(leg ?: "항공 이동", area?.let { "$it 상공" } ?: "비행 중", PlaceEvidence.MOVE)
         }
-        val near=proximity(s.currentPosition)
-        road(s)?.let { return PlaceCue("$it 인근",leg ?: near ?: area ?: "이동 중",PlaceEvidence.ROAD) }
-        return PlaceCue(leg ?: near ?: area ?: "이동 중",
-            listOfNotNull(near?.takeIf{leg!=null},area?.takeIf{leg!=null || near!=null})
+        val region=atlas.travelRegion(s.currentPosition)
+        val near=proximity(s.currentPosition) ?: bearings(s.currentPosition)
+        road(s)?.let { return PlaceCue("$it 인근",near ?: leg ?: region ?: "이동 중",PlaceEvidence.ROAD) }
+        return PlaceCue(leg ?: near ?: region ?: "이동 중",
+            listOfNotNull(near?.takeIf{leg!=null},region?.takeIf{leg!=null || near!=null})
                 .joinToString(" · ").ifBlank{"이동 중"},PlaceEvidence.MOVE)
     }
     companion object {

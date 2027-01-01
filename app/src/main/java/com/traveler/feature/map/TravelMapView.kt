@@ -130,6 +130,11 @@ fun TravelMapView(
     var playbackProgress by remember(initialPlaybackProgress) { mutableStateOf(initialPlaybackProgress) }
     var playbackSpeed by remember { mutableStateOf(1.0f) }
     var controlsVisible by remember { mutableStateOf(true) }
+    // Reserve the tray until its exit animation has finished. Showing it cancels the delay.
+    LaunchedEffect(controlsVisible, playbackSession) {
+        if (playbackSession && !controlsVisible) kotlinx.coroutines.delay(220)
+        sources.controlsHidden = playbackSession && !controlsVisible
+    }
     var controlsInteraction by remember { mutableStateOf(0) }
     var controlsPressed by remember { mutableStateOf(false) }
     var isScrubbing by remember { mutableStateOf(false) }

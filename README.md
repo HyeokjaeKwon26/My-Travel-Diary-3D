@@ -1,24 +1,32 @@
 # My Travel Diary 3D
 
-**한국어** · [English](README.en.md) · Android 8.0 이상 · **20.0.0**
+**한국어** · [English](README.en.md) · Android 8.0 이상 · **21.0.0**
 
 휴대폰 사진이나 Google 지도 타임라인으로 여행 일기를 만드세요. 입체 지형 위에서 지나온 길을 다시 따라가고, 여러 여행에서 고른 사진을 한 권의 화보나 음악이 흐르는 영상으로 남길 수 있습니다.
 
-**[범용 APK 다운로드](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v20.0.0/My-Travel-Diary-3D-20.0.0-universal.apk)** · [ARM64용 APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v20.0.0/My-Travel-Diary-3D-20.0.0-arm64-v8a.apk) · [20.0.0 변경 사항](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v20.0.0) · [설치와 사용법](docs/INSTALLATION_3D.md) · [문제 신고](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
+**[범용 APK 다운로드](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v21.0.0/My-Travel-Diary-3D-21.0.0-universal.apk)** · [ARM64용 APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v21.0.0/My-Travel-Diary-3D-21.0.0-arm64-v8a.apk) · [21.0.0 변경 사항](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v21.0.0) · [설치와 사용법](docs/INSTALLATION_3D.md) · [문제 신고](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
 
-![그랜드 캐니언 예시 경로를 가로 화면으로 재생하는 3D 지도](docs/screenshots/20.0.0/canyon.png)
+![그랜드 캐니언 예시 경로를 가로 화면으로 재생하는 3D 지도](docs/screenshots/21.0.0/canyon.png)
 
-*3D 20.0.0에서 시연용으로 만든 그랜드 캐니언 경로를 재생한 화면입니다.*
+*3D 21.0.0에서 시연용으로 만든 그랜드 캐니언 경로를 재생한 화면입니다.*
 
-## 20.0.0에서 달라진 점
+## 21.0.0에서 달라진 점
 
-자동차와 버스가 오르막과 내리막에서 완만하게 기울어집니다. 바퀴는 이동 거리에 맞춰 회전하고, 카메라는 커브 앞뒤의 진행 방향을 함께 살펴 시선을 천천히 돌립니다.
+세로 화면에서 지도가 축소되어도 차량 주위의 도시를 따로 찾습니다. 먼 곳의 대도시 때문에 가까운 지명이 사라지던 문제를 고쳤습니다.
 
-일기와 지도, 새로 만드는 영상에서 자동으로 붙은 **Home**과 **Work**를 숨깁니다. 직접 입력한 이름은 그대로 표시합니다. 아래 보스턴 여행의 첫 방문지는 **머문 곳**으로, 마지막 방문지는 직접 입력한 **케임브리지**로 나옵니다.
+여정 재생 중 차가 어느 도시를 지나는지 궁금하면 지도와 왼쪽 위의 안내를 함께 보세요. 차에 가려지는 도시 이름은 옆으로 옮기고, 재생 버튼이 사라지면 그 자리에도 지명을 표시합니다. 호수와 강은 푸른 글씨로, 번호가 있는 도로는 작은 표지판으로 구분합니다.
 
-기존 여행을 열면 바로 적용됩니다. **경로와 위치는 그대로 보이므로** 공유 전 출발지와 도착지를 확인하세요. 이미 저장한 영상에 반영하려면 다시 내보내세요.
+**‘인근’과 거리는 어떻게 읽나요?** 가까운 도시를 뚜렷하게 구분할 수 있으면 ‘인근’으로 표시합니다. 그 밖에는 같은 행정구역에서 찾은 주변 도시 중심까지의 대략적인 직선거리를 보여 줍니다. 이 거리는 남은 주행 거리와 다릅니다. 주변 도시를 방문 기록에 추가하지 않습니다.
 
-[19.0.3과 비교한 검증 결과](docs/verification-20.0.0.md)
+기존 여행을 열면 바로 적용됩니다. **여행을 다시 만들거나 사진을 재분석할 필요가 없습니다.** 새로 내보내는 영상에도 같은 지명 배치 규칙을 사용합니다. 이미 저장한 영상은 그대로 남습니다.
+
+미국 핑거레이크스 부근에 만든 시험 경로를 같은 시점에서 비교했습니다. 두 화면 모두 오프라인으로 그린 세로 지도입니다.
+
+| 20.0.0 | 21.0.0 |
+|---|---|
+| ![20.0.0](docs/screenshots/21.0.0/region-before.png) | ![21.0.0](docs/screenshots/21.0.0/region-after.png) |
+
+[20.0.0과 비교한 검증 결과](docs/verification-21.0.0.md)
 
 ## 새 여행 만들기
 
@@ -30,12 +38,12 @@
 
 <table>
 <tr><th>보스턴 여정 재생</th><th>자동 명칭과 직접 입력한 이름</th><th>지도 정보</th></tr>
-<tr><td valign="top"><img src="docs/screenshots/20.0.0/labels.png" width="300" alt="3D · 보스턴 이동 경로" /></td><td valign="top"><img src="docs/screenshots/20.0.0/place-check.png" width="300" alt="3D · 케임브리지 방문지 목록" /></td><td valign="top"><img src="docs/screenshots/20.0.0/sources.png" width="300" alt="3D · 지도 출처" /></td></tr>
+<tr><td valign="top"><img src="docs/screenshots/21.0.0/labels.png" width="300" alt="3D · 보스턴 이동 경로" /></td><td valign="top"><img src="docs/screenshots/21.0.0/place-check.png" width="300" alt="3D · 케임브리지 방문지 목록" /></td><td valign="top"><img src="docs/screenshots/21.0.0/sources.png" width="300" alt="3D · 지도 출처" /></td></tr>
 </table>
 
 <table>
 <tr><th width="33%">여행 서재</th><th width="33%">여행 일기</th><th width="33%">영상 제작 설정</th></tr>
-<tr><td valign="top"><img src="docs/screenshots/20.0.0/home.png" width="300" alt="여행 서재" /></td><td valign="top"><img src="docs/screenshots/20.0.0/diary.png" width="300" alt="여행 일기" /></td><td valign="top"><img src="docs/screenshots/20.0.0/export.png" width="300" alt="영상 제작 설정" /></td></tr>
+<tr><td valign="top"><img src="docs/screenshots/21.0.0/home.png" width="300" alt="여행 서재" /></td><td valign="top"><img src="docs/screenshots/21.0.0/diary.png" width="300" alt="여행 일기" /></td><td valign="top"><img src="docs/screenshots/21.0.0/export.png" width="300" alt="영상 제작 설정" /></td></tr>
 </table>
 
 기존 3D 앱을 지우지 마세요. 인터넷에 연결한 뒤 앱을 열면 **앱 실행 시 업데이트 확인** 설정에 따라 새 버전 안내가 뜹니다. 직접 확인하려면 서재에서 **업데이트 확인**을 누르세요.
@@ -46,7 +54,7 @@
 - **길이 갈라지는 곳에서는 이동 수단을 확인합니다.** 저장한 상세 지도에서 가까운 두 기록을 잇는 도로, 철로, 보행로, 항로를 찾습니다. 일방통행과 교량·터널 높이를 구별합니다. 비슷한 후보가 여럿이면 원래 선을 남깁니다. 짧은 시간에 멀리 튄 뒤 바로 돌아온 위치는 이동 속도와 측정 오차를 함께 확인합니다.
 - **여행 후반부까지 지도를 준비하세요.** 지도 설정에서 **오프라인 지도 → 여행 경로 상세 지도 → Wi-Fi에서 정밀 지도 자동 저장**을 켜면 **긴 여행 지도 이어받기**가 나타납니다. 이 기능을 별도로 켜면 종량제가 아닌 Wi-Fi에서 최대 6회 연속으로 받습니다.
 
-<img src="docs/screenshots/20.0.0/repair.png" width="340" alt="기존 여행의 경로와 사진을 따로 관리하는 창" />
+<img src="docs/screenshots/21.0.0/repair.png" width="340" alt="기존 여행의 경로와 사진을 따로 관리하는 창" />
 
 타임라인을 다시 읽어도 사진을 검색하거나 일기와 방문지를 바꾸지 않습니다. 직접 수정한 이동, 시각이나 위치가 맞지 않는 구간, 나누면 사진 연결이 모호해지는 구간은 유지합니다. 저장한 지도를 이용한 보정은 재생과 영상에만 보입니다. GPS 기록이 드물면 실제로 지나간 길과 차이가 날 수 있습니다.
 
@@ -57,7 +65,7 @@
 
 **여행 경로 상세 지도** 아래에 있는 두 번째 스위치를 켜세요. 위쪽 스위치는 하천 자료를 받는 설정입니다.
 
-<img src="docs/screenshots/20.0.0/precision.png" width="340" alt="3D · 정밀 지도 자동 저장 스위치 위치 보기" />
+<img src="docs/screenshots/21.0.0/precision.png" width="340" alt="3D · 정밀 지도 자동 저장 스위치 위치 보기" />
 
 </details>
 
@@ -67,7 +75,7 @@
 
 <table>
 <tr><th width="33%">방문지와 이동 구간</th><th width="33%">하루 경로</th><th width="33%">여행 전체</th></tr>
-<tr><td valign="top"><img src="docs/screenshots/20.0.0/playback.png" width="300" alt="3D 방문지와 이동 구간" /></td><td valign="top"><img src="docs/screenshots/20.0.0/directory.png" width="300" alt="3D 하루 경로" /></td><td valign="top"><img src="docs/screenshots/20.0.0/whole.png" width="300" alt="3D 여행 전체" /></td></tr>
+<tr><td valign="top"><img src="docs/screenshots/21.0.0/playback.png" width="300" alt="3D 방문지와 이동 구간" /></td><td valign="top"><img src="docs/screenshots/21.0.0/directory.png" width="300" alt="3D 하루 경로" /></td><td valign="top"><img src="docs/screenshots/21.0.0/whole.png" width="300" alt="3D 여행 전체" /></td></tr>
 </table>
 
 1. **오른쪽 위 날짜**를 누르면 그날의 경로와 방문 순서가 열립니다. 금색은 현재 위치, 점선은 추정 경로입니다.
@@ -136,7 +144,7 @@
 
 <table>
 <tr><th width="33%">사진 보관</th><th width="33%">백업과 복원</th><th width="33%">새 여행</th></tr>
-<tr><td valign="top"><img src="docs/screenshots/20.0.0/storage.png" width="300" alt="사진 보관" /></td><td valign="top"><img src="docs/screenshots/20.0.0/backup.png" width="300" alt="백업과 복원" /></td><td valign="top"><img src="docs/screenshots/20.0.0/new-trip.png" width="300" alt="새 여행" /></td></tr>
+<tr><td valign="top"><img src="docs/screenshots/21.0.0/storage.png" width="300" alt="사진 보관" /></td><td valign="top"><img src="docs/screenshots/21.0.0/backup.png" width="300" alt="백업과 복원" /></td><td valign="top"><img src="docs/screenshots/21.0.0/new-trip.png" width="300" alt="새 여행" /></td></tr>
 </table>
 
 1. 서재에서 **백업 → 자동 백업 설정 → 폴더 선택하고 켜기**를 누르세요. 선택한 폴더 아래 **MyTravelDiary-3D**에 저장하므로 2D와 3D의 백업이 섞이지 않습니다.

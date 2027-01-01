@@ -3,7 +3,7 @@ package com.traveler.feature.map
 import kotlin.math.abs
 
 /** An immutable measurement in Compose map pixels. GL may draw at a lower resolution. */
-internal data class SourceFootprint(val width: Int, val height: Int, val row: DiaryBox) {
+internal data class SourceFootprint(val width: Int, val height: Int, val row: DiaryBox, val controlsHidden: Boolean = false) {
     fun project(w: Int, h: Int, film: Boolean): DiaryBox? {
         if (film || width <= 0 || height <= 0 || w <= 0 || h <= 0 ||
             row.left >= row.right || row.top >= row.bottom) return null

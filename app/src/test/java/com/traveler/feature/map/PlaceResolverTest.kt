@@ -23,6 +23,41 @@ class PlaceResolverTest {
     private val towns=Localities(File(dir,"localities.bin").readBytes())
     private val r=PlaceResolver(atlas,towns,PlaceChapters(tl))
 
+    @Test fun motorwayReferenceIsNotAVisitAndDoesNotCrossIntoWater() {
+        val regional=File(dir,"regions.bin").inputStream().use {
+            JourneyPlaces(it,File(dir,"countries.txt").readLines())
+        }
+        val point=GeoPoint(42.966,-76.85)
+        val resolver=PlaceResolver(regional,towns,PlaceChapters(tl))
+        assertNull(resolver.proximity(point))
+        assertEquals("뉴욕주",regional.travelRegion(point))
+        assertTrue(resolver.bearings(point)?.contains("km")==true)
+        assertNull(resolver.bearings(GeoPoint(0.0,0.0)))
+        assertNull(resolver.bearings(GeoPoint(90.0,0.0)))
+        val frame=state.copy(currentPosition=point,episodeIndex=-1)
+        val cue=resolver.cue(frame)!!
+        assertTrue(cue.headline.contains("km"))
+        assertEquals("뉴욕주",cue.line)
+        assertEquals(PlaceEvidence.MOVE,cue.evidence)
+        assertFalse(resolver.cue(frame.copy(currentVisit=a))!!.headline.contains("km"))
+        assertFalse(resolver.cue(frame.copy(currentSegment=seg.copy(
+            geometryProvenance=GeometryProvenance.ENDPOINT_INTERPOLATED)))!!.headline.contains("km"))
+    }
+
+    @Test fun wideLakeGetsARealAnchorBeforeSmallerShorelines() {
+        val data=PlaceAtlas(File(dir,"context.bin").readBytes())
+        val prepared=RegionalNames(data,emptyList())
+        val center=GeoPoint(42.99,-76.83)
+        val window=SignWindow()
+        window.around(prepared,center,.71,.71)
+        val first=checkNotNull(window.lakeAnchor)
+        window.around(prepared,center,3.0,3.0)
+        assertNull(window.lakeAnchor)
+        assertEquals(PlaceAtlas.LAKE,first.kind)
+        assertEquals("온타리오호",first.name)
+        assertTrue(first in data.query(first.point,.001,.001,false))
+    }
+
     @Test fun phase151VisitTakesPrecedence() {
         assertEquals("애리조나",atlas.label(state))
         val v=state.copy(currentVisit=a,currentSegment=null)

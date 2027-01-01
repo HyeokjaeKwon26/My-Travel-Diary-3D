@@ -141,12 +141,49 @@ internal class RegionalNames(val atlas:PlaceAtlas,val sites:List<PlaceAtlas.Sign
  * same candidates after seeking. Limit alternates per feature and per visible class. */
 internal class SignWindow {
     private class Ranked(val sign: PlaceAtlas.Sign, val distance: Double)
+    // A display hint only. Keep the original distance-ordered result intact for every caller.
+    var lakeAnchor: PlaceAtlas.Sign? = null
+        private set
+
+    private fun dominantLake(ranked: List<Ranked>, radius: Double): PlaceAtlas.Sign? {
+        val counts = HashMap<String, Int>()
+        var largest = 7
+        var name: String? = null
+        for (candidate in ranked) {
+            val sign = candidate.sign
+            if (sign.kind != PlaceAtlas.LAKE) continue
+            val n = (counts[sign.name] ?: 0) + 1
+            counts[sign.name] = n
+            if (n > largest) {
+                largest = n
+                name = sign.name
+            }
+        }
+        if (name == null) return null
+        // Skip the first shoreline samples, keeping the label close to the camera.
+        var remaining = min(14,largest/4)
+        var result: PlaceAtlas.Sign? = null
+        for (candidate in ranked) {
+            if (candidate.distance > radius*.85) break
+            val sign = candidate.sign
+            if (sign.kind == PlaceAtlas.LAKE && sign.name == name) {
+                result = sign
+                if (remaining-- == 0) break
+            }
+        }
+        return result
+    }
+
     private var source:RegionalNames?=null
     private var last:Triple<Int,Int,Int>?=null
     private var choices=emptyList<PlaceAtlas.Sign>()
     fun around(names:RegionalNames, center:GeoPoint, lat:Double, lon:Double):List<PlaceAtlas.Sign> {
         val span=max(lat,lon)
-        if(span>1.7 || span<=0) return emptyList()
+        if(span>1.7 || span<=0) {
+            last=null
+            lakeAnchor=null
+            return emptyList()
+        }
         val level=ceil(log2(span.coerceAtLeast(.02))).toInt()
         val step=2.0.pow(level)*.25
         val cell=Triple(level,(center.latitude/step).roundToInt(),(center.longitude/step).roundToInt())
@@ -166,6 +203,10 @@ internal class SignWindow {
             if (d < radius) ranked.add(Ranked(site, d))
         }
         ranked.sortWith { a, b -> a.distance.compareTo(b.distance) }
+        // A large lake can extend far past the camera. Prefer one real interior sample
+        // of the best represented lake before small shoreline features use both slots.
+        // This runs once per cached cell. Never label an inferred centroid as water.
+        lakeAnchor = if (level >= -2) dominantLake(ranked, radius) else null
         val selected = HashMap<String, Int>()
         choices = buildList {
             for (candidate in ranked) {
@@ -193,4 +234,19 @@ internal inline fun alternateLabel(x:Float,y:Float,w:Float,h:Float,u:Float,
     val below=y+4*u
     return free(left,mid,left+w,mid+h) || free(centered,above,centered+w,above+h) ||
         free(centered,below,centered+w,below+h)
+}
+
+/** Keep the actual car clear. Shift text only, never invent a new dot for a town. */
+internal inline fun besideVehicle(car: android.graphics.RectF, x:Float, y:Float, w:Float, h:Float, u:Float,
+    free:(Float,Float,Float,Float)->Boolean):Boolean {
+    val left=x-w*.5f
+    val top=y-h*.5f
+    val above=car.top-5*u
+    val below=car.bottom+5*u
+    val east=car.right+6*u
+    val west=car.left-6*u
+    return (y-car.top <= 36*u && free(left,above-h,left+w,above)) ||
+        (car.bottom-y <= 36*u && free(left,below,left+w,below+h)) ||
+        (car.right-x <= 36*u && free(east,top,east+w,top+h)) ||
+        (x-car.left <= 36*u && free(west-w,top,west,top+h))
 }

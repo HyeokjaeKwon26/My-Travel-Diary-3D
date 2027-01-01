@@ -54,6 +54,20 @@ internal class JourneyPlaces(input: InputStream, private val countries: List<Str
         return displayCountries[key]?.takeIf { it.isNotBlank() }
     }
 
+    // Compare the actual atlas record, not two translated strings (which can coincide).
+    fun sameRegion(a: GeoPoint, b: GeoPoint): Boolean {
+        val id = regionIndex(a.latitude, a.longitude)
+        return names[id].isNotBlank() && id == regionIndex(b.latitude, b.longitude)
+    }
+
+    fun travelRegion(point: GeoPoint): String? {
+        val id = regionIndex(point.latitude, point.longitude)
+        val name = names[id].ifBlank { return null }
+        // Disambiguate e.g. New York State from the city in the travel caption.
+        return if (countries.getOrNull(id) == "US" && !name.endsWith("주") &&
+            name != "컬럼비아 특별구" && !name.contains("워싱턴 D")) name + "주" else name
+    }
+
     fun area(point:GeoPoint):String? = names[regionIndex(point.latitude,point.longitude)].ifBlank { null }
 
     fun at(point: GeoPoint): String? {

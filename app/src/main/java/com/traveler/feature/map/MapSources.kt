@@ -22,7 +22,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 internal class MapSources {
     val streets = MutableStateFlow(false)
     var status by mutableStateOf("")
-    var footprint by mutableStateOf<SourceFootprint?>(null)
+    var measured by mutableStateOf<SourceFootprint?>(null)
+    var controlsHidden by mutableStateOf(false)
+    val footprint get() = measured?.let { if (controlsHidden) it.copy(controlsHidden = true) else it }
 }
 internal val LocalMapSources = staticCompositionLocalOf<MapSources?> { null }
 private const val osm = "https://www.openstreetmap.org/copyright"
@@ -38,7 +40,7 @@ internal fun MapSourceButton(sources: MapSources, modifier: Modifier, onOpen: ()
     Row(modifier.onGloballyPositioned { row ->
         val map = row.parentLayoutCoordinates ?: return@onGloballyPositioned
         val start = map.localPositionOf(row, Offset.Zero)
-        sources.footprint = SourceFootprint(map.size.width, map.size.height,
+        sources.measured = SourceFootprint(map.size.width, map.size.height,
             DiaryBox(start.x, start.y, start.x + row.size.width, start.y + row.size.height))
     }, verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = { onOpen(); show = true },

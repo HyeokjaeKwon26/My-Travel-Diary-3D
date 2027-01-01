@@ -40,6 +40,9 @@ internal class GlLettering(context: Context, private val style: JourneyTheme, pr
                moving: Vec3?,eye: Vec3,m: FloatArray,film: Boolean,diary: com.traveler.feature.map.DiaryJourney?,
                sourceFootprint: com.traveler.feature.map.SourceFootprint?, draw: (FloatBuffer)->Unit) {
         val radius = Math.toDegrees(distance)*max(1.0,width.toDouble()/height)*1.16
+        // TravelGlRenderer has a vertical FOV of 42 degrees. The central ground
+        // footprint, not the conservative culling radius, determines local detail.
+        type.groundRadius = Math.toDegrees(distance) * tan(Math.toRadians(21.0)) * min(1.0, width.toDouble()/height)
         val longitudeRadius = radius/max(.045,cos(Math.toRadians(center.latitude)))
         GL.glActiveTexture(GL.GL_TEXTURE0)
         GL.glDisable(GL.GL_DEPTH_TEST)

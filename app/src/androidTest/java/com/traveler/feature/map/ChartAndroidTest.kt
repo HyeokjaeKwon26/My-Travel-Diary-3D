@@ -5,7 +5,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.traveler.feature.map.environment.*
 import com.traveler.feature.map.renderer.*
 import com.traveler.feature.map.story.TravelStoryTimeline
-import com.traveler.core.model.TripDayItem
+import com.traveler.core.model.*
 import com.traveler.core.common.geo.GeoPoint
 import com.traveler.feature.video.*
 import org.junit.Test
@@ -322,6 +322,59 @@ class ChartAndroidTest {
                             image.getPixels(pixels,0,w,0,0,w,h)
                             image.setPixels(pixels,(h-1)*w,-w,0,0,w,h)
                             File(dest,"$mode$i.png").outputStream().use { check(image.compress(Bitmap.CompressFormat.PNG,100,it)) }
+                        }
+                    }
+                } finally { renderer.release() }
+            }
+        }
+        image.recycle()
+    }
+
+    /** Offline regional drive with no saved visits to prop up the label count. */
+    @Test fun regionalDrive() {
+        val w=540
+        val h=1158
+        val paths=listOf(1.5, 3.0, 4.7)
+        val rgba=ByteBuffer.allocateDirect(w*h*4)
+        val image=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
+        val pixels=IntArray(w*h)
+        val out=File(context.getExternalFilesDir(null),"regional").apply { mkdirs() }
+        File(out,"regional.csv").printWriter().use { log ->
+            log.println("extent,frame,count,ms")
+            for (extent in paths) withPbuffer(w,h) {
+                val points=List(101){ GeoPoint(42.99+.04*cos(it*.09),-76.83+extent*(it/100.0-.5)) }
+                val seg=MovementSegment("regional",1000000L,10000000L,points.first(),points.last(),
+                    simplifiedPoints=points,distanceMeters=com.traveler.core.common.geo.GeodesicUtils.pathDistanceMeters(points),
+                    durationMillis=9000000L,transport=TransportPrediction(TransportMode.CAR,1f,"test"),
+                    geometryProvenance=GeometryProvenance.OBSERVED)
+                val model=TravelMapRenderModel(emptyList(), listOf(seg))
+                model.regionalNames=RegionalNames(PlaceAtlas.load(context),emptyList())
+                val timeline=TravelStoryTimeline.build(model)
+                val scene=SceneGeometry(model,timeline,emptyList())
+                val renderer=TravelGlRenderer(context,scene,StreetMapSession(context,network=false,vectorOnly=true),asyncMaps=true)
+                try {
+                    renderer.initialize()
+                    val frames=(0..300).map { timeline.evaluate(it/300f) }.filter { it.currentSegment!=null }
+                    check(frames.size>30)
+                    repeat(36) { i ->
+                        val state=frames[(frames.size*(.28+i*.012)).toInt()]
+                        val start=System.nanoTime()
+                        renderer.render(w,h,state,true)
+                        rgba.rewind()
+                        GLES20.glReadPixels(0,0,w,h,GLES20.GL_RGBA,GLES20.GL_UNSIGNED_BYTE,rgba)
+                        val ms=(System.nanoTime()-start)/1e6
+                        check(GLES20.glGetError()==GLES20.GL_NO_ERROR)
+                        val layer=renderer.javaClass.getDeclaredField("placeLayer").apply { isAccessible=true }.get(renderer)
+                        val labels=layer.javaClass.getDeclaredField("type").apply { isAccessible=true }.get(layer) as MapLettering
+                        val n=labels.visibleNames.size
+                        check(n>0) { "No place labels on drive $extent at frame $i" }
+                        log.println("$extent,$i,$n,$ms")
+                        if (i in listOf(9,18,27)) {
+                            rgba.rewind()
+                            image.copyPixelsFromBuffer(rgba)
+                            image.getPixels(pixels,0,w,0,0,w,h)
+                            image.setPixels(pixels,(h-1)*w,-w,0,0,w,h)
+                            File(out,"region-$extent-$i.png").outputStream().use { check(image.compress(Bitmap.CompressFormat.PNG,100,it)) }
                         }
                     }
                 } finally { renderer.release() }

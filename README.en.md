@@ -1,24 +1,32 @@
 # My Travel Diary 3D
 
-[한국어](README.md) · **English** · Android 8.0+ · **20.0.0**
+[한국어](README.md) · **English** · Android 8.0+ · **21.0.0**
 
 Build a travel diary from your phone's photos or Google Maps Timeline. Replay a route on 3D terrain, then gather photos from several trips into a PDF or a short film with music.
 
-**[Universal APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v20.0.0/My-Travel-Diary-3D-20.0.0-universal.apk)** · [ARM64 APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v20.0.0/My-Travel-Diary-3D-20.0.0-arm64-v8a.apk) · [Release notes](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v20.0.0) · [User guide](docs/INSTALLATION_3D.en.md) · [Report an issue](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
+**[Universal APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v21.0.0/My-Travel-Diary-3D-21.0.0-universal.apk)** · [ARM64 APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v21.0.0/My-Travel-Diary-3D-21.0.0-arm64-v8a.apk) · [Release notes](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v21.0.0) · [User guide](docs/INSTALLATION_3D.en.md) · [Report an issue](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
 
-![Landscape replay of the Grand Canyon sample in 3D](docs/screenshots/20.0.0/canyon.png)
+![Landscape replay of the Grand Canyon sample in 3D](docs/screenshots/21.0.0/canyon.png)
 
-*Grand Canyon route shown in 3D 20.0.0. The route is illustrative.*
+*Grand Canyon route shown in 3D 21.0.0. The route is illustrative.*
 
-## What changed in 20.0.0
+## What changed in 21.0.0
 
-On winding roads, the car and bus now lean gently. The wheels turn with the distance travelled. The camera follows a wider stretch of the route, so small steering changes no longer pull the view from side to side.
+In portrait view, the 3D map now searches around the vehicle separately. Nearby towns stay in consideration when the camera zooms out to show distant cities.
 
-The diary, map and new films omit automatic **Home** and **Work** labels. Names you entered yourself stay visible. In the Boston example, the first stop reads **머문 곳** (a stop) and the name **케임브리지** (Cambridge) remains on the last stop.
+During replay, check the map and the location card to see where you are. Town names can move beside the vehicle, and the map uses the space below the route when the playback controls disappear. Blue lettering marks lakes and rivers. Small signs identify numbered roads.
 
-Open an existing trip to see the change. **Your coordinates and route are still visible.** Check the start and end before sharing. Export again to apply the change to an older video.
+**What does the distance mean?** When one town is clearly nearby, the card says ‘인근’ (nearby). Otherwise it can show the approximate straight-line distance to a town centre in the same region. This distance does not measure the road ahead. Seeing a town on the map never adds it to your visited places.
 
-[See the 19.0.3 comparison](docs/verification-20.0.0.md)
+**Open an existing trip to see the changes.** Your photos and trips need no further processing. Newly exported videos use the same label placement rules. Previously saved videos stay as they are.
+
+The same test drive near the Finger Lakes, rendered offline in portrait view.
+
+| 20.0.0 | 21.0.0 |
+|---|---|
+| ![20.0.0](docs/screenshots/21.0.0/region-before.png) | ![21.0.0](docs/screenshots/21.0.0/region-after.png) |
+
+[See the 20.0.0 comparison](docs/verification-21.0.0.md)
 
 ## Starting a trip
 
@@ -30,12 +38,12 @@ The map leaves room for the info button and map credits as the playback controls
 
 <table>
 <tr><th>Boston during replay</th><th>Automatic and edited names</th><th>Map sources</th></tr>
-<tr><td valign="top"><img src="docs/screenshots/20.0.0/labels.png" width="300" alt="3D · Boston route" /></td><td valign="top"><img src="docs/screenshots/20.0.0/place-check.png" width="300" alt="3D · Stop list with Cambridge" /></td><td valign="top"><img src="docs/screenshots/20.0.0/sources.png" width="300" alt="3D · Map credits" /></td></tr>
+<tr><td valign="top"><img src="docs/screenshots/21.0.0/labels.png" width="300" alt="3D · Boston route" /></td><td valign="top"><img src="docs/screenshots/21.0.0/place-check.png" width="300" alt="3D · Stop list with Cambridge" /></td><td valign="top"><img src="docs/screenshots/21.0.0/sources.png" width="300" alt="3D · Map credits" /></td></tr>
 </table>
 
 <table>
 <tr><th width="33%">Trip library</th><th width="33%">Travel diary</th><th width="33%">Video settings</th></tr>
-<tr><td valign="top"><img src="docs/screenshots/20.0.0/home.png" width="300" alt="Trip library" /></td><td valign="top"><img src="docs/screenshots/20.0.0/diary.png" width="300" alt="Travel diary" /></td><td valign="top"><img src="docs/screenshots/20.0.0/export.png" width="300" alt="Video settings" /></td></tr>
+<tr><td valign="top"><img src="docs/screenshots/21.0.0/home.png" width="300" alt="Trip library" /></td><td valign="top"><img src="docs/screenshots/21.0.0/diary.png" width="300" alt="Travel diary" /></td><td valign="top"><img src="docs/screenshots/21.0.0/export.png" width="300" alt="Video settings" /></td></tr>
 </table>
 
 Keep the existing 3D app installed. Open it online with startup checks enabled, or tap **업데이트 확인** in the library to check manually.
@@ -46,7 +54,7 @@ Keep the existing 3D app installed. Open it online with startup checks enabled, 
 - **Follow connected roads and paths.** For nearby fixes, the app looks for a connected road, rail line, footpath or ferry route on the saved map. It checks direction and bridge or tunnel levels. When several routes fit equally well it keeps the recorded line. A sudden jump and immediate return are checked against travel speed and location uncertainty.
 - **Save detail for later stops too.** In map settings, open **오프라인 지도 → 여행 경로 상세 지도**. Enable **Wi-Fi에서 정밀 지도 자동 저장** to see **긴 여행 지도 이어받기**. This separate switch allows up to six consecutive passes on unmetered Wi-Fi.
 
-<img src="docs/screenshots/20.0.0/repair.png" width="340" alt="Separate controls for route review and photo selection in a saved diary" />
+<img src="docs/screenshots/21.0.0/repair.png" width="340" alt="Separate controls for route review and photo selection in a saved diary" />
 
 Review leaves your notes, visits and photos in place. It skips manual edits, mismatched intervals and splits that could break photo links. Map-based adjustments affect replay and export only. Sparse GPS records may still differ from the path you took.
 
@@ -57,7 +65,7 @@ Open an existing diary to use these changes. Let the map finish saving before yo
 
 Use the second switch under **여행 경로 상세 지도**. The upper switch controls river data.
 
-<img src="docs/screenshots/20.0.0/precision.png" width="340" alt="3D · Find the Wi-Fi switch for detailed maps" />
+<img src="docs/screenshots/21.0.0/precision.png" width="340" alt="3D · Find the Wi-Fi switch for detailed maps" />
 
 </details>
 
@@ -67,7 +75,7 @@ Look at the top left to see the stop you reached. Your edits take priority. Betw
 
 <table>
 <tr><th width="33%">Place and route</th><th width="33%">Day view</th><th width="33%">Entire trip</th></tr>
-<tr><td valign="top"><img src="docs/screenshots/20.0.0/playback.png" width="300" alt="3D Place and route" /></td><td valign="top"><img src="docs/screenshots/20.0.0/directory.png" width="300" alt="3D Day view" /></td><td valign="top"><img src="docs/screenshots/20.0.0/whole.png" width="300" alt="3D Entire trip" /></td></tr>
+<tr><td valign="top"><img src="docs/screenshots/21.0.0/playback.png" width="300" alt="3D Place and route" /></td><td valign="top"><img src="docs/screenshots/21.0.0/directory.png" width="300" alt="3D Day view" /></td><td valign="top"><img src="docs/screenshots/21.0.0/whole.png" width="300" alt="3D Entire trip" /></td></tr>
 </table>
 
 1. Tap the **date** at the top right for the day's route and stops. Gold marks your position. Dotted lines indicate estimated routes.
@@ -136,7 +144,7 @@ The retrospective uses local photo classifications and trip statistics. Edit a p
 
 <table>
 <tr><th width="33%">Photo storage</th><th width="33%">Backup and recovery</th><th width="33%">New trip</th></tr>
-<tr><td valign="top"><img src="docs/screenshots/20.0.0/storage.png" width="300" alt="Photo storage" /></td><td valign="top"><img src="docs/screenshots/20.0.0/backup.png" width="300" alt="Backup and recovery" /></td><td valign="top"><img src="docs/screenshots/20.0.0/new-trip.png" width="300" alt="New trip" /></td></tr>
+<tr><td valign="top"><img src="docs/screenshots/21.0.0/storage.png" width="300" alt="Photo storage" /></td><td valign="top"><img src="docs/screenshots/21.0.0/backup.png" width="300" alt="Backup and recovery" /></td><td valign="top"><img src="docs/screenshots/21.0.0/new-trip.png" width="300" alt="New trip" /></td></tr>
 </table>
 
 1. In the library, open **백업 → 자동 백업 설정 → 폴더 선택하고 켜기**. Choose a folder you control. The app keeps its backups in **MyTravelDiary-3D**, separate from the other edition.
