@@ -57,7 +57,9 @@ class VehicleRenderAndroidTest {
         check(active.size >= 48)
         val samples = List(48) { active[(it + 1) * active.size / 49] }
         val dir = File(ctx.getExternalFilesDir(null), "vehicle").apply { mkdirs() }
-        val rows = mutableListOf("round,index,seconds,ms")
+        val audit = InstrumentationRegistry.getArguments().getString("auditLabels") == "true"
+        val pixels = if (audit) java.nio.ByteBuffer.allocate(768*432*4) else null
+        val rows = mutableListOf("round,index,seconds,ms,rgba")
         FilmFrames.open(ctx, plan, JourneyTheme.ORIGINAL, true).use { film ->
             film.prepare(plan.seconds) {}
             samples.filterIndexed { i, _ -> i % 4 == 0 }.forEach { film.draw(it).recycle() }
@@ -67,7 +69,12 @@ class VehicleRenderAndroidTest {
                     val image = film.draw(time)
                     val elapsed = (System.nanoTime() - start) / 1e6
                     check(image.width == 768 && image.height == 432)
-                    rows += "$round,$index,$time,$elapsed"
+                    val hash = pixels?.let {
+                        it.clear()
+                        image.copyPixelsToBuffer(it)
+                        java.util.zip.CRC32().apply { update(it.array()) }.value
+                    }
+                    rows += "$round,$index,$time,$elapsed,${hash ?: 0L}"
                     image.recycle()
                 }
             }

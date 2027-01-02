@@ -52,13 +52,16 @@ class LabelCoverageAndroidTest {
         val model = TravelMapRenderModel(emptyList(), emptyList()).apply {
             regionalNames = RegionalNames(PlaceAtlas.load(ctx), emptyList())
         }
-        val resolver = PlaceResolver(JourneyPlaces.load(ctx), Localities.load(ctx),
-            PlaceChapters(com.traveler.feature.map.story.TravelStoryTimeline.build(model)))
-        val near = points.count { resolver.proximity(it)!=null }
-        val named = points.count { resolver.proximity(it)!=null || resolver.bearings(it)!=null }
-        File(out, "references.txt").writeText("total=${points.size} near=$near withDistance=$named")
-        if (!local) check(named > near && named == points.size)
-        val csv = StringBuilder("span,film,frame,count,micros\n")
+        val audit = InstrumentationRegistry.getArguments().getString("auditLabels") == "true"
+        if (ctx.packageManager.getPackageInfo(ctx.packageName,0).versionName != "20.0.0") {
+            val resolver = PlaceResolver(JourneyPlaces.load(ctx), Localities.load(ctx),
+                PlaceChapters(com.traveler.feature.map.story.TravelStoryTimeline.build(model)))
+            val near = points.count { resolver.proximity(it)!=null }
+            val named = points.count { resolver.proximity(it)!=null || resolver.bearings(it)!=null }
+            File(out, "references.txt").writeText("total=${points.size} near=$near withDistance=$named")
+            if (!local) check(named > near && named == points.size)
+        }
+        val csv = StringBuilder("span,film,frame,count,micros,rasters,signature\n")
         for (film in listOf(false, true)) for (span in listOf(.07, .22, .48)) {
             val w = if (film) 1280 else 720
             val h = if (film) 720 else 1544
@@ -83,7 +86,11 @@ class LabelCoverageAndroidTest {
                     check(!RectF.intersects(box, RectF(w*.5f-68, h*.5f-68, w*.5f+68, h*.5f+60)))
                     for (k in 0 until index) check(!RectF.intersects(box,boxes[k]))
                 }
-                csv.appendLine("$span,$film,$i,${boxes.size},$us")
+                val signature = if (audit) {
+                    val key = labels.visibleNames.joinToString("|")+boxes.joinToString("|")
+                    java.util.zip.CRC32().apply { update(key.toByteArray()) }.value
+                } else 0L
+                csv.appendLine("$span,$film,$i,${boxes.size},$us,${labels.rasterizedCount},$signature")
             }
         }
         File(out, "coverage.csv").writeText(csv.toString())

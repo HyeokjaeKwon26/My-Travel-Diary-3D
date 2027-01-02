@@ -15,6 +15,7 @@ import kotlin.math.*
 /** Public place names use an outlined typeface. Only actual diary stops get a destination flag.
  * The same layout is projected through the active map camera on Canvas and OpenGL. */
 internal class MapLettering(context: Context, private val style: JourneyTheme) {
+    companion object { const val MAX_LABELS = 12 }
     private val app = context.applicationContext
     private val window by lazy { Localities.load(app).Window() }
     private val ink = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
@@ -22,6 +23,18 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
     private val names = LinkedHashSet<String>()
     internal val visibleNames: Set<String> get() = names
     private val retained = HashSet<String>()
+    private val aliases = HashSet<String>()
+    // Per renderer. Only world Y is independent of the viewport and the wrap reference.
+    private val latitudes = DoubleArray(1024) { Double.NaN }
+    private val worldY = DoubleArray(latitudes.size)
+    private fun mercatorY(lat: Double): Double {
+        val slot = lat.hashCode() and (latitudes.size - 1)
+        if (latitudes[slot] != lat) {
+            worldY[slot] = WebMercator.project(lat, 0.0).y
+            latitudes[slot] = lat
+        }
+        return worldY[slot]
+    }
     private val occupied = ArrayList<RectF>()
     private val point = FloatArray(2)
     private val route=ScreenRouteIndex()
@@ -168,7 +181,7 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
         val latRadius = view.spanY*185*cos(Math.toRadians(center.latitude))*(1+min(2.0,view.spanY*4))
         layout(view.width,view.height,model,state,center,latRadius,view.spanX*182,film,symbols,
             { p, xy ->
-                view.toScreen(p.latitude,p.longitude,xy)
+                view.toScreenAtY(mercatorY(p.latitude), WebMercator.unwrapLongitude(view.referenceLng,p.longitude),xy)
                 true
             }, { b, box -> c.drawBitmap(b,null,box,stamp) }, diary)
     }
@@ -188,6 +201,7 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
             names.clear()
         }
         lastProgress=progress; lastWidth=w; lastHeight=h; lastVisits=model.visits
+        aliases.clear()
         retained.clear()
         retained.addAll(names)
         names.clear()
@@ -205,7 +219,7 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
         }
         val ground = groundRadius ?: min(latRadius, lonRadius * cos(Math.toRadians(center.latitude)))
         val orient = state != null && !state.isOverflight && state.activePhoto == null && ground < 3.0
-        val maxNames = if (wide) (if (orient) 12 else 10) else if (orient) 8 else 7
+        val maxNames = if (wide) (if (orient) MAX_LABELS else 10) else if (orient) 8 else 7
         occupied.clear()
         val pins = if (state == null && !film) diary?.obstacles(w,h).orEmpty() else emptyList()
         val privateStop = state?.currentVisit?.placeName=="Private place"
@@ -234,7 +248,10 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
             val pad = if (tight) 0f else 3*u
             boxes.set(l-4*u,t-pad,r+4*u,b+pad)
             if (checkSource && source?.intersects(boxes.left, boxes.top, boxes.right, boxes.bottom) == true) return false
-            for (other in occupied) if (other!==self && RectF.intersects(other,boxes)) return false
+            for (i in occupied.indices) {
+                val other = occupied[i]
+                if (other!==self && RectF.intersects(other,boxes)) return false
+            }
             if (tight) boxes.set(l-4*u,t-3*u,r+4*u,b+3*u)
             return !route.intersects(boxes.left,boxes.top,boxes.right,boxes.bottom)
         }
@@ -299,6 +316,12 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
             occupied += rect
             batch.add(Caption(text,image(label),rect,x,y))
             names.add(text)
+            // Split a bilingual caption once, not for every town considered later.
+            val divider = text.indexOf(" · ")
+            if (divider >= 0) {
+                aliases.add(text.substring(0,divider))
+                aliases.add(text.substring(divider+3))
+            }
             return true
         }
         // Reserve landmark silhouettes before placing the surrounding towns.
@@ -382,16 +405,13 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
         // Respect major cities first. Fill sparse projected views from a separate
         // high-resolution window, never let distant high-ranked towns evict every local one.
         fun towns(nearby: List<Localities.Place>) {
-            bands@ for (band in 2 downTo 0) for (known in 1 downTo 0) for (place in nearby) {
-                if (place.rank.let { if (it>=165) 2 else if (it>=110) 1 else 0 } != band) continue
-                if ((place.text in retained) != (known==1)) continue
-                if (names.size>=maxNames) break@bands
-                if (!visible(place.point) || names.any { it.substringBefore(" · ")==place.text ||
-                        it.substringAfter(" · ")==place.text }) continue
+            visitTowns(nearby, retained) { place ->
+                if (names.size>=maxNames) return
+                if (place.text in names || place.text in aliases || !visible(place.point)) return@visitTowns
                 val x=point[0];val y=point[1]
-                if (x<6*u || x>w-6*u || y<(top-8)*u || y>h-(bottom-8)*u) continue
+                if (x<6*u || x>w-6*u || y<(top-8)*u || y>h-(bottom-8)*u) return@visitTowns
                 if (occupied.any { it.contains(x,y) } && !(orient && vehicle?.contains(x,y)==true) && pins.none {
-                        it.intersects(x-12*u,y-12*u,x+12*u,y+12*u) }) continue
+                        it.intersects(x-12*u,y-12*u,x+12*u,y+12*u) }) return@visitTowns
                 val kind=if (place.peak) Kind.PEAK else if (place.rank>=165) Kind.CAPITAL else Kind.TOWN
                 place(place.text,kind,x,y,place.point)
             }

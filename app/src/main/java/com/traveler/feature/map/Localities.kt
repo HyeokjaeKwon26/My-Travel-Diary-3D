@@ -85,3 +85,30 @@ internal class Localities(private val bytes: ByteArray) {
         }
     }
 }
+
+/** Window.around orders by decreasing rank. Restrict each pass to its own band,
+ * preserving the previous frame's priority only inside that band. */
+internal inline fun visitTowns(sorted: List<Localities.Place>, retained: Set<String>,
+                              visit: (Localities.Place) -> Unit) {
+    if (retained.isEmpty()) {
+        for (i in sorted.indices) visit(sorted[i])
+        return
+    }
+    var start = 0
+    for (band in 2 downTo 0) {
+        val minimum = when (band) { 2 -> 165; 1 -> 110; else -> 0 }
+        var end = start
+        while (end < sorted.size) {
+            val town = sorted[end]
+            if (town.rank < minimum) break
+            if (town.text in retained) visit(town)
+            end++
+        }
+        for (i in start until end) {
+            val town = sorted[i]
+            if (town.text !in retained) visit(town)
+        }
+        start = end
+        if (start == sorted.size) return
+    }
+}

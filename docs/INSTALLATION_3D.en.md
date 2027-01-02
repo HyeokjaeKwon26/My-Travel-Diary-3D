@@ -1,16 +1,14 @@
 # My Travel Diary 3D user guide
 
-[Download 21.0.0 for Android 8.0 or later](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v21.0.0/My-Travel-Diary-3D-21.0.0-universal.apk) · [Screenshots](../README.en.md) · [한국어](INSTALLATION_3D.md)
+[Download 21.0.1 for Android 8.0 or later](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v21.0.1/My-Travel-Diary-3D-21.0.1-universal.apk) · [Screenshots](../README.en.md) · [한국어](INSTALLATION_3D.md)
 
-## What changed in 21.0.0
+## What changed in 21.0.1
 
-In portrait view, the 3D map now searches around the vehicle separately. Nearby towns stay in consideration when the camera zooms out to show distant cities.
+**Open a saved trip and press play.** There is no need to import the trip or reanalyse photos. Town names, lakes and road numbers follow the same placement rules as in 21.0.0. Previously exported videos stay as they are.
 
-During replay, check the map and the location card to see where you are. Town names can move beside the vehicle, and the map uses the space below the route when the playback controls disappear. Blue lettering marks lakes and rivers. Small signs identify numbered roads.
+The 3D renderer reuses graphics memory for labels. At close range, when no separate elevation layer is active, it draws the local map first so the GPU can skip the parts of the globe hidden behind it.
 
-**What does the distance mean?** When one town is clearly nearby, the card says ‘인근’ (nearby). Otherwise it can show the approximate straight-line distance to a town centre in the same region. This distance does not measure the road ahead. Seeing a town on the map never adds it to your visited places.
-
-**Open an existing trip to see the changes.** Your photos and trips need no further processing. Newly exported videos use the same label placement rules. Previously saved videos stay as they are.
+The word ‘인근’ means nearby. If the app shows a distance next to a town, it is the approximate straight-line distance to its centre. The label does not add a visit to your diary.
 
 ## Starting a trip
 

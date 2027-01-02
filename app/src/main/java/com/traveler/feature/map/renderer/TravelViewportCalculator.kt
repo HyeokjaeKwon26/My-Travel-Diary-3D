@@ -177,9 +177,11 @@ class TravelViewportCalculator(
      * Converts an already continuously unwrapped longitude [unwrappedLng] and [lat] to screen pixel coordinates (P0-06).
      */
     fun toScreenUnwrapped(lat: Double, unwrappedLng: Double, out: FloatArray) {
-        val wx = (unwrappedLng + 180.0) / 360.0
-        val wy = WebMercator.project(lat, 0.0).y
+        toScreenAtY(WebMercator.project(lat, 0.0).y, unwrappedLng, out)
+    }
 
+    internal fun toScreenAtY(wy: Double, unwrappedLng: Double, out: FloatArray) {
+        val wx = (unwrappedLng + 180.0) / 360.0
         out[0] = insets.left + (((wx - viewportMinX) / spanX) * contentW).toFloat()
         out[1] = insets.top + (((wy - viewportMinY) / spanY) * contentH).toFloat()
     }

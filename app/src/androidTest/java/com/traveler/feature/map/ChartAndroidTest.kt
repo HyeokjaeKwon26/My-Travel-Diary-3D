@@ -339,8 +339,16 @@ class ChartAndroidTest {
         val image=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
         val pixels=IntArray(w*h)
         val out=File(context.getExternalFilesDir(null),"regional").apply { mkdirs() }
+        val args=InstrumentationRegistry.getArguments()
+        val audit=args.getString("auditLabels")=="true"
+        val fixed=args.getString("fixedMaps")=="true"
+        // Optional uncompressed captures for the independent channel-error check.
+        val raw = if (fixed && audit && args.getString("rawFrames")=="true")
+            File(context.getExternalFilesDir(null),"fixed-rgba").apply { mkdirs() } else null
+        val profile=args.getString("profileLabels")=="true"
+        val legacy=context.packageManager.getPackageInfo(context.packageName,0).versionName=="20.0.0"
         File(out,"regional.csv").printWriter().use { log ->
-            log.println("extent,frame,count,ms")
+            log.println("extent,frame,count,ms,rgba,labels,rasters,labelUs,cpuUs")
             for (extent in paths) withPbuffer(w,h) {
                 val points=List(101){ GeoPoint(42.99+.04*cos(it*.09),-76.83+extent*(it/100.0-.5)) }
                 val seg=MovementSegment("regional",1000000L,10000000L,points.first(),points.last(),
@@ -351,9 +359,22 @@ class ChartAndroidTest {
                 model.regionalNames=RegionalNames(PlaceAtlas.load(context),emptyList())
                 val timeline=TravelStoryTimeline.build(model)
                 val scene=SceneGeometry(model,timeline,emptyList())
-                val renderer=TravelGlRenderer(context,scene,StreetMapSession(context,network=false,vectorOnly=true),asyncMaps=true)
+                val renderer=TravelGlRenderer(context,scene,StreetMapSession(context,network=false,vectorOnly=true),asyncMaps=!fixed)
                 try {
                     renderer.initialize()
+                    var startLabels=0L
+                    var startCpu=0L
+                    var labelUs=0L
+                    var cpuUs=0L
+                    if (profile) renderer.probe={ phase ->
+                        if (phase=="ribbons") {
+                            startLabels=System.nanoTime()
+                            startCpu=android.os.Debug.threadCpuTimeNanos()
+                        } else if (phase=="labels") {
+                            cpuUs=(android.os.Debug.threadCpuTimeNanos()-startCpu)/1000
+                            labelUs=(System.nanoTime()-startLabels)/1000
+                        }
+                    }
                     val frames=(0..300).map { timeline.evaluate(it/300f) }.filter { it.currentSegment!=null }
                     check(frames.size>30)
                     repeat(36) { i ->
@@ -367,8 +388,16 @@ class ChartAndroidTest {
                         val layer=renderer.javaClass.getDeclaredField("placeLayer").apply { isAccessible=true }.get(renderer)
                         val labels=layer.javaClass.getDeclaredField("type").apply { isAccessible=true }.get(layer) as MapLettering
                         val n=labels.visibleNames.size
-                        check(n>0) { "No place labels on drive $extent at frame $i" }
-                        log.println("$extent,$i,$n,$ms")
+                        check(n>0 || legacy) { "No place labels on drive $extent at frame $i" }
+                        val hash=if (audit) java.util.zip.CRC32().apply { rgba.rewind(); update(rgba) }.value else 0L
+                        if (raw != null) File(raw,"$extent-$i.rgba").outputStream().use { file ->
+                            rgba.rewind()
+                            while (rgba.hasRemaining()) check(file.channel.write(rgba)>0)
+                        }
+                        val signature=if (audit) java.util.zip.CRC32().apply {
+                            update(labels.visibleNames.joinToString("|").toByteArray())
+                        }.value else 0L
+                        log.println("$extent,$i,$n,$ms,$hash,$signature,${labels.rasterizedCount},$labelUs,$cpuUs")
                         if (i in listOf(9,18,27)) {
                             rgba.rewind()
                             image.copyPixelsFromBuffer(rgba)

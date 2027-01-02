@@ -205,21 +205,39 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
             attr = GL.glGetAttribLocation(id,if(sprite) "uv" else "color")
             transform = GL.glGetUniformLocation(id,if(sprite) "label" else "view")
         }
-        fun draw(data: FloatBuffer,count: Int,mode: Int) {
+        private val stream = IntArray(1)
+        fun draw(data: FloatBuffer,count: Int,mode: Int, labels: IntArray? = null) {
             GL.glUseProgram(id)
             if (sprite) GL.glUniform1i(transform,0)
             else GL.glUniformMatrix4fv(transform,1,false,matrix,0)
             GL.glEnableVertexAttribArray(pos)
             GL.glEnableVertexAttribArray(attr)
             data.position(0)
-            GL.glVertexAttribPointer(pos,3,GL.GL_FLOAT,false,36,data)
-            data.position(if (sprite) 7 else 3)
-            GL.glVertexAttribPointer(attr,if (sprite) 2 else 4,GL.GL_FLOAT,false,36,data)
-            GL.glDrawArrays(mode,0,count)
+            if (labels == null) {
+                GL.glVertexAttribPointer(pos,3,GL.GL_FLOAT,false,36,data)
+                data.position(if (sprite) 7 else 3)
+                GL.glVertexAttribPointer(attr,if (sprite) 2 else 4,GL.GL_FLOAT,false,36,data)
+                GL.glDrawArrays(mode,0,count)
+            } else {
+                // Submit all XY/Z/UV data once. No client-side attribute copies per label.
+                if (stream[0] == 0) GL.glGenBuffers(1,stream,0)
+                GL.glBindBuffer(GL.GL_ARRAY_BUFFER,stream[0])
+                GL.glBufferData(GL.GL_ARRAY_BUFFER,data.remaining()*4,data,GL.GL_STREAM_DRAW)
+                GL.glVertexAttribPointer(pos,3,GL.GL_FLOAT,false,20,0)
+                GL.glVertexAttribPointer(attr,2,GL.GL_FLOAT,false,20,12)
+                for (i in 0 until count) {
+                    GL.glBindTexture(GL.GL_TEXTURE_2D,labels[i])
+                    GL.glDrawArrays(mode,i*4,4)
+                }
+                GL.glBindBuffer(GL.GL_ARRAY_BUFFER,0)
+            }
             GL.glDisableVertexAttribArray(pos)
             GL.glDisableVertexAttribArray(attr)
         }
-        fun release() = GL.glDeleteProgram(id)
+        fun release() {
+            if (stream[0] != 0) GL.glDeleteBuffers(1,stream,0)
+            GL.glDeleteProgram(id)
+        }
     }
     private var stampPass: SimplePass? = null
     private var solidPass: SimplePass? = null
@@ -688,11 +706,21 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         // Keep the ordinary pass whenever coverage, opacity, or the limb is uncertain.
         val covered = distance in .00001..0.0099 && mapWindow != null &&
             (mapWindow?.span ?: 1.0) < .03 && localBase?.let { OpaqueCoverage.covers(it,matrix) } == true
+        // The opaque local map wins depth ties. Draw it first when there is
+        // no separate DEM pass, so the GPU can reject hidden globe fragments
+        // before sampling them. The globe still fills every exposed edge.
+        val front = !covered && distance < .1 && localBase != null && scene.packs.isEmpty()
+        if (front) {
+            drawGrid(mapGrid,checkNotNull(localBase),2f)
+            GL.glDepthFunc(GL.GL_LESS)
+        }
         if (!covered) traceMap("Diary3D.globeDraw") {
             world?.let { drawGrid(globeGrid, it, if (regional && mapWindow != null) 3f else 1f) }
         }
         probe?.invoke("globe")
-        if(distance<.1) {
+        if (front) {
+            GL.glDepthFunc(GL.GL_LEQUAL)
+        } else if(distance<.1) {
             localBase?.let { drawGrid(mapGrid, it, 2f) }
         } else if (!regional) {
             // The local mesh and globe are nearly coplanar at continental scale;
@@ -752,8 +780,8 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
             if (theme.styled) drawSymbols(width,height,eye,car)
             if ((shot?.media ?: 0f) < .15f) traceMap("Diary3D.labels") {
                 val labels = placeLayer ?: GlLettering(context,theme,scene,streets.geo).also { placeLayer = it }
-                labels.render(width,height,center,distance,state,motion?.position,eye,matrix,filmExport,diary,sourceFootprint) { data ->
-                    checkNotNull(stampPass).draw(data,4,GL.GL_TRIANGLE_STRIP)
+                labels.render(width,height,center,distance,state,motion?.position,eye,matrix,filmExport,diary,sourceFootprint) { data, textures, count ->
+                    checkNotNull(stampPass).draw(data,count,GL.GL_TRIANGLE_STRIP,textures)
                 }
                 GL.glBindTexture(GL.GL_TEXTURE_2D,texture)
             }
