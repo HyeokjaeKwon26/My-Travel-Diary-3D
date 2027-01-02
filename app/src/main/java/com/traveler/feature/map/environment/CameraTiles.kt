@@ -94,7 +94,21 @@ internal object CameraTiles {
         include(local.map { it.parent() },6)
         include(local,6)
         include(core,4)
+        // Complete a usable context before distributing isolated fine cells.
+        // Keep the first on-foot sample and its parent first for short connections.
+        val anchors=(listOfNotNull(start?.parent(),points.firstOrNull())+core+local.map { it.parent() }).distinct()
+        fun cover(centres:List<Key>,radius:Int,quota:Int) {
+            val limit=minOf(RoutePack.MAX,plan.size+quota)
+            for(key in centres) {
+                val ring=around(key,radius)
+                if(plan.size+ring.count { it !in plan }<=limit)plan.addAll(ring)
+                if(plan.size>=limit)break
+            }
+        }
+        cover(anchors.take(1).map { it.parent() },1,9)
+        cover(anchors.take(1),1,9)
         include(context)
+        cover(RoutePack.sample(anchors.map { it.parent() }.distinct(),6),1,32)
         include(local.map { it.parent() },10)
         include(local,10)
         include(core,if(local.isEmpty()) 92 else 60)
@@ -107,6 +121,13 @@ internal object CameraTiles {
         }
         include(points,64)
         include(overview)
+        // Spend spare capacity on complete neighbourhoods, not on isolated
+        // corner tiles. Preserve room for known points later on a long trip.
+        val room=(RoutePack.MAX-plan.size-points.size.coerceAtMost(480)-walking.size.coerceAtMost(80)).coerceAtLeast(0)
+        val hubs=RoutePack.sample(anchors,12)
+        cover(hubs.map { it.parent() }.distinct(),2,minOf(room/3,96))
+        cover(hubs,2,minOf(room/3,108))
+        cover(RoutePack.sample((local+focus).distinct(),8),1,minOf(room/3,72))
         include(walking,80)
         include(core,128)
         include(points,480)

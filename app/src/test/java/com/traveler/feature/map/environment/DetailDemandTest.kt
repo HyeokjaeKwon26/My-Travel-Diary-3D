@@ -4,6 +4,20 @@ import com.traveler.feature.map.environment.GeoDetail.Key
 import org.junit.Test
 
 class DetailDemandTest {
+    @Test fun smallCacheKeepsTheCentreWhenAParentPageIsBeingPrepared() {
+        val focus=CameraTiles.around(Key(14,4824,6157),2)
+        val available=focus.filter { it.x>=4823 }.toSet()
+        val withParents=available+focus.map { it.parent() }
+        val large=DetailDemand.plan(focus,emptyList(),withParents::contains)
+        check(large.size==29)
+        val small=DetailDemand.plan(focus,emptyList(),28,withParents::contains)
+        check(small.size==28 && small.containsAll(available) && small.first()==focus.first())
+        for(capacity in 1..DetailDemand.CAPACITY) {
+            val chosen=DetailDemand.plan(focus,focus.map { it.parent() },capacity) { true }
+            check(chosen.size<=capacity && chosen.take(minOf(capacity,focus.size))==focus.take(capacity))
+        }
+    }
+
     @Test fun forecastCannotDisplaceTheVisibleMapOrTheClosestUnderlay() {
         val current = (0 until 24).map { Key(14, it, 8) }
         val future = (0 until 24).map { Key(14, it + 400, 300) }

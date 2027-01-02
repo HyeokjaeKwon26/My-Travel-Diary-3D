@@ -337,7 +337,8 @@ class ChartAndroidTest {
     private fun renderRoutes(streets:Boolean) {
         val w=540
         val h=1158
-        val paths=if(streets) listOf(.02,.03,3.0) else listOf(1.5,3.0,4.7)
+        val harbor=streets && InstrumentationRegistry.getArguments().getString("harbor")=="true"
+        val paths=if(harbor) listOf(.04,.05) else if(streets) listOf(.02,.03,3.0) else listOf(1.5,3.0,4.7)
         val rgba=ByteBuffer.allocateDirect(w*h*4)
         val image=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
         val pixels=IntArray(w*h)
@@ -357,6 +358,8 @@ class ChartAndroidTest {
                 val points=List(101) {
                     val u=it/100.0-.5
                     when (extent) {
+                        .04 -> GeoPoint(40.6892+.018*u,-74.0445+.014*u)
+                        .05 -> GeoPoint(40.6892+.07*u,-74.0445+.06*u)
                         .02 -> GeoPoint(40.759+.012*u,-73.984+.0088*u)
                         .03 -> GeoPoint(37.5665+.0007*u,126.978+.013*u)
                         else -> GeoPoint(42.99+.04*cos(it*.09),-76.83+extent*u)
@@ -364,10 +367,10 @@ class ChartAndroidTest {
                 }
                 // Compare the two street fixtures in local daylight. Keep the
                 // regional benchmark at its original timestamp for continuity.
-                val startMs=when(extent) { .02 -> 54_000_000L; .03 -> 7_200_000L; else -> 1_000_000L }
+                val startMs=when(extent) { .02,.04,.05 -> 54_000_000L; .03 -> 7_200_000L; else -> 1_000_000L }
                 val seg=MovementSegment("regional",startMs,startMs+9_000_000L,points.first(),points.last(),
                     simplifiedPoints=points,distanceMeters=com.traveler.core.common.geo.GeodesicUtils.pathDistanceMeters(points),
-                    durationMillis=9000000L,transport=TransportPrediction(if(extent<1)TransportMode.WALK else TransportMode.CAR,1f,"test"),
+                    durationMillis=9000000L,transport=TransportPrediction(if(extent==.05) TransportMode.CAR else if(extent<1)TransportMode.WALK else TransportMode.CAR,1f,"test"),
                     geometryProvenance=GeometryProvenance.OBSERVED)
                 val model=TravelMapRenderModel(emptyList(), listOf(seg))
                 model.regionalNames=RegionalNames(PlaceAtlas.load(context),emptyList())
@@ -412,6 +415,9 @@ class ChartAndroidTest {
                         val start=System.nanoTime()
                         frameStart=start
                         renderer.render(w,h,state,true)
+                        if(harbor && fixed && extent==.04 && i in listOf(9,18,27)) {
+                            check(renderer.hasCompleteDetail) { "Harbor lost full-frame street coverage at $i" }
+                        }
                         val drawEnd=if (profile) System.nanoTime() else start
                         rgba.rewind()
                         GLES20.glReadPixels(0,0,w,h,GLES20.GL_RGBA,GLES20.GL_UNSIGNED_BYTE,rgba)

@@ -1,0 +1,8 @@
+edition,mode,route,extent,frames,captured_indices
+3d,fixed,harbor,0.04,36,9|18|27
+3d,fixed,harbor,0.05,36,9|18|27
+3d,live,harbor,0.04,36,9|18|27
+3d,live,harbor,0.05,36,9|18|27
+3d,live,manhattan,0.02,36,9|18|27
+3d,live,seoul,0.03,36,9|18|27
+3d,live,regional,3.0,36,9|18|27

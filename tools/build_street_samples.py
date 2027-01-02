@@ -23,7 +23,13 @@ def keys():
             x0, y0 = xy(west, north, z)
             x1, y1 = xy(east, south, z)
             # Parent ring covers oblique camera edges and the transition to terrain.
-            pad = 1 if z == 13 else 0
+            pad = 1 if z in (12, 13) else 0
+            # A close view can straddle four columns even in a narrow extract.
+            # Keep a complete neighbourhood at the centre on both axes.
+            if z == 14:
+                cx, cy = xy((west + east) * .5, (south + north) * .5, z)
+                x0, x1 = min(x0, cx - 1), max(x1, cx + 2)
+                y0, y1 = min(y0, cy - 1), max(y1, cy + 2)
             for y in range(y0-pad, y1+pad+1):
                 for x in range(x0-pad, x1+pad+1):
                     yield z, x, y

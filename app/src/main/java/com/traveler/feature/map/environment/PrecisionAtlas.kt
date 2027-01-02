@@ -19,8 +19,14 @@ internal class PrecisionAtlas(
     private val live:Boolean, private val scope:CoroutineScope, private val shelf:RasterShelf?,
     private val library:StreetLibrary?, private val visibleFraction:Double, private val changed:()->Unit
 ) {
+    internal data class Surface(val image:Bitmap, val grid:DetailGrid, val id:Long)
     private data class Page(val key:Key, val image:Bitmap, val cells:BooleanArray,
-                            val labels:List<GeoDetail.PublicName>, val id:Long, val since:Long, val wide:Bitmap?)
+                            val labels:List<GeoDetail.PublicName>, val id:Long, val since:Long, val wide:Surface?) {
+        private val width=image.width/384
+        val surface=Surface(image,DetailGrid(13,key.x-width/2,key.y-width/2,width,cells),id)
+    }
+    val mainSurface get()=page?.surface
+    val parentSurface get()=page?.wide
     private val n=8192
     private val radius=if (Runtime.getRuntime().maxMemory() < 160L*1024*1024) 1 else 2
     private val side=radius*2+1
@@ -94,9 +100,9 @@ internal class PrecisionAtlas(
             cachedVersion=version
         }
         val index=known.orEmpty()
-        if(index.none { it.startsWith("13-") }) { available=false;return null }
+        if(index.none { it.startsWith("13-") || it.startsWith("12-") }) { available=false;return null }
         val keys=CameraTiles.around(center,radius).filter { it.name in index }
-        if(keys.isEmpty())return null
+        if(keys.isEmpty() && CameraTiles.around(center.parent(),1).none { it.name in index })return null
         fun decode(key:Key,anchors:MutableList<VectorInk.Anchor>):Bitmap? {
             val file=pinned?.let { File(it,key.name) }?.takeIf { it.isFile } ?: File(files,key.name)
             return try {
@@ -123,31 +129,43 @@ internal class PrecisionAtlas(
             for(a in anchors) names+=GeoDetail.PublicName(WebMercator.unproject(
                 WorldPoint((key.x+a.x.toDouble())/n,(key.y+a.y.toDouble())/n)),a.text,a.kind)
         }
-        if(cells.none { it }) { image.recycle();return null }
+
         val solid=!theme.imagery && !theme.styled
         if(solid && cells.all { it }) image.setHasAlpha(false)
-        // Only allocate the extra 5 MiB when a full parent sheet is available.
-        // It backs the margins of a tilted or zoomed-out view, never the interior.
-        fun margins():Bitmap? {
-            if(!solid || radius<2)return null
+        // A parent is a separate, independently checked surface. Never paste
+        // pieces of the finer page onto it to cover just part of the view.
+        val id=-ids.addAndGet(2)
+        fun margins():Surface? {
             val p=center.parent()
-            val area=CameraTiles.around(p,1)
-            if(area.size!=9 || area.any { it.name !in index })return null
-            val wide=Bitmap.createBitmap(1152,1152,Bitmap.Config.ARGB_8888)
+            // A tilted camera sees farther forward than behind the subject.
+            // Allow the parent layer to reach the far corners as well.
+            val r=if(visibleFraction<1 && radius==2)2 else 1
+            val width=2*r+1
+            val area=CameraTiles.around(p,r)
+            if(area.none { it.name in index })return null
+            val present=BooleanArray(width*width)
+            val wide=Bitmap.createBitmap(384*width,384*width,Bitmap.Config.ARGB_8888)
             val c=Canvas(wide)
-            c.drawColor(theme.land)
+            if(solid)c.drawColor(theme.land)
             for(key in area) {
                 if(live && (!scope.isActive || requested?.let { near(it,center) }!=true)) { wide.recycle(); return null }
-                val b=decode(key,mutableListOf()) ?: run { wide.recycle();return null }
-                c.drawBitmap(b,Math.floorMod(key.x-p.x+1,n/2)*384f,(key.y-p.y+1)*384f,null)
+                if(key.name !in index)continue
+                val b=decode(key,mutableListOf()) ?: continue
+                val row=key.y-p.y+r
+                val col=Math.floorMod(key.x-p.x+r,n/2)
+                present[row*width+col]=true
+                c.drawBitmap(b,col*384f,row*384f,null)
                 b.recycle()
             }
-            wide.setHasAlpha(false)
-            return wide
+            if(present.none { it }) { wide.recycle();return null }
+            if(solid)wide.setHasAlpha(false)
+            return Surface(wide,DetailGrid(12,p.x-r,p.y-r,width,present),id+1)
         }
+        val parent=margins()
+        if(cells.none { it } && parent==null) { image.recycle();return null }
         // Nearest cells are decoded first. Limit labels independently of the map geometry.
         return Page(center,image,cells,names.filterNot { it.text.all(Char::isDigit) }.distinctBy { it.text }.groupBy { it.layer }.values.flatMap { it.take(16) },
-            -ids.addAndGet(2),android.os.SystemClock.uptimeMillis(),margins())
+            id,android.os.SystemClock.uptimeMillis(),parent)
     }
 
     fun focus(x:Double,y:Double) {
@@ -158,50 +176,31 @@ internal class PrecisionAtlas(
         if(live) pending.trySend(key) else page=compile(key)
     }
 
-    /** Fast path only when every pixel is covered. Otherwise overlay valid cells
-     * after drawing the ordinary parent levels. Never erase a missing cell. */
+    /** Either the entire view is drawn from one page or the destination is untouched. */
     fun draw(canvas:Canvas,x:Double,y:Double,w:Double,h:Double,complete:Boolean,
              invalidate:(()->Unit)?=null,strokes:MutableList<GeoDetail.Stroke>?=null):Boolean {
-        val span=max(w,h)*n
-        if(!available || w<=0 || h<=0 || !span.isFinite() || span>=24) return false
-        val cx=x+w/2
-        focus(cx,y+h/2)
+        val extent=max(w,h)*visibleFraction
+        val blend=DetailZoom.city(extent)
+        if(!available || w<=0 || h<=0 || !extent.isFinite() || blend<=0f)return false
+        focus(x+w*.5,y+h*.5)
         val p=page ?: return false
-        val cxCell=p.key.x+round(cx-p.key.x.toDouble()/n)*n
-        val l=x*n-cxCell+radius
-        val t=y*n-p.key.y+radius
-        val r=l+w*n
-        val b=t+h*n
-        if(l>=side || t>=side || r<=0 || b<=0) return false
-        val zoomBlend=DetailZoom.city(span/n*visibleFraction)
-        if(zoomBlend<=0f)return false
-        var margins=false
-        val x0=l-radius+(p.key.x and 1)+2
-        val y0=t-radius+(p.key.y and 1)+2
-        if(complete) {
-            if(zoomBlend<1f || theme.imagery || theme.styled) return false
-            margins=l<0 || t<0 || r>side || b>side
-            if(!margins && p.image.hasAlpha()) {
-                for(row in floor(t).toInt() until ceil(b).toInt())
-                    for(col in floor(l).toInt() until ceil(r).toInt())
-                        if(!p.cells[row*side+col])margins=true
-            }
-            if(margins && (p.wide==null || x0<0 || y0<0 || x0+w*n>6 || y0+h*n>6))return false
+        val surface=when {
+            p.surface.grid.clearance(x,y,w,h)>=0 -> p.surface
+            p.wide!=null && p.wide.grid.clearance(x,y,w,h)>=0 -> p.wide
+            else -> return false
         }
         val fade=if(live && invalidate!=null) DetailZoom.smooth((android.os.SystemClock.uptimeMillis()-p.since)/240.0) else 1f
-        if(complete && fade<1f)return false
-        val sx=canvas.width/(w*n)
-        val sy=canvas.height/(h*n)
-        val rect=RectF((-l*sx).toFloat(),(-t*sy).toFloat(),((side-l)*sx).toFloat(),((side-t)*sy).toFloat())
-        paint.alpha=(255*fade*zoomBlend).roundToInt()
-        if(margins && p.wide!=null) {
-            val area=RectF((-x0*sx).toFloat(),(-y0*sy).toFloat(),((6-x0)*sx).toFloat(),((6-y0)*sy).toFloat())
-            canvas.drawBitmap(p.wide,null,area,paint)
-            strokes?.add(GeoDetail.Stroke(p.id+1,area,paint.alpha,null))
-        }
-        canvas.drawBitmap(p.image,null,rect,paint)
-        strokes?.add(GeoDetail.Stroke(p.id,rect,paint.alpha,null))
-        if(fade<1f) invalidate?.invoke()
+        if(complete && (blend<1f || fade<1f || theme.imagery || theme.styled))return false
+        val grid=surface.grid
+        val l=grid.offset(x)
+        val t=y*grid.scale-grid.top
+        val sx=canvas.width/(w*grid.scale)
+        val sy=canvas.height/(h*grid.scale)
+        val rect=RectF((-l*sx).toFloat(),(-t*sy).toFloat(),((grid.side-l)*sx).toFloat(),((grid.side-t)*sy).toFloat())
+        paint.alpha=(255*fade*blend).roundToInt()
+        canvas.drawBitmap(surface.image,null,rect,paint)
+        strokes?.add(GeoDetail.Stroke(surface.id,rect,paint.alpha,null))
+        if(fade<1f)invalidate?.invoke()
         return true
     }
     private companion object { val ids=AtomicLong() }

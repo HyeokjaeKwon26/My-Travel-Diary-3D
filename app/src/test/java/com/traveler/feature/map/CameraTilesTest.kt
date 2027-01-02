@@ -7,6 +7,23 @@ import com.traveler.feature.map.renderer.TravelMapRenderModel
 import org.junit.Test
 
 class CameraTilesTest {
+    @Test fun everyIntersectedTileMustExistEvenAtAnInternalCorner() {
+        val n=8192.0
+        for(missing in -1..24) {
+            val grid=DetailGrid(13,8190,20,5,BooleanArray(25){it!=missing})
+            check((grid.clearance(-2/n,20/n,5/n,5/n)>=0)==(missing<0))
+            check((grid.clearance(8191.5/n,21.5/n,1/n,1/n)>=0)==(missing !in listOf(6,7,11,12)))
+            check(grid.clearance(-2.001/n,20/n,5/n,5/n)<0)
+        }
+    }
+    @Test fun completeRangesWrapAtDateLineAndRejectOversizedViews() {
+        val n=16384.0
+        val r=checkNotNull(TileRange.covering(14,-1/n,0.0,2/n,2/n,4))
+        check(r.key(0).x==16383 && r.key(1).x==0 && r.key(3).y==1)
+        check(TileRange.covering(14,0.0,0.0,2.01/n,2/n,4)==null)
+        check(TileRange.covering(14,0.0,0.0,1.0,1.0,48)==null)
+        check(TileRange.covering(14,0.0,-1/n,2/n,2/n,48)==null)
+    }
     @Test fun automaticStreetDownloadsRequireUnmeteredValidatedWifi() {
         for(mask in 0..15) {
             val allowed=routeWifiEligible(mask and 1!=0,mask and 2!=0,mask and 4!=0,mask and 8!=0)
@@ -22,6 +39,8 @@ class CameraTilesTest {
         val keys=CameraTiles.plan(model)
         for(p in listOf(a,b)) check(keys.containsAll(CameraTiles.around(RoutePack.key(p,13),2)))
         check(keys.containsAll(RoutePack.plan(model)))
+        check(keys.take(48).containsAll(CameraTiles.around(RoutePack.key(a,12),1)))
+        check(keys.take(48).containsAll(CameraTiles.around(RoutePack.key(a,13),1)))
         check(keys.distinct()==keys && keys.size<=192)
         check(CameraTiles.plan(model.copy(segments=emptyList())).isEmpty())
     }

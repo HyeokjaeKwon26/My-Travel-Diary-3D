@@ -1,6 +1,8 @@
 package com.traveler.feature.map.threed
 
 import android.content.Context
+import com.traveler.feature.map.environment.DetailZoom
+import com.traveler.feature.map.environment.PrecisionAtlas
 import com.traveler.feature.map.JourneyTheme
 import com.traveler.feature.map.MapSymbols
 import android.graphics.BitmapFactory
@@ -137,6 +139,12 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         GLUtils.texSubImage2D(GL.GL_TEXTURE_2D,0,bounds.left,bounds.top,staging)
     }
 
+    private var detailTexture=0
+    private var detailTransform=0
+    private var detailId=0L
+    internal var hasCompleteDetail=false
+        private set
+    private var detailLayers:List<PrecisionAtlas.Surface> = emptyList()
     private var mapTexture = 0
     private var mapWindow: OfflineMapDrape.Window? = null
     private lateinit var atlasPainter:MapAtlasPainter
@@ -406,6 +414,8 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
                 if(amount<=0.0) return earth;
                 return mix(earth,texture2D(uOverview,vOverview),amount);
             }
+            uniform sampler2D uDetail;
+            uniform vec4 uDetailTransform;
             uniform sampler2D uPrevious;
             uniform vec4 uBlend;
             uniform float uUseTexture; uniform float uAlpha;
@@ -432,6 +442,13 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
                         vec2 prior=vUv*uBlend.z+uBlend.xy;
                         if(prior.x>=0.0 && prior.x<=1.0 && prior.y>=0.0 && prior.y<=1.0)
                             surface=mix(surface,texture2D(uPrevious,prior),(1.0-uBlend.w)*feather(prior)*uCoverage.x);
+                    }
+                    // One constant weight across the whole frame, including
+                    // during a camera dissolve. A partial sheet has zero weight.
+                    if(uDetailTransform.w>0.0) {
+                        vec2 uv=vUv*uDetailTransform.z+uDetailTransform.xy;
+                        vec4 local=texture2D(uDetail,uv);
+                        surface=mix(surface,local+(1.0-local.a)*surface,uDetailTransform.w);
                     }
                     c*=surface;
                 } else if(uUseTexture>0.5) c*=contextMap();
@@ -565,6 +582,10 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         GL.glUniform1i(mapTextureUniform, 1)
         GL.glUniform1i(previousUniform, 2)
         GL.glUniform1i(overviewUniform, 3)
+        GL.glUniform1i(GL.glGetUniformLocation(program,"uDetail"),4)
+        detailTransform=GL.glGetUniformLocation(program,"uDetailTransform")
+        GL.glActiveTexture(GL.GL_TEXTURE4)
+        GL.glBindTexture(GL.GL_TEXTURE_2D,texture)
         GL.glActiveTexture(GL.GL_TEXTURE1)
         GL.glBindTexture(GL.GL_TEXTURE_2D, mapTexture)
         GL.glActiveTexture(GL.GL_TEXTURE2)
@@ -901,6 +922,50 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         GL.glBlendFunc(GL.GL_SRC_ALPHA,GL.GL_ONE_MINUS_SRC_ALPHA)
     }
 
+    private fun bindDetail(window:OfflineMapDrape.Window?,view:MapFootprint?,span:Double) {
+        hasCompleteDetail=false
+        GL.glUniform4f(detailTransform,0f,0f,0f,0f)
+        if(window==null || view==null || view.right<=view.left || view.bottom<=view.top)return
+        val extent=span*OfflineMapDrape.screenFraction
+        for(layer in detailLayers) {
+            val grid=layer.grid
+            val margin=grid.clearance(view.left,view.top,view.right-view.left,view.bottom-view.top)
+            // Protect linear filtering, the oblique camera and subpixel movement.
+            if(margin<=.04)continue
+            // If the fine page is about to run out, keep an intact parent
+            // rather than briefly fading the whole map to regional terrain.
+            if(margin<.16 && detailLayers.any { lower ->
+                lower.grid.level<grid.level && lower.grid.clearance(
+                    view.left,view.top,view.right-view.left,view.bottom-view.top)>=.16
+            })continue
+            val zoom=if(grid.level==14)DetailZoom.streets(extent) else DetailZoom.city(extent)
+            val weight=zoom*DetailZoom.smooth((margin-.04)/.12)
+            if(weight<=0f)continue
+            hasCompleteDetail=true
+            GL.glActiveTexture(GL.GL_TEXTURE4)
+            if(detailTexture==0) {
+                val name=IntArray(1)
+                GL.glGenTextures(1,name,0)
+                detailTexture=name[0]
+                GL.glBindTexture(GL.GL_TEXTURE_2D,detailTexture)
+                val filter=if(theme==JourneyTheme.PIXEL)GL.GL_NEAREST else GL.GL_LINEAR
+                GL.glTexParameteri(GL.GL_TEXTURE_2D,GL.GL_TEXTURE_MAG_FILTER,filter)
+                GL.glTexParameteri(GL.GL_TEXTURE_2D,GL.GL_TEXTURE_MIN_FILTER,filter)
+                GL.glTexParameteri(GL.GL_TEXTURE_2D,GL.GL_TEXTURE_WRAP_S,GL.GL_CLAMP_TO_EDGE)
+                GL.glTexParameteri(GL.GL_TEXTURE_2D,GL.GL_TEXTURE_WRAP_T,GL.GL_CLAMP_TO_EDGE)
+            } else GL.glBindTexture(GL.GL_TEXTURE_2D,detailTexture)
+            if(detailId!=layer.id) {
+                GLUtils.texImage2D(GL.GL_TEXTURE_2D,0,layer.image,0)
+                detailId=layer.id
+            }
+            val dx=grid.offset(window.x+window.span*.5)-window.span*.5*grid.scale
+            val dy=window.y*grid.scale-grid.top
+            GL.glUniform4f(detailTransform,(dx/grid.side).toFloat(),(dy/grid.side).toFloat(),
+                (window.span*grid.scale/grid.side).toFloat(),weight)
+            return
+        }
+    }
+
     private fun updateMap(center:GeoPoint,distance:Double,width:Int,height:Int,northUp:Boolean,offlineOnly:Boolean=false) {
         val now=android.os.SystemClock.uptimeMillis()
         val aspect=width.toDouble()/max(1,height)
@@ -1019,6 +1084,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
                     overviewWindow=atlas.request.window
                     GL.glActiveTexture(GL.GL_TEXTURE1)
                 }
+                detailLayers=atlas.surfaces
                 mapWindow=atlas.request.window
                 localBase=atlas.base
                 paintedEcology=atlas.request.ecology
@@ -1029,6 +1095,13 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         mapFrameReady=paintedEcology === ecology && mapWindow==requestWindow && mapRevision==request.revision && paintedTiles==request.tiles
         val w=mapWindow
         if(w!=null) GL.glUniform4f(mapBoundsUniform,w.x.toFloat(),w.y.toFloat(),(1/w.span).toFloat(),0f)
+        // The atlas is 3.5 camera distances wide; only the projected view
+        // must be complete. Recheck it even when reusing the same texture.
+        val screen=if(w!=null && detailLayers.isNotEmpty()) {
+            if(w==requestWindow && footprint!=null)footprint
+            else visibleFootprint(w,1+scene.surface(center)/EarthGeometry.R)
+        } else null
+        bindDetail(w,screen,wanted.span)
         val overview=overviewWindow
         if (overview!=null) {
             GL.glActiveTexture(GL.GL_TEXTURE3)
@@ -1206,7 +1279,8 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         placeLayer?.release();placeLayer=null
         if (symbolTexture != 0) GL.glDeleteTextures(1,intArrayOf(symbolTexture),0)
         symbolTexture = 0
-        GL.glDeleteTextures(4,intArrayOf(texture,mapTexture,spareTexture,overviewTexture),0)
+        GL.glDeleteTextures(5,intArrayOf(texture,mapTexture,spareTexture,overviewTexture,detailTexture),0)
+        detailLayers=emptyList();detailTexture=0;detailId=0L
         overviewTexture=0;overviewWindow=null
         spareTexture=0;spareAllocated=false;previousWindow=null;lastWindow=null;forecast=null;blending=false
         program=0;texture=0;mapTexture=0;textureAllocated=false;mapAvailable=false

@@ -88,7 +88,7 @@ internal class GeoDetail(private val directory: File, private val live: Boolean,
                     val forecast = upcoming
                     val resident = cache.snapshot().keys
                     val close=nearby
-                    val plan = DetailDemand.plan(if(close.isEmpty()) keys else close+keys,forecast) { key ->
+                    val plan = DetailDemand.plan(if(close.isEmpty()) keys else close+keys,forecast,cache.maxSize()) { key ->
                         key in resident || pinned?.let { File(it,key.name).isFile } == true ||
                             File(directory,key.name).isFile || key.name in library?.names.orEmpty()
                     }
@@ -179,120 +179,116 @@ internal class GeoDetail(private val directory: File, private val live: Boolean,
         if (enabled) remote.changed()
     }
 
-    /** A z13 sheet is a base, not a ceiling. Keep close street-level observations
-     * on top when the source contains finer z14 cells. */
+    // A level commits in one draw pass. No pixel of a missing tile may be
+    // replaced with a different zoom while its neighbours stay sharp.
+    private fun local(key:Key):Ink? {
+        cache.get(key)?.let { return it }
+        if(live || !read(key))return null
+        return cache.get(key)
+    }
+
+    private fun layer(c:Canvas,x:Double,y:Double,w:Double,h:Double,z:Int,opacity:Float,
+                      invalidate:(()->Unit)?,strokes:MutableList<Stroke>?):Boolean {
+        if(opacity<=0f)return false
+        val range=TileRange.covering(z,x,y,w,h,cache.maxSize()) ?: return false
+        val count=range.cols*range.rows
+        val tiles=ArrayList<Ink>(count)
+        var newest=0L
+        for(i in 0 until count) {
+            val tile=local(range.key(i)) ?: return false
+            newest=max(newest,tile.arrived)
+            tiles.add(tile)
+        }
+        val fade=if(live && invalidate!=null)
+            DetailZoom.smooth((android.os.SystemClock.uptimeMillis()-newest)/380.0) else 1f
+        if(fade<1f)invalidate?.invoke()
+        filter.alpha=(255*opacity*fade).roundToInt()
+        val n=1 shl z
+        val sx=c.width/(w*n)
+        val sy=c.height/(h*n)
+        for(i in 0 until count) {
+            val dx=range.x0+i%range.cols-x*n
+            val dy=range.y0+i/range.cols-y*n
+            val dst=RectF((dx*sx).toFloat(),(dy*sy).toFloat(),((dx+1)*sx).toFloat(),((dy+1)*sy).toFloat())
+            val tile=tiles[i]
+            c.drawBitmap(tile.image,null,dst,filter)
+            strokes?.add(Stroke(tile.id,dst,filter.alpha,null))
+        }
+        return true
+    }
+
+    // The 3D atlas includes considerable offscreen padding. Keep local levels
+    // separate until the GL thread has the exact projected screen corners.
+    private var closeLayer:PrecisionAtlas.Surface?=null
+    private var closeIds=LongArray(0)
+    fun surfaces(x:Double,y:Double,span:Double):List<PrecisionAtlas.Surface> {
+        val extent=span*visibleFraction
+        if(DetailZoom.city(extent)<=0f)return emptyList()
+        val layers=ArrayList<PrecisionAtlas.Surface>(3)
+        if(DetailZoom.streets(extent)>0f && atlas.hasClose) {
+            val cx=floor((x+span*.5)*16384).toInt()
+            val cy=floor((y+span*.5)*16384).toInt()
+            val side=if(cache.maxSize()<40)3 else 5
+            val left=cx-side/2
+            val top=cy-side/2
+            val tiles=Array(side*side) { i ->
+                local(Key(14,Math.floorMod(left+i%side,16384),top+i/side))
+            }
+            if(tiles[tiles.size/2]!=null) {
+                val ids=LongArray(tiles.size) { tiles[it]?.id ?: 0 }
+                val prior=closeLayer?.grid
+                if(prior==null || prior.left!=left || prior.top!=top || !ids.contentEquals(closeIds)) {
+                    val image=Bitmap.createBitmap(side*384,side*384,Bitmap.Config.ARGB_8888)
+                    val canvas=Canvas(image)
+                    if(!theme.styled && !theme.imagery)canvas.drawColor(theme.land)
+                    tiles.forEachIndexed { i,tile ->
+                        if(tile!=null)canvas.drawBitmap(tile.image,i%side*384f,i/side*384f,null)
+                    }
+                    val grid=DetailGrid(14,left,top,side,BooleanArray(tiles.size) { tiles[it]!=null })
+                    closeLayer=PrecisionAtlas.Surface(image,grid,versions.incrementAndGet())
+                    closeIds=ids
+                }
+                closeLayer?.let(layers::add)
+            }
+        } else closeLayer=null
+        atlas.mainSurface?.let(layers::add)
+        atlas.parentSurface?.let(layers::add)
+        return layers
+    }
+
     fun sheet(c:Canvas,left:Double,top:Double,span:Double,height:Double,complete:Boolean,
               invalidate:(()->Unit)?=null,strokes:MutableList<Stroke>?=null):Boolean {
         val extent=max(span,height)*visibleFraction
         streetWindow(left+span*.5,top+height*.5,extent)
         if(!atlas.draw(c,left,top,span,height,complete,invalidate,strokes))return false
-        if(!atlas.hasClose)return true
-        val blend=DetailZoom.streets(extent)
-        if(blend<=0f)return true
-        val n=16384
-        val w=c.width/(span*n)
-        val h=c.height/(height*n)
-        // A tilted texture has wide unused margins. Read no more than the
-        // 5x5 focus window, matching the live worker and the smallest bitmap cache.
-        val cx=floor((left+span*.5)*n).toInt()
-        val cy=floor((top+height*.5)*n).toInt()
-        val rows=maxOf(0,cy-2,floor(top*n).toInt())..minOf(n-1,cy+2,ceil((top+height)*n).toInt()-1)
-        val cols=max(cx-2,floor(left*n).toInt())..min(cx+2,ceil((left+span)*n).toInt()-1)
-        for(j in rows) for(i in cols) {
-                val key=Key(14,Math.floorMod(i,n),j)
-                val tile=cache.get(key) ?: if(!live && read(key))cache.get(key) ?: continue else continue
-                val x=(i-left*n)*w
-                val y=(j-top*n)*h
-                val rect=RectF(x.toFloat(),y.toFloat(),(x+w).toFloat(),(y+h).toFloat())
-                val fade=if(!live || invalidate==null)1f else DetailZoom.smooth((android.os.SystemClock.uptimeMillis()-tile.arrived)/380.0)
-                filter.alpha=(255*blend*fade).roundToInt()
-                c.drawBitmap(tile.image,null,rect,filter)
-                strokes?.add(Stroke(tile.id,rect,filter.alpha,null))
-                if(fade<1f)invalidate?.invoke()
-            }
+        if(atlas.hasClose && visibleFraction==1.0)
+            layer(c,left,top,span,height,14,DetailZoom.streets(extent),invalidate,strokes)
         return true
     }
 
-    /** Draw the best available ancestor once per patch. Pin the whole export to its snapshot. */
-    fun draw(c: Canvas, left: Double, top: Double, span: Double, height: Double,
-             invalidate: (() -> Unit)? = null, strokes:MutableList<Stroke>? = null): Boolean {
-        if (sheet(c,left,top,span,height,true,invalidate,strokes)) return true
-        if (live && cache.size()==0) return sheet(c,left,top,span,height,false,invalidate,strokes)
-        if (frozen?.isEmpty()==true || span<=0 || height<=0) return false
-        val detail=DetailZoom.at(max(span,height),max(c.width,c.height))
-        val streetMix=DetailZoom.streets(max(span,height))
-        val zoom=if(streetMix>0f) 14 else detail.level
-        if(detail.strength<=0f) return false
-        val n=1 shl zoom
-        val w=c.width / (span*n)
-        val h=c.height / (height*n)
-        val now = android.os.SystemClock.uptimeMillis()
-        var painted = false
-        var fading = false
-        fun lookup(key: Key): Ink? {
-            if(atlas.contains(key))return null
-            cache.get(key)?.let { return it }
-            if (live || !read(key)) return null
-            return cache.get(key)
-        }
-        fun paint(tile:Ink, crop:Rect?, destination:RectF) {
-            if (filter.alpha==0) return
-            c.drawBitmap(tile.image,crop,destination,filter)
-            strokes?.add(Stroke(tile.id,destination,filter.alpha,crop))
-        }
-        for (j in max(0,floor(top*n).toInt()) until min(n,ceil((top+height)*n).toInt())) {
-            for (i in floor(left*n).toInt() until ceil((left+span)*n).toInt()) {
-                val key = Key(zoom,Math.floorMod(i,n),j)
-                val x=(i-left*n)*w
-                val y=(j-top*n)*h
-                val target = RectF(x.toFloat(),y.toFloat(),(x+w).toFloat(),(y+h).toFloat())
-                val exact = lookup(key)
-                // 3D dissolves the entire atlas. Live Canvas can also fade individual arrivals.
-                val arrival = if (exact==null) 0f else if (invalidate==null || !live) 1f
-                    else DetailZoom.smooth((now-exact.arrived)/380.0)
-                var mix=arrival
-                val blend=if(zoom==14) streetMix else detail.mix
-                if (arrival < 1f || blend<1f) {
-                    fading = fading || exact!=null && arrival<1f
-                    filter.alpha=(255*detail.strength*(1f-arrival)).roundToInt()
-                    var ancestor = key.parent()
-                    var found = false
-                    while (ancestor.z >= max(6,zoom-4)) {
-                        val ink = lookup(ancestor)
-                        if (ink != null) {
-                            // Never fade to a missing parent. Carry the closest available
-                            // ancestor across consecutive missing levels.
-                            mix=arrival*blend
-                            filter.alpha=(255*detail.strength*(1f-mix*mix)).roundToInt()
-                            val step=ink.image.width shr (zoom-ancestor.z)
-                            val sx=(key.x*step)%ink.image.width
-                            val sy=(key.y*step)%ink.image.height
-                            paint(ink,Rect(sx,sy,sx+step,sy+step),target)
-                            painted=true
-                            found=true
-                            break
-                        }
-                        ancestor=ancestor.parent()
-                    }
-                    if (!found && zoom<14 && arrival<1f) {
-                        for (dx in 0..1) for (dy in 0..1) {
-                            val child=lookup(Key(zoom+1,key.x*2+dx,key.y*2+dy)) ?: continue
-                            val ax=x+dx*w/2
-                            val ay=y+dy*h/2
-                            paint(child,null,RectF(ax.toFloat(),ay.toFloat(),
-                                (ax+w/2).toFloat(),(ay+h/2).toFloat()))
-                            painted=true
-                        }
-                    }
-                }
-                if (exact != null) {
-                    filter.alpha=(255*mix*detail.strength).roundToInt()
-                    paint(exact,null,target)
+    fun draw(c:Canvas,left:Double,top:Double,span:Double,height:Double,
+             invalidate:(()->Unit)?=null,strokes:MutableList<Stroke>?=null):Boolean {
+        if(span<=0 || height<=0 || !span.isFinite() || !height.isFinite())return false
+        if(sheet(c,left,top,span,height,true,invalidate,strokes))return true
+        if(frozen?.isEmpty()==true)return false
+        val extent=max(span,height)
+        val detail=DetailZoom.at(extent,max(c.width,c.height))
+        val street=DetailZoom.streets(extent)
+        val zoom=if(street>0f)14 else detail.level
+        var painted=false
+        // Atlas pages and ordinary cache entries obey the same all-cells rule.
+        // Prefer one complete parent over a mosaic of ancestors and children.
+        if(detail.strength>0f && (!live || cache.size()>0)) {
+            val ceiling=if(visibleFraction<1.0)min(zoom,12) else zoom
+            for(z in ceiling downTo max(6,ceiling-4)) {
+                if(z==13 && atlas.ready)continue
+                val alpha=if(z==14)street else detail.strength
+                if(layer(c,left,top,span,height,z,alpha,invalidate,strokes)) {
                     painted=true
+                    break
                 }
             }
         }
-        if (fading) invalidate?.invoke()
         return sheet(c,left,top,span,height,false,invalidate,strokes) || painted
     }
 

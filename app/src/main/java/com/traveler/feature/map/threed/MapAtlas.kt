@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Rect
 import com.traveler.feature.map.environment.GeoDetail.Stroke
+import com.traveler.feature.map.environment.PrecisionAtlas
 import android.graphics.Canvas
 import com.traveler.core.common.geo.WebMercator
 import com.traveler.core.common.geo.WorldPoint
@@ -18,7 +19,8 @@ internal data class AtlasRequest(val window: OfflineMapDrape.Window, val tiles: 
     fun matches(other: AtlasRequest?) = window == other?.window && ecology === other.ecology
 }
 internal data class MapAtlas(val request: AtlasRequest, val bitmap: Bitmap, val base: FloatBuffer,
-    val strokes:List<Stroke> = emptyList()) {
+    val strokes:List<Stroke> = emptyList(),
+    val surfaces:List<PrecisionAtlas.Surface> = emptyList()) {
     // Compare with the physical texture being reused, not the most recent display frame.
     // Retain only rects and serial numbers, never references to evictable map bitmaps.
     fun changedArea(old: List<Stroke>):Rect? {
@@ -49,6 +51,7 @@ internal class MapAtlasPainter(context: Context, private val streets: StreetMapS
 
     fun prepare(request: AtlasRequest): MapAtlas {
         val detail=streets.geo
+        fun surfaces()=with(request.window) { detail?.surfaces(x,y,span).orEmpty() }
         if (detail!=null && !theme.styled && !theme.imagery) {
             val target=synchronized(pool) {
                 check(!closed)
@@ -57,7 +60,7 @@ internal class MapAtlasPainter(context: Context, private val streets: StreetMapS
             val strokes=mutableListOf<Stroke>()
             val w=request.window
             if(detail.sheet(Canvas(target),w.x,w.y,w.span,w.span,true,strokes=strokes)) {
-                return MapAtlas(request,target,if(window==w) base!! else buildBase(w),strokes)
+                return MapAtlas(request,target,if(window==w) base!! else buildBase(w),strokes,surfaces())
             }
             recycle(target)
         }
@@ -89,7 +92,7 @@ internal class MapAtlasPainter(context: Context, private val streets: StreetMapS
             if (wash != null) canvas.restoreToCount(wash)
             val strokes=mutableListOf<Stroke>()
             with(request.window) { streets.geo?.draw(canvas,x,y,span,span,strokes=strokes) }
-            return MapAtlas(request, bitmap, base!!,strokes)
+            return MapAtlas(request, bitmap, base!!,strokes,surfaces())
         } catch (e: Throwable) { recycle(bitmap); throw e }
     }
 

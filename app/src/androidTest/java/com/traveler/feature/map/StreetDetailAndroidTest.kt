@@ -101,6 +101,52 @@ class StreetDetailAndroidTest {
         check(lib.bytes(GeoDetail.Key(14,0,0))==null)
     }
 
+    /** Four cells meet at this viewport centre. Missing one must never
+     * paint three quarters of a detailed page over the underlying map. */
+    @Test fun missingCornersNeverReachTheCanvas() {
+        val lib=StreetLibrary(app.assets)
+        val city=WebMercator.project(cities.first())
+        val x=kotlin.math.floor(city.x*8192).toInt()
+        val y=kotlin.math.floor(city.y*8192).toInt()
+        val source=checkNotNull(lib.names.firstOrNull { it.startsWith("13-") })
+        val xyz=source.removeSuffix(".mvt").split("-").map(String::toInt)
+        val bytes=checkNotNull(lib.bytes(GeoDetail.Key(xyz[0],xyz[1],xyz[2])))
+        val span=1.6/8192
+        val bitmap=Bitmap.createBitmap(384,384,Bitmap.Config.ARGB_8888)
+        val worker=CoroutineScope(Dispatchers.IO+SupervisorJob())
+        val folder=File(app.cacheDir,"view-grid-"+System.nanoTime()).apply { mkdirs() }
+        val base=0xff143b60.toInt()
+        val canvas=Canvas(bitmap)
+        try {
+            fun add(z:Int) {
+                val range=checkNotNull(TileRange.covering(z,(x-.8)/8192,(y-.8)/8192,span,span,25))
+                for(i in 0 until range.cols*range.rows-1)File(folder,range.key(i).name).writeBytes(bytes)
+            }
+            fun frame():List<GeoDetail.Stroke> {
+                bitmap.eraseColor(base)
+                val data=GeoDetail(folder,false,JourneyTheme.ORIGINAL,worker) {}
+                val ink=mutableListOf<GeoDetail.Stroke>()
+                data.draw(canvas,(x-.8)/8192,(y-.8)/8192,span,span,strokes=ink)
+                return ink
+            }
+            add(13)
+            add(14)
+            check(frame().isEmpty())
+            for(i in 0..383)check(bitmap.getPixel(i,i)==base)
+            File(folder,GeoDetail.Key(13,x,y).name).writeBytes(bytes)
+            val complete=frame()
+            check(complete.size==1 && complete.single().source<0)
+            File(folder,GeoDetail.Key(14,2*x+1,2*y+1).name).writeBytes(bytes)
+            val all=frame()
+            check(all.count { it.source>0 }==16)
+        } finally {
+            worker.cancel()
+            bitmap.recycle()
+            folder.listFiles().orEmpty().forEach { it.delete() }
+            folder.delete()
+        }
+    }
+
     @Test fun nearAndFarWithNoNetworkOrDiskTiles() {
         val library=StreetLibrary(app.assets)
         for (city in cities) {
@@ -119,13 +165,16 @@ class StreetDetailAndroidTest {
                         return strokes
                     }
                     runBlocking {
-                        withTimeout(30000) {
-                            while(true) {
-                                val close=draw(1.2/8192)
-                                if(close.any { it.source<0L } && close.any { it.source>0L && it.opacity==255 })break
+                        var close=emptyList<GeoDetail.Stroke>()
+                        val ready=withTimeoutOrNull(30000) {
+                            do {
+                                close=draw(1.2/8192)
+                                if(close.any { it.source<0L } && close.any { it.source>0L && it.opacity==255 })return@withTimeoutOrNull true
                                 delay(60)
-                            }
+                            } while(live)
+                            false
                         }
+                        check(ready==true) { "Incomplete view at $city live=$live layers=${close.size}" }
                     }
                     check(draw(30.0/8192).none { it.source<0L })
                     check(!folder.exists())

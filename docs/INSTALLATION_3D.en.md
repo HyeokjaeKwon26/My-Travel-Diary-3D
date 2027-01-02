@@ -1,15 +1,18 @@
 # My Travel Diary 3D user guide
 
-[Download 24.0.0 for Android 8.0 or later](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v24.0.0/My-Travel-Diary-3D-24.0.0-universal.apk) · [Screenshots](../README.en.md) · [한국어](INSTALLATION_3D.md)
+[Download 24.0.1 for Android 8.0 or later](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v24.0.1/My-Travel-Diary-3D-24.0.1-universal.apk) · [Screenshots](../README.en.md) · [한국어](INSTALLATION_3D.md)
 
-## What changed in 24.0.0
+## What changed in 24.0.1
 
-**Zoom in to follow the blocks of Manhattan or zoom out to see the hills and lakes beyond the city.** The map blends streets into terrain as the visible area grows.
+Detailed streets used to appear in a sharp rectangle over a less detailed map. Replay and video export now use **the most detailed map that covers the entire view**. The 3D camera checks all four corners, including the more distant streets at the top of a tilted view.
 
-- **Automatic route maps over Wi-Fi.** Open a new or existing diary and pause playback. On unmetered Wi-Fi the app prepares missing areas along the route, starting with the departure area and walking sections. If the connection drops, the app keeps finished tiles and skips them when Wi-Fi returns.
-- **You control downloads.** Automatic saving is on by default. A previous opt-out is respected, and offline mode stops automatic requests. Turn it off under **오프라인 준비 → Wi-Fi에서 경로 지도 자동 저장**. [OpenFreeMap](https://openfreemap.org/) receives tile coordinates and your IP address. Together these can reveal a route.
-- **Faster map preparation.** Parts of Manhattan and central Seoul include both street data and ready-to-draw map images. Other regions use saved data. Street and building coverage varies by location.
-- **Choose from eight themes** independently for replay and video. Old satellite and hybrid preferences open the default map. Keep your existing diaries. Export again after the maps finish downloading to update a movie.
+- **Save nearby streets over Wi-Fi.** Open a diary and stop playback. On unmetered Wi-Fi the app prioritizes areas around the start of the route and walking sections. Completed downloads survive a lost connection.
+- **Keep the centre of the map in memory.** On phones with limited memory, loading nearby areas could push the centre out of the cache. This release keeps it available as you zoom in.
+- **Keep your existing diaries.** To make a movie with the new map, wait for the download to finish and export again. Previously saved MP4s stay unchanged.
+
+If part of the view lacks street data, the entire map may show fewer buildings and side streets. The app includes parts of Manhattan and central Seoul. Detail elsewhere depends on maps saved on your device.
+
+To disable automatic downloads, open **오프라인 준비 → Wi-Fi에서 경로 지도 자동 저장**. The app respects an earlier opt-out. [OpenFreeMap](https://openfreemap.org/) receives requested tile coordinates and your IP address, which together can reveal your route.
 
 ## Starting a trip
 
