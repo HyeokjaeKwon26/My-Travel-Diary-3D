@@ -24,11 +24,11 @@ internal data class PlaybackHeader(
 
 internal fun playbackHeader(
     frame: TravelPlaybackState, timeline: TravelStoryTimeline,
-    resolver: PlaceResolver?, atlas: JourneyPlaces?, broad: Boolean, short: Boolean
+    resolver: PlaceResolver?, atlas: JourneyPlaces?, broad: Boolean, short: Boolean, speed: Float = 0f
 ): PlaybackHeader {
     // Check the actual position at every tick. Crossing a border, seeking or
     // receiving a newly loaded atlas must immediately update the visible text.
-    val cue = resolver?.takeIf { it.chapters.timeline === timeline }?.cue(frame)
+    val cue = resolver?.takeIf { it.chapters.timeline === timeline }?.displayCue(frame, speed)
     val region = cue?.headline ?: frame.currentVisit?.publicCaption() ?: atlas?.label(frame)
     val country = when (cue?.evidence) {
         PlaceEvidence.PRIVATE, PlaceEvidence.ESTIMATE, PlaceEvidence.GAP -> null

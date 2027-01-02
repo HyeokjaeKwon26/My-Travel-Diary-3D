@@ -1,12 +1,16 @@
 # My Travel Diary 3D user guide
 
-[Download 21.0.1 for Android 8.0 or later](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v21.0.1/My-Travel-Diary-3D-21.0.1-universal.apk) · [Screenshots](../README.en.md) · [한국어](INSTALLATION_3D.md)
+[Download 22.0.0 for Android 8.0 or later](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v22.0.0/My-Travel-Diary-3D-22.0.0-universal.apk) · [Screenshots](../README.en.md) · [한국어](INSTALLATION_3D.md)
 
-## What changed in 21.0.1
+## What changed in 22.0.0
 
-**Open a saved trip and press play.** There is no need to import the trip or reanalyse photos. Town names, lakes and road numbers follow the same placement rules as in 21.0.0. Previously exported videos stay as they are.
+**Open a saved trip and press play.** No need to import the trip again or reanalyse your photos.
 
-The 3D renderer reuses graphics memory for labels. At close range, when no separate elevation layer is active, it draws the local map first so the GPU can skip the parts of the globe hidden behind it.
+- **Place names**　At high playback speeds, the header shows the region while towns and roads stay on the map. Pause for details about the current location.
+- **Continuous travel**　When two legs of the same journey connect and use the same mode of transport, the trip can pass through an automatic stop without pausing if there are no photos to show. The stop stays in the chapter list. Selected photos and manually marked visits keep their own scenes.
+- **Route corrections**　An imported drive can start or end at a coordinate copied from another time. The player only corrects it when several GPS fixes agree with the adjacent visit. Original coordinates and recorded distances stay intact.
+
+New videos follow the same route and stop rules. Export again to apply the changes to a previously saved video.
 
 The word ‘인근’ means nearby. If the app shows a distance next to a town, it is the approximate straight-line distance to its centre. The label does not add a visit to your diary.
 

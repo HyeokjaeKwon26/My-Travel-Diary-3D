@@ -1,28 +1,32 @@
 # My Travel Diary 3D
 
-**한국어** · [English](README.en.md) · Android 8.0 이상 · **21.0.1**
+**한국어** · [English](README.en.md) · Android 8.0 이상 · **22.0.0**
 
 휴대폰 사진이나 Google 지도 타임라인으로 여행 일기를 만드세요. 입체 지형 위에서 지나온 길을 다시 따라가고, 여러 여행에서 고른 사진을 한 권의 화보나 음악이 흐르는 영상으로 남길 수 있습니다.
 
-**[범용 APK 다운로드](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v21.0.1/My-Travel-Diary-3D-21.0.1-universal.apk)** · [ARM64용 APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v21.0.1/My-Travel-Diary-3D-21.0.1-arm64-v8a.apk) · [21.0.1 변경 사항](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v21.0.1) · [설치와 사용법](docs/INSTALLATION_3D.md) · [문제 신고](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
+**[범용 APK 다운로드](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v22.0.0/My-Travel-Diary-3D-22.0.0-universal.apk)** · [ARM64용 APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v22.0.0/My-Travel-Diary-3D-22.0.0-arm64-v8a.apk) · [22.0.0 변경 사항](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v22.0.0) · [설치와 사용법](docs/INSTALLATION_3D.md) · [문제 신고](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
 
-![그랜드 캐니언 예시 경로를 가로 화면으로 재생하는 3D 지도](docs/screenshots/21.0.1/canyon.png)
+![그랜드 캐니언 예시 경로를 가로 화면으로 재생하는 3D 지도](docs/screenshots/22.0.0/canyon.png)
 
-*3D 21.0.1에서 시연용으로 만든 그랜드 캐니언 경로를 재생한 화면입니다.*
+*3D 22.0.0에서 시연용으로 만든 그랜드 캐니언 경로를 재생한 화면입니다.*
 
-## 21.0.1에서 달라진 점
+## 22.0.0에서 달라진 점
 
-**기존 여행을 열고 바로 재생하세요.** 다시 가져오거나 사진을 재분석할 필요가 없습니다. 도시 이름과 호수, 도로 번호는 21.0.0과 같은 기준으로 표시합니다. 저장해 둔 영상은 바뀌지 않습니다.
+**저장한 여행을 그대로 열어 재생하세요.** 여행을 다시 만들거나 사진을 재분석할 필요가 없습니다.
 
-3D에서는 지명을 그릴 때 그래픽 메모리를 재사용합니다. 별도 고도 지형이 없는 근거리 화면에서는 가까운 지도를 먼저 그려 뒤에 가려진 지구본의 처리량을 줄였습니다.
+- **위치 표시**　빠르게 이동할 때 상단에는 현재 권역을 표시하고, 도시와 도로 이름은 지도에 남겨 둡니다. 일시정지하면 그 지점의 상세 안내를 볼 수 있습니다.
+- **연속 주행**　앞뒤 경로가 이어지는 같은 이동 수단의 자동 방문지는 상영할 사진이 없으면 멈추지 않고 지나갑니다. 방문 기록은 여정 목록에 남습니다. 사진이 있는 장면과 직접 지정한 방문지는 기존처럼 보여 줍니다.
+- **잘못된 출발·도착점 보정**　운전 구간의 시작이나 끝에 다른 시각의 좌표가 잘못 들어간 경우, 여러 GPS 기록과 직전 또는 직후의 방문지가 일치할 때만 재생 경로를 보정합니다. 원본 좌표와 기록된 거리는 그대로 둡니다.
 
-Android 16 에뮬레이터에서 21.0.0과 비교했습니다. 세로 주행 시험에서 한 프레임을 그리는 시간의 중앙값이 **13.94ms에서 10.12ms로 27.4%** 줄었습니다. 16.67ms를 넘긴 프레임은 11.45%에서 3.70%로 줄었습니다. [시험 조건과 상세 결과](docs/verification-21.0.1.md)
+새로 만드는 영상에도 같은 경로와 정차 규칙을 적용합니다. 기존 MP4에 반영하려면 다시 내보내세요.
+
+2D와 3D의 재생 코드에서 기존 여행을 불러와 확인했습니다. 서재에 보관한 원본과 사진은 변경하지 않습니다. [시험 조건과 상세 결과](docs/verification-22.0.0.md)
 
 뉴욕주 핑거레이크스 주변을 달리는 세 가지 시험 경로입니다. 오프라인에서 그린 지도만 볼 수 있도록 재생 조작부를 제외했습니다.
 
 <table>
 <tr><th width="33%">서쪽 구간</th><th width="33%">온타리오호 주변</th><th width="33%">동쪽 구간</th></tr>
-<tr><td valign="top"><img src="docs/screenshots/21.0.1/regional-1.png" width="300" alt="3D · 서쪽 구간" /></td><td valign="top"><img src="docs/screenshots/21.0.1/regional-2.png" width="300" alt="3D · 온타리오호 주변" /></td><td valign="top"><img src="docs/screenshots/21.0.1/regional-3.png" width="300" alt="3D · 동쪽 구간" /></td></tr>
+<tr><td valign="top"><img src="docs/screenshots/22.0.0/regional-1.png" width="300" alt="3D · 서쪽 구간" /></td><td valign="top"><img src="docs/screenshots/22.0.0/regional-2.png" width="300" alt="3D · 온타리오호 주변" /></td><td valign="top"><img src="docs/screenshots/22.0.0/regional-3.png" width="300" alt="3D · 동쪽 구간" /></td></tr>
 </table>
 
 
@@ -36,12 +40,12 @@ Android 16 에뮬레이터에서 21.0.0과 비교했습니다. 세로 주행 시
 
 <table>
 <tr><th>보스턴 여정 재생</th><th>자동 명칭과 직접 입력한 이름</th><th>지도 정보</th></tr>
-<tr><td valign="top"><img src="docs/screenshots/21.0.1/labels.png" width="300" alt="3D · 보스턴 이동 경로" /></td><td valign="top"><img src="docs/screenshots/21.0.1/place-check.png" width="300" alt="3D · 케임브리지 방문지 목록" /></td><td valign="top"><img src="docs/screenshots/21.0.1/sources.png" width="300" alt="3D · 지도 출처" /></td></tr>
+<tr><td valign="top"><img src="docs/screenshots/22.0.0/labels.png" width="300" alt="3D · 보스턴 이동 경로" /></td><td valign="top"><img src="docs/screenshots/22.0.0/place-check.png" width="300" alt="3D · 케임브리지 방문지 목록" /></td><td valign="top"><img src="docs/screenshots/22.0.0/sources.png" width="300" alt="3D · 지도 출처" /></td></tr>
 </table>
 
 <table>
 <tr><th width="33%">여행 서재</th><th width="33%">여행 일기</th><th width="33%">영상 제작 설정</th></tr>
-<tr><td valign="top"><img src="docs/screenshots/21.0.1/home.png" width="300" alt="여행 서재" /></td><td valign="top"><img src="docs/screenshots/21.0.1/diary.png" width="300" alt="여행 일기" /></td><td valign="top"><img src="docs/screenshots/21.0.1/export.png" width="300" alt="영상 제작 설정" /></td></tr>
+<tr><td valign="top"><img src="docs/screenshots/22.0.0/home.png" width="300" alt="여행 서재" /></td><td valign="top"><img src="docs/screenshots/22.0.0/diary.png" width="300" alt="여행 일기" /></td><td valign="top"><img src="docs/screenshots/22.0.0/export.png" width="300" alt="영상 제작 설정" /></td></tr>
 </table>
 
 기존 3D 앱을 지우지 마세요. 인터넷에 연결한 뒤 앱을 열면 **앱 실행 시 업데이트 확인** 설정에 따라 새 버전 안내가 뜹니다. 직접 확인하려면 서재에서 **업데이트 확인**을 누르세요.
@@ -52,7 +56,7 @@ Android 16 에뮬레이터에서 21.0.0과 비교했습니다. 세로 주행 시
 - **길이 갈라지는 곳에서는 이동 수단을 확인합니다.** 저장한 상세 지도에서 가까운 두 기록을 잇는 도로, 철로, 보행로, 항로를 찾습니다. 일방통행과 교량·터널 높이를 구별합니다. 비슷한 후보가 여럿이면 원래 선을 남깁니다. 짧은 시간에 멀리 튄 뒤 바로 돌아온 위치는 이동 속도와 측정 오차를 함께 확인합니다.
 - **여행 후반부까지 지도를 준비하세요.** 지도 설정에서 **오프라인 지도 → 여행 경로 상세 지도 → Wi-Fi에서 정밀 지도 자동 저장**을 켜면 **긴 여행 지도 이어받기**가 나타납니다. 이 기능을 별도로 켜면 종량제가 아닌 Wi-Fi에서 최대 6회 연속으로 받습니다.
 
-<img src="docs/screenshots/21.0.1/repair.png" width="340" alt="기존 여행의 경로와 사진을 따로 관리하는 창" />
+<img src="docs/screenshots/22.0.0/repair.png" width="340" alt="기존 여행의 경로와 사진을 따로 관리하는 창" />
 
 타임라인을 다시 읽어도 사진을 검색하거나 일기와 방문지를 바꾸지 않습니다. 직접 수정한 이동, 시각이나 위치가 맞지 않는 구간, 나누면 사진 연결이 모호해지는 구간은 유지합니다. 저장한 지도를 이용한 보정은 재생과 영상에만 보입니다. GPS 기록이 드물면 실제로 지나간 길과 차이가 날 수 있습니다.
 
@@ -63,7 +67,7 @@ Android 16 에뮬레이터에서 21.0.0과 비교했습니다. 세로 주행 시
 
 **여행 경로 상세 지도** 아래에 있는 두 번째 스위치를 켜세요. 위쪽 스위치는 하천 자료를 받는 설정입니다.
 
-<img src="docs/screenshots/21.0.1/precision.png" width="340" alt="3D · 정밀 지도 자동 저장 스위치 위치 보기" />
+<img src="docs/screenshots/22.0.0/precision.png" width="340" alt="3D · 정밀 지도 자동 저장 스위치 위치 보기" />
 
 </details>
 
@@ -73,7 +77,7 @@ Android 16 에뮬레이터에서 21.0.0과 비교했습니다. 세로 주행 시
 
 <table>
 <tr><th width="33%">방문지와 이동 구간</th><th width="33%">하루 경로</th><th width="33%">여행 전체</th></tr>
-<tr><td valign="top"><img src="docs/screenshots/21.0.1/playback.png" width="300" alt="3D 방문지와 이동 구간" /></td><td valign="top"><img src="docs/screenshots/21.0.1/directory.png" width="300" alt="3D 하루 경로" /></td><td valign="top"><img src="docs/screenshots/21.0.1/whole.png" width="300" alt="3D 여행 전체" /></td></tr>
+<tr><td valign="top"><img src="docs/screenshots/22.0.0/playback.png" width="300" alt="3D 방문지와 이동 구간" /></td><td valign="top"><img src="docs/screenshots/22.0.0/directory.png" width="300" alt="3D 하루 경로" /></td><td valign="top"><img src="docs/screenshots/22.0.0/whole.png" width="300" alt="3D 여행 전체" /></td></tr>
 </table>
 
 1. **오른쪽 위 날짜**를 누르면 그날의 경로와 방문 순서가 열립니다. 금색은 현재 위치, 점선은 추정 경로입니다.
@@ -142,7 +146,7 @@ Android 16 에뮬레이터에서 21.0.0과 비교했습니다. 세로 주행 시
 
 <table>
 <tr><th width="33%">사진 보관</th><th width="33%">백업과 복원</th><th width="33%">새 여행</th></tr>
-<tr><td valign="top"><img src="docs/screenshots/21.0.1/storage.png" width="300" alt="사진 보관" /></td><td valign="top"><img src="docs/screenshots/21.0.1/backup.png" width="300" alt="백업과 복원" /></td><td valign="top"><img src="docs/screenshots/21.0.1/new-trip.png" width="300" alt="새 여행" /></td></tr>
+<tr><td valign="top"><img src="docs/screenshots/22.0.0/storage.png" width="300" alt="사진 보관" /></td><td valign="top"><img src="docs/screenshots/22.0.0/backup.png" width="300" alt="백업과 복원" /></td><td valign="top"><img src="docs/screenshots/22.0.0/new-trip.png" width="300" alt="새 여행" /></td></tr>
 </table>
 
 1. 서재에서 **백업 → 자동 백업 설정 → 폴더 선택하고 켜기**를 누르세요. 선택한 폴더 아래 **MyTravelDiary-3D**에 저장하므로 2D와 3D의 백업이 섞이지 않습니다.

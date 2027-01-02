@@ -77,8 +77,12 @@ class JourneyCamera(private val scene: SceneGeometry) {
         val index = state.episodeIndex
         fun radiusAt(i:Int)=routeRadius[i] ?: routeRadius.entries.minByOrNull { abs(it.key-i) }?.value ?: .001
         val radius=radiusAt(index)
-        val prior=radiusAt(index-1)
-        val next=radiusAt(index+1)
+        // A through chapter has no camera of its own. Share the wider
+        // framing across the seam instead of zooming into a stationary point.
+        fun through(i: Int) = (scene.timeline.episodes.getOrNull(i) as?
+            com.traveler.feature.map.story.StoryEpisode.VisitEpisode)?.passThrough == true
+        val prior=radiusAt(if (through(index-1)) index-2 else index-1)
+        val next=radiusAt(if (through(index+1)) index+2 else index+1)
         val ep = scene.timeline.episodes.getOrNull(index)
         val t = if(ep==null) 1.0 else ((state.storyTimeMs-ep.startTimestampEpochMs).toDouble() /
             max(1,ep.endTimestampEpochMs-ep.startTimestampEpochMs)).coerceIn(0.0,1.0)

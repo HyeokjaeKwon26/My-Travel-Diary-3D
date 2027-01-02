@@ -180,7 +180,7 @@ class TravelVideoRenderer(
                 }
                 val media = shot.photo?.let(::decode)
                 val prior = if (shot.crossfade < 1f) shot.previousPhoto?.let(::decode) else null
-                val cue=resolver.cue(state)
+                val cue=resolver.displayCue(state)
                 val frame=if(cue!=null) shot.copy(title=cue.line) else shot
                 val country=when(cue?.evidence) {
                     com.traveler.feature.map.PlaceEvidence.PRIVATE,

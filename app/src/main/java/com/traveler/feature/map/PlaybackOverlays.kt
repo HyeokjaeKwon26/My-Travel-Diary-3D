@@ -50,7 +50,7 @@ import com.traveler.feature.map.story.TravelStoryTimeline
 /** A separate overlay, never an offscreen/clipping parent of the map's SurfaceView. */
 @Composable
 internal fun PlaybackOverlays(frames: State<TravelPlaybackState>, timeline: TravelStoryTimeline, tripStartDateIso: String?,
-    controls: Dp = 0.dp, browse:(()->Unit)?=null, pause: () -> Unit = {}) {
+    controls: Dp = 0.dp, browse:(()->Unit)?=null, speed: Float = 1f, pause: () -> Unit = {}) {
     val context = LocalContext.current
     val open = if(browse!=null) Modifier.clickable(onClickLabel="여정 둘러보기",onClick=browse) else Modifier
     val styled = LocalMapTheme.current.styled
@@ -66,9 +66,9 @@ internal fun PlaybackOverlays(frames: State<TravelPlaybackState>, timeline: Trav
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val broad = maxWidth >= 592.dp && density.fontScale <= 1.42f
         val short = maxHeight < 370.dp && controls > 0.dp
-        val state = remember(frames, timeline, broad, short) {
+        val state = remember(frames, timeline, broad, short, speed) {
             derivedStateOf(structuralEqualityPolicy()) {
-                playbackHeader(frames.value, timeline, resolver, atlas, broad, short)
+                playbackHeader(frames.value, timeline, resolver, atlas, broad, short, speed)
             }
         }.value
         val cue = state.cue
@@ -85,7 +85,7 @@ internal fun PlaybackOverlays(frames: State<TravelPlaybackState>, timeline: Trav
         val displayArea = !compact && region != null
         if (displayArea && broad) {
             RegionMark(region!!,country,Modifier.align(Alignment.TopCenter)
-                .padding(top = 8.dp).widthIn(max = (maxWidth-364.dp).coerceAtMost(340.dp)))
+                .padding(top = 8.dp).width((maxWidth-364.dp).coerceAtMost(320.dp)))
         }
         if (maxWidth < 360.dp && state.activePhoto == null) {
             // Reserve two short rows across the full map. Separate side cards can
@@ -247,8 +247,11 @@ private fun RegionMark(name: String, country: String?, modifier: Modifier) {
     val paper = Color(0xFFFFF8E6)
     val gold = Color(0xFFFFD181)
     val dark = mapHud.copy(alpha = 1f)
-    Crossfade(name to country,modifier,animationSpec = tween(240),label = "location") { (place,nation) ->
-        Box(contentAlignment = Alignment.Center) {
+    // One text node per line. Never overlap names or animate the card itself.
+    val place = name
+    val nation = country
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Canvas(Modifier.matchParentSize()) {
                 val w=size.width
                 val h=size.height

@@ -14,6 +14,10 @@ data class TravelMapRenderModel(
     val filmDurations: Map<String, Int> = emptyMap(),
     val hasExplicitCut: Boolean = false
 ) {
+    internal val playbackSegments by lazy {
+        com.traveler.core.timeline.PlaybackBoundaries.recover(visits, segments)
+    }
+
     // Rendering cache, never part of trip identity or persisted data.
     internal val preparationNote = kotlinx.coroutines.flow.MutableStateFlow("")
     @Volatile internal var regionalNames: com.traveler.feature.map.RegionalNames? = null

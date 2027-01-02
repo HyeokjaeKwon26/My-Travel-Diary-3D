@@ -292,10 +292,10 @@ class TravelMapRenderer(
 
         // P1-11: Consume canonical segments directly from renderModel without recanonicalizing
         val canonicalSegments = CanonicalTimelineValidator.requireNonOverlapping(
-            if (CanonicalTimelineValidator.countOverlapViolations(renderModel.segments) == 0) {
-                renderModel.segments
+            if (CanonicalTimelineValidator.countOverlapViolations(renderModel.playbackSegments) == 0) {
+                renderModel.playbackSegments
             } else {
-                MovementTimelineCanonicalizer.canonicalize(renderModel.segments).canonicalSegments
+                MovementTimelineCanonicalizer.canonicalize(renderModel.playbackSegments).canonicalSegments
             }
         )
         val sortedSegments = canonicalSegments.sortedBy { it.startTimestampEpochMs }

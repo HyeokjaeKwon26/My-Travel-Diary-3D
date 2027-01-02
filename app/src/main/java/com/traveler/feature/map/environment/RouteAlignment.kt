@@ -156,7 +156,7 @@ internal object RouteAlignment {
             }
         }
         var changed=false
-        val corrected=model.segments.map { leg ->
+        val corrected=model.playbackSegments.map { leg ->
             ensureActive()
             val mode=leg.effectiveMode
             if(budget<=0 || leg.isUserOverride || leg.userOverrideMode!=null || leg.isRecordingGap ||

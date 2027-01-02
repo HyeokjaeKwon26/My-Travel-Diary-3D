@@ -37,7 +37,9 @@ sealed interface StoryEpisode {
         override val durationStorySeconds: Float,
         override val startTimestampEpochMs: Long = visit.startTimestampEpochMs,
         override val endTimestampEpochMs: Long = visit.endTimestampEpochMs,
-        override val stableId: String = "ep_visit_${visit.id}"
+        override val stableId: String = "ep_visit_${visit.id}",
+        // Indexable in the diary / chapter navigator, but consumes no playback frame.
+        val passThrough: Boolean = false
     ) : StoryEpisode
 
     data class MovementEpisode(
@@ -49,8 +51,16 @@ sealed interface StoryEpisode {
         override val durationStorySeconds: Float,
         override val startTimestampEpochMs: Long = segment.startTimestampEpochMs,
         override val endTimestampEpochMs: Long = segment.endTimestampEpochMs,
-        override val stableId: String = "ep_seg_${segment.id}"
-    ) : StoryEpisode
+        override val stableId: String = "ep_seg_${segment.id}",
+        val entrySlope: Double = 0.0,
+        val exitSlope: Double = 0.0
+    ) : StoryEpisode {
+        // Cubic Hermite. The adjacent legs share physical speed at a rolling visit.
+        internal fun fraction(t: Double): Double {
+            val u = 1.0 - t
+            return t * t * (3 - 2 * t) + t * u * (entrySlope * u - exitSlope * t)
+        }
+    }
 }
 
 data class StoryTitleCard(
@@ -111,6 +121,9 @@ class TravelStoryTimeline private constructor(
 
     // Day marks use compressed story time, including the opening and media holds.
     // Seek in story time, including opening cards and compressed/split legs.
+    internal fun elapsedInEpisode(state: TravelPlaybackState): Float =
+        state.progress * totalStoryDurationSeconds - episodeStartTimes[state.episodeIndex]
+
     internal fun progressFor(episodeId: String, timestamp: Long): Float {
         if (episodes.isEmpty() || totalStoryDurationSeconds <= 0) return 0f
         val index = episodes.indexOfFirst { it.stableId == episodeId }.takeIf { it >= 0 }
@@ -259,6 +272,9 @@ class TravelStoryTimeline private constructor(
         }
         episodeIndex = episodeIndex.coerceIn(0, episodes.size - 1)
 
+        // A chapter mark and the following leg share a start. binarySearch may
+        // return either, including on an exact seek or the first frame of a cut.
+        if ((episodes[episodeIndex] as? StoryEpisode.VisitEpisode)?.passThrough == true) episodeIndex++
         val activeEpisode = episodes[episodeIndex]
         val epStart = episodeStartTimes[episodeIndex]
         val track = byEpisode[episodeIndex]
@@ -338,7 +354,9 @@ class TravelStoryTimeline private constructor(
                 val totalDist = activeEpisode.totalDistanceMeters
 
                 // P2-02: Smoothstep cinematic easing on route progress
-                val easedProgress = epProgress * epProgress * (3f - 2f * epProgress)
+                val easedProgress = if (activeEpisode.entrySlope == 0.0 && activeEpisode.exitSlope == 0.0)
+                    epProgress * epProgress * (3f - 2f * epProgress)
+                else activeEpisode.fraction(epProgress.toDouble()).toFloat()
                 val targetDist = totalDist * easedProgress
                 val currentPos = VehicleHeadingCalculator.interpolatePointAtDistance(path, cumDist, targetDist)
                 val heading = activeEpisode.headingTrack.evaluate(targetDist)
@@ -369,7 +387,7 @@ class TravelStoryTimeline private constructor(
                 }
 
                 // Arrival deceleration zoom toward destination in final 15%
-                val finalCameraSpan = if (epProgress > 0.85f && !isFlight) {
+                val finalCameraSpan = if (epProgress > 0.85f && !isFlight && activeEpisode.exitSlope == 0.0) {
                     val arrivalT = ((epProgress - 0.85f) / 0.15f).coerceIn(0f, 1f)
                     baseSpan * (1f - arrivalT) + 0.065 * arrivalT
                 } else {
@@ -404,8 +422,8 @@ class TravelStoryTimeline private constructor(
                 } else {
                     0.0
                 }
-                val accelEnvelope = (epProgress / 0.10f).coerceIn(0f, 1f)
-                val decelEnvelope = ((1f - epProgress) / 0.10f).coerceIn(0f, 1f)
+                val accelEnvelope = if (activeEpisode.entrySlope > 0.0) 1f else (epProgress / 0.10f).coerceIn(0f, 1f)
+                val decelEnvelope = if (activeEpisode.exitSlope > 0.0) 1f else ((1f - epProgress) / 0.10f).coerceIn(0f, 1f)
                 val speedEnvelope = minOf(accelEnvelope, decelEnvelope)
                 val smoothedEnvelope = (speedEnvelope * speedEnvelope * (3f - 2f * speedEnvelope)).toDouble()
                 val currentSpeed = baseSpeedKmh * smoothedEnvelope
@@ -586,10 +604,10 @@ class TravelStoryTimeline private constructor(
 
         private fun canonicalRoute(renderModel: TravelMapRenderModel): CanonicalRoute {
             val canonicalSegments = CanonicalTimelineValidator.requireNonOverlapping(
-                if (CanonicalTimelineValidator.countOverlapViolations(renderModel.segments) == 0) {
-                    renderModel.segments
+                if (CanonicalTimelineValidator.countOverlapViolations(renderModel.playbackSegments) == 0) {
+                    renderModel.playbackSegments
                 } else {
-                    MovementTimelineCanonicalizer.canonicalize(renderModel.segments).canonicalSegments
+                    MovementTimelineCanonicalizer.canonicalize(renderModel.playbackSegments).canonicalSegments
                 }
             ).sortedBy { it.startTimestampEpochMs }
 
@@ -684,6 +702,8 @@ class TravelStoryTimeline private constructor(
                     }
                 }
             }
+
+            RollingVisits.plan(rawEpisodes, photoMomentsByVisit.keys)
 
             // Connect all consecutive episodes:
             // CRITICAL INVARIANT: PREFER REAL RECORDED ROAD SEGMENTS OVER SYNTHETIC BRIDGES
@@ -839,7 +859,7 @@ class TravelStoryTimeline private constructor(
                             var hi = 1.0
                             repeat(24) {
                                 val mid = (lo+hi)/2
-                                if (mid*mid*(3-2*mid) < fraction) lo=mid else hi=mid
+                                if (ep.fraction(mid) < fraction) lo=mid else hi=mid
                             }
                             scheduledPhotoMoments.add(moment.copy(
                                 scheduledStoryTimeSeconds=epStart+epDur*((lo+hi)/2).toFloat(),

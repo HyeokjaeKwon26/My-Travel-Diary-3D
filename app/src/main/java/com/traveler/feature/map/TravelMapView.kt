@@ -356,7 +356,7 @@ fun TravelMapView(
                 var directory by remember(storyTimeline) { mutableStateOf(false) }
                 PlaybackOverlays(frames, storyTimeline, tripStartDateIso,
                     if (controlsVisible) controlsHeight else 0.dp,
-                    browse={ isPlaying=false; revealControls(); directory=true }) { isPlaying = false; revealControls() }
+                    speed = if (isPlaying) playbackSpeed else 0f, browse={ isPlaying=false; revealControls(); directory=true }) { isPlaying = false; revealControls() }
                 if(directory) RouteDirectory(storyTimeline,frames.value,close={directory=false}) { target ->
                     directory=false
                     timeTracker.seekTo(target)
