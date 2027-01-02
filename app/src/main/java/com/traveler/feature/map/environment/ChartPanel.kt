@@ -15,6 +15,7 @@ import com.traveler.feature.map.renderer.TravelMapRenderModel
 import kotlinx.coroutines.*
 import java.util.Locale
 
+private data class StreetCoverage(val keys:List<GeoDetail.Key>,val count:Int,val included:Set<String>)
 private data class LocalCoverage(val ids:Set<Int>,val installed:Set<Int>,val bytes:Long,val disk:Long)
 private fun readable(n:Long) = String.format(Locale.ROOT,"%.2f MB",n/1_000_000.0)
 internal fun unmetered(c:Context):Boolean {
@@ -69,33 +70,43 @@ internal fun unmetered(c:Context):Boolean {
                 saved.sumOf { specs.getValue(it).expanded.toLong() })
         }
     }
-    val routes by produceState<Pair<List<GeoDetail.Key>,Int>?>(null,model,revision) {
+    val routes by produceState<StreetCoverage?>(null,model,revision) {
         value=withContext(Dispatchers.IO) {
             val keys=com.traveler.feature.map.environment.CameraTiles.plan(model)
-            keys to RoutePack.saved(app,keys)
+            StreetCoverage(keys,RoutePack.saved(app,keys),StreetLibrary(app.assets).names)
         }
     }
     var confirmStreets by remember(model,offline,revision) { mutableStateOf(false) }
     var deleteStreets by remember(model) { mutableStateOf(false) }
     val info=plan ?: return
-    if(info.ids.isEmpty()) return
+    if(info.ids.isEmpty() && routes?.keys.isNullOrEmpty()) return
     val complete=info.installed.size==info.ids.size
     OutlinedButton({open=true},Modifier.fillMaxWidth()) {
-        Text("오프라인 지도  ·  "+if(complete) "준비 완료" else "${info.installed.size}/${info.ids.size}구역")
+        val detail=routes?.let { (keys,count) ->
+            when {
+                keys.isEmpty() -> ""
+                count==keys.size -> "거리 지도 준비 완료"
+                count==0 -> "거리 지도 받기"
+                else -> "거리 지도 $count/${keys.size}"
+            }
+        }
+        Text(listOfNotNull("오프라인 지도",detail?.takeIf { it.isNotEmpty() }).joinToString("  ·  "))
     }
     if(!open) return
     fun close(){ running?.cancel(); open=false;remove=false;confirmStreets=false;deleteStreets=false }
     AlertDialog(onDismissRequest={close()},title={Text("여행 지도 준비")},text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-            Text("상세 하천 · ${info.installed.size} / ${info.ids.size}구역 저장됨  ·  ${readable(info.disk)}")
-            LinearProgressIndicator(progress={ info.installed.size.toFloat()/info.ids.size },modifier=Modifier.fillMaxWidth())
-            Text("해안선과 호수는 모든 테마와 영상에 기본으로 표시합니다. 하천, 도로와 건물은 필요할 때 추가로 저장할 수 있습니다.")
-            Text("GitHub에 구역 번호와 IP 주소가 전달됩니다. 사진이나 여행 기록은 보내지 않습니다.",style=MaterialTheme.typography.bodySmall)
-            Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
-                Text("여행을 열 때 데이터 요금이 없는 Wi-Fi에서 자동 준비",Modifier.weight(1f))
-                Switch(checked=wifi,enabled=!offline,onCheckedChange={
-                    wifi=it; prefs.edit().putBoolean("wifi",it).apply()
-                })
+            if(info.ids.isNotEmpty()) {
+                Text("상세 하천 · ${info.installed.size} / ${info.ids.size}구역 저장됨  ·  ${readable(info.disk)}")
+                LinearProgressIndicator(progress={ info.installed.size.toFloat()/info.ids.size },modifier=Modifier.fillMaxWidth())
+                Text("해안선과 호수는 기본으로 표시합니다. 골목과 건물을 보려면 아래 여행 경로 상세 지도를 준비하세요.")
+                Text("GitHub에 구역 번호와 IP 주소가 전달됩니다. 사진이나 여행 기록은 보내지 않습니다.",style=MaterialTheme.typography.bodySmall)
+                Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+                    Text("여행을 열 때 데이터 요금이 없는 Wi-Fi에서 자동 준비",Modifier.weight(1f))
+                    Switch(checked=wifi,enabled=!offline,onCheckedChange={
+                        wifi=it; prefs.edit().putBoolean("wifi",it).apply()
+                    })
+                }
             }
             if(offline) Text("오프라인 모드를 해제하면 새 구역을 받을 수 있습니다.")
             if(note.isNotEmpty()) Text(note,style=MaterialTheme.typography.bodySmall)
@@ -117,7 +128,7 @@ internal fun unmetered(c:Context):Boolean {
                     }
                 },Modifier.fillMaxWidth()) { Text("지도 받기  ·  "+readable(info.bytes)) }
             }
-            routes?.let { (keys,count) ->
+            routes?.let { (keys,count,included) ->
                 if (keys.isNotEmpty()) {
                     HorizontalDivider()
                     Text("여행 경로 상세 지도",style=MaterialTheme.typography.titleMedium)
@@ -127,14 +138,12 @@ internal fun unmetered(c:Context):Boolean {
                         Text("Wi-Fi에서 정밀 지도 자동 저장",Modifier.weight(1f))
                         Switch(checked=auto, enabled=!offline || auto, onCheckedChange={
                             model.preparationNote.value = ""
-                            prefs.edit().putBoolean(CAMERA_WIFI,it).also { edit ->
-                                if(!it)edit.remove(LONG_WIFI)
-                            }.apply()
+                            prefs.setRouteWifi(it)
                         })
                     }
-                    Text("켜면 새 여행과 기존 일기를 열 때 재생을 멈춘 동안 종량제가 아닌 Wi-Fi에서 주변 지도를 받습니다. OpenFreeMap이 구역 번호와 IP 주소로 이동 경로를 추정할 수 있습니다.",style=MaterialTheme.typography.bodySmall)
+                    Text("일기를 열면 재생을 멈춘 동안 요금 제한이 없는 Wi-Fi에서 경로에 필요한 구역만 받습니다. OpenFreeMap이 구역 번호와 IP 주소로 이동 경로를 추정할 수 있습니다.",style=MaterialTheme.typography.bodySmall)
                     if(auto) {
-                        var extended by remember(prefs) { mutableStateOf(prefs.getBoolean(LONG_WIFI,false)) }
+                        var extended by remember(prefs) { mutableStateOf(prefs.continueRouteWifi()) }
                         Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
                             Text("긴 여행 지도 이어받기",Modifier.weight(1f))
                             Switch(checked=extended, enabled=!offline || extended,onCheckedChange={
@@ -142,10 +151,10 @@ internal fun unmetered(c:Context):Boolean {
                                 prefs.edit().putBoolean(LONG_WIFI,it).apply()
                             })
                         }
-                        Text("켜면 한 번에 최대 6회까지 자동으로 이어받습니다. Wi-Fi 연결이나 동의가 해제되면 중지합니다.",style=MaterialTheme.typography.bodySmall)
+                        Text("켜면 한 번에 최대 6회까지 자동으로 이어받습니다. Wi-Fi가 끊기거나 자동 저장을 끄면 중지합니다.",style=MaterialTheme.typography.bodySmall)
                     }
                     if (auto && status.isNotBlank()) Text(status,style=MaterialTheme.typography.bodySmall)
-                    Text("$count / ${keys.size}개 저장됨 · 전체 경로와 주요 구간, 방문지 주변을 배율별로 저장합니다. 긴 경로에서는 일부 구간만 확대할 수 있습니다.",style=MaterialTheme.typography.bodySmall)
+                    Text("$count / ${keys.size}개 저장됨 · 내장 구역을 포함합니다. 도보 구간과 방문지 주변을 우선 저장합니다. 지역에 따라 건물 자료가 없을 수 있습니다.",style=MaterialTheme.typography.bodySmall)
                     Text("여행당 최대 1,024개 구역을 계획합니다. 한 회에 최대 192개, 지도 데이터 24 MiB까지 받습니다. 지도 저장 한도는 128 MiB, 빠른 재생용 캐시는 24 MiB입니다.",style=MaterialTheme.typography.bodySmall)
                     if (!offline && running==null && count<keys.size) {
                         if (confirmStreets) Text("남은 ${keys.size-count}개 중 기기에 없는 구역만 요청합니다. OpenFreeMap에 경로의 지도 구역 번호와 IP 주소를 전송합니다. 구역 조합으로 이동 경로를 추정할 수 있습니다. 모바일 데이터가 사용될 수 있습니다.",style=MaterialTheme.typography.bodySmall)
@@ -170,7 +179,7 @@ internal fun unmetered(c:Context):Boolean {
                             }
                         }) { Text(if(confirmStreets) "동의하고 상세 지도 받기" else if(count>0) "상세 지도 이어받기 · ${keys.size-count}개" else "경로 상세 지도 저장 · ${keys.size}개") }
                     }
-                    if(count>0 && running==null) {
+                    if(count>keys.count { it.name in included } && running==null) {
                         if(deleteStreets) Text("다른 여행과 함께 쓰는 구역도 삭제됩니다. 모든 여행의 Wi-Fi 정밀 지도 자동 저장과 긴 여행 이어받기가 꺼집니다. 여행과 사진은 유지됩니다.")
                         TextButton(onClick={
                             if(!deleteStreets) deleteStreets=true else {
@@ -178,7 +187,7 @@ internal fun unmetered(c:Context):Boolean {
                                 prefs.edit().putBoolean(CAMERA_WIFI,false).remove(LONG_WIFI).apply()
                                 model.preparationNote.value = ""
                                 scope.launch {
-                                    try { RoutePack.remove(app,keys); note="상세 지도를 삭제하고 자동 저장을 껐습니다." }
+                                    try { RoutePack.remove(app,keys); note="다운로드한 지도를 삭제하고 자동 저장을 껐습니다. 내장 지도는 유지됩니다." }
                                     catch (e: CancellationException) { throw e }
                                     catch (_: Exception) { note="자동 저장을 껐지만 일부 지도를 지우지 못했습니다." }
                                 }

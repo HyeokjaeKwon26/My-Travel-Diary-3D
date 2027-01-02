@@ -16,7 +16,8 @@ import kotlinx.coroutines.channels.Channel
  * and receives a read-only snapshot, so its result never depends on wall clock time. */
 internal class PrecisionAtlas(
     private val files:File, private val pinned:File?, private val theme:JourneyTheme,
-    private val live:Boolean, private val scope:CoroutineScope, private val shelf:RasterShelf?, private val changed:()->Unit
+    private val live:Boolean, private val scope:CoroutineScope, private val shelf:RasterShelf?,
+    private val library:StreetLibrary?, private val visibleFraction:Double, private val changed:()->Unit
 ) {
     private data class Page(val key:Key, val image:Bitmap, val cells:BooleanArray,
                             val labels:List<GeoDetail.PublicName>, val id:Long, val since:Long, val wide:Bitmap?)
@@ -88,7 +89,7 @@ internal class PrecisionAtlas(
         if(known==null || version!=cachedVersion || source!=indexedSource) {
             indexedSource=source
             known=(pinned?.list().orEmpty().asSequence()+files.list().orEmpty().asSequence())
-                .filter { it.endsWith(".mvt") }.toSet()
+                .filter { it.endsWith(".mvt") }.toSet() + library?.names.orEmpty()
             close=known.orEmpty().any { it.startsWith("14-") }
             cachedVersion=version
         }
@@ -98,11 +99,8 @@ internal class PrecisionAtlas(
         if(keys.isEmpty())return null
         fun decode(key:Key,anchors:MutableList<VectorInk.Anchor>):Bitmap? {
             val file=pinned?.let { File(it,key.name) }?.takeIf { it.isFile } ?: File(files,key.name)
-            if(file.length() !in 1L..GeoDetail.LIMIT.toLong())return null
             return try {
-                val bytes=file.readBytes()
-                val cached=if(theme==JourneyTheme.ORIGINAL) shelf?.get(bytes,anchors) else null
-                cached ?: VectorInk.draw(bytes,theme,anchors)
+                streetBitmap(file,key,library,theme,shelf,anchors)
             } catch (_:Exception) { null }
         }
         val image=Bitmap.createBitmap(side*384,side*384,Bitmap.Config.ARGB_8888)
@@ -175,7 +173,8 @@ internal class PrecisionAtlas(
         val r=l+w*n
         val b=t+h*n
         if(l>=side || t>=side || r<=0 || b<=0) return false
-        val zoomBlend=DetailZoom.smooth((24-span)/10.0)
+        val zoomBlend=DetailZoom.city(span/n*visibleFraction)
+        if(zoomBlend<=0f)return false
         var margins=false
         val x0=l-radius+(p.key.x and 1)+2
         val y0=t-radius+(p.key.y and 1)+2

@@ -1,38 +1,35 @@
 # My Travel Diary 3D
 
-**한국어** · [English](README.en.md) · Android 8.0 이상 · **23.0.0**
+**한국어** · [English](README.en.md) · Android 8.0 이상 · **24.0.0**
 
 휴대폰 사진이나 Google 지도 타임라인으로 여행 일기를 만드세요. 입체 지형 위에서 지나온 길을 다시 따라가고, 여러 여행에서 고른 사진을 한 권의 화보나 음악이 흐르는 영상으로 남길 수 있습니다.
 
-**[범용 APK 다운로드](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v23.0.0/My-Travel-Diary-3D-23.0.0-universal.apk)** · [ARM64용 APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v23.0.0/My-Travel-Diary-3D-23.0.0-arm64-v8a.apk) · [23.0.0 변경 사항](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v23.0.0) · [설치와 사용법](docs/INSTALLATION_3D.md) · [문제 신고](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
-
-![3D 23.0.0에서 뉴욕항을 지나는 시연용 페리 경로를 재생한 화면입니다.](docs/screenshots/23.0.0/harbor.png)
-
-*3D 23.0.0에서 뉴욕항을 지나는 시연용 페리 경로를 재생한 화면입니다.*
-
-## 23.0.0에서 달라진 점
-
-**지금 어디를 지나고 있는지, 어디로 향하는지 나눠서 보여 줍니다.** 저장된 여행을 열어 바로 재생해 보세요.
-
-- 배를 타고 이동할 때는 주변 항구나 수역을 윗줄에, 목적지는 아랫줄에 표시합니다. ‘뉴욕항’ 아래의 ‘리버티섬 방면’은 아직 섬에 도착하지 않았다는 뜻입니다.
-- 같은 지점에서는 일시정지하거나 재생 속도를 바꿔도 지명이 유지됩니다. 이동 중에는 지도 위에 이미 보이는 지명을 우선 배치하고 새 이름은 서서히 표시합니다. 방문지는 검은 배지 대신 밝은 테두리를 두른 글씨로 표시합니다.
-- 원본에 누락된 거리를 GPS로 확인할 수 있는 경우 재생 거리와 영상 합계에 반영합니다. 여행 일기에서 원래 기록된 거리와 비교할 수 있습니다.
-
-지명은 기기에 저장한 자료로 판단합니다. 항구 이름은 가까운 항구를 기준으로 한 안내입니다. 위치를 확인하기 어려우면 이동 수단이나 구간만 표시합니다. 기존 여행이나 사진을 다시 분석할 필요가 없습니다. 새 표시를 영상에 적용하려면 다시 내보내세요.
-
-[검증 결과와 한계](docs/verification-23.0.0.md)
-
-미국 뉴욕주 핑거레이크스 주변의 시험 경로 세 곳을 오프라인에서 그린 화면입니다.
+**[범용 APK 다운로드](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v24.0.0/My-Travel-Diary-3D-24.0.0-universal.apk)** · [ARM64용 APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v24.0.0/My-Travel-Diary-3D-24.0.0-arm64-v8a.apk) · [24.0.0 변경 사항](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v24.0.0) · [설치와 사용법](docs/INSTALLATION_3D.md) · [문제 신고](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
 
 <table>
-<tr><th width="33%">서쪽 구간</th><th width="33%">온타리오호 주변</th><th width="33%">동쪽 구간</th></tr>
-<tr><td valign="top"><img src="docs/screenshots/23.0.0/regional-1.png" width="300" alt="3D · 서쪽 구간" /></td><td valign="top"><img src="docs/screenshots/23.0.0/regional-2.png" width="300" alt="3D · 온타리오호 주변" /></td><td valign="top"><img src="docs/screenshots/23.0.0/regional-3.png" width="300" alt="3D · 동쪽 구간" /></td></tr>
+<tr><th>맨해튼 거리</th><th>서울 도심</th><th>뉴욕주 광역 지형</th></tr>
+<tr><td valign="top"><img src="docs/screenshots/24.0.0/manhattan.png" width="300" alt="3D · 맨해튼 거리" /></td><td valign="top"><img src="docs/screenshots/24.0.0/seoul.png" width="300" alt="3D · 서울 도심" /></td><td valign="top"><img src="docs/screenshots/24.0.0/regional.png" width="300" alt="3D · 뉴욕주 광역 지형" /></td></tr>
 </table>
 
-그랜드 캐니언 여정 재생
+*3D에서 인터넷 연결을 끄고 시험 경로 세 곳을 재생한 화면입니다.*
 
-![3D · Grand Canyon](docs/screenshots/23.0.0/canyon.png)
+## 24.0.0에서 달라진 점
 
+**맨해튼을 걸을 때는 블록 사이의 골목을, 도시를 벗어나면 산과 호수를 볼 수 있습니다.** 화면에 보이는 범위에 따라 거리 지도와 지형이 서서히 바뀝니다.
+
+- **Wi-Fi에서 자동으로 받습니다.** 새 일기나 기존 일기를 열고 재생을 멈춰 두면 종량제가 아닌 Wi-Fi에서 경로에 필요한 상세 지도를 받습니다. 출발지와 도보 구간을 먼저 준비합니다. 연결이 끊기면 멈추고 다시 연결되면 저장한 구역을 건너뜁니다.
+- **직접 끈 설정은 유지합니다.** 처음에는 자동 저장이 켜져 있습니다. **오프라인 준비 → Wi-Fi에서 경로 지도 자동 저장**에서 끌 수 있습니다. 오프라인 모드에서도 자동으로 받지 않습니다. [OpenFreeMap](https://openfreemap.org/)은 구역 번호와 IP 주소를 받습니다. 이 정보로 이동 경로를 추정할 수 있습니다.
+- **기본 지도를 더 빨리 준비합니다.** 맨해튼과 서울 도심 일부는 거리 자료와 미리 그려 둔 지도가 들어 있습니다. 다른 지역은 저장된 자료를 사용하며 도로와 건물의 밀도는 지역에 따라 다릅니다.
+- **여정과 영상에서 각각 8가지 테마를 고릅니다.** 이전에 위성 지도나 위성 + 도로를 선택했다면 기본 지도로 열립니다. 기존 여행은 다시 만들 필요가 없습니다. 새 지도로 영상을 남기려면 저장을 마친 뒤 다시 내보내세요.
+
+<table>
+<tr><th>여정 테마</th><th>영상 테마</th><th>내보낸 영상</th></tr>
+<tr><td valign="top"><img src="docs/screenshots/24.0.0/replay-theme.png" width="300" alt="3D · 여정 테마" /></td><td valign="top"><img src="docs/screenshots/24.0.0/movie-theme.png" width="300" alt="3D · 영상 테마" /></td><td valign="top"><img src="docs/screenshots/24.0.0/movie-frame.png" width="300" alt="3D · 내보낸 영상" /></td></tr>
+</table>
+
+[성능 비교와 검증 결과](docs/verification-24.0.0.md) · [상세 지도 자료](docs/STREET_DETAIL.md)
+
+![3D · Grand Canyon](docs/screenshots/24.0.0/canyon.png)
 
 ## 새 여행 만들기
 
@@ -44,12 +41,12 @@
 
 <table>
 <tr><th>보스턴 여정 재생</th><th>자동 명칭과 직접 입력한 이름</th><th>지도 정보</th></tr>
-<tr><td valign="top"><img src="docs/screenshots/23.0.0/labels.png" width="300" alt="3D · 보스턴 이동 경로" /></td><td valign="top"><img src="docs/screenshots/23.0.0/place-check.png" width="300" alt="3D · 케임브리지 방문지 목록" /></td><td valign="top"><img src="docs/screenshots/23.0.0/sources.png" width="300" alt="3D · 지도 출처" /></td></tr>
+<tr><td valign="top"><img src="docs/screenshots/24.0.0/labels.png" width="300" alt="3D · 보스턴 이동 경로" /></td><td valign="top"><img src="docs/screenshots/24.0.0/place-check.png" width="300" alt="3D · 케임브리지 방문지 목록" /></td><td valign="top"><img src="docs/screenshots/24.0.0/sources.png" width="300" alt="3D · 지도 출처" /></td></tr>
 </table>
 
 <table>
 <tr><th width="33%">여행 서재</th><th width="33%">여행 일기</th><th width="33%">영상 제작 설정</th></tr>
-<tr><td valign="top"><img src="docs/screenshots/23.0.0/home.png" width="300" alt="여행 서재" /></td><td valign="top"><img src="docs/screenshots/23.0.0/diary.png" width="300" alt="여행 일기" /></td><td valign="top"><img src="docs/screenshots/23.0.0/export.png" width="300" alt="영상 제작 설정" /></td></tr>
+<tr><td valign="top"><img src="docs/screenshots/24.0.0/home.png" width="300" alt="여행 서재" /></td><td valign="top"><img src="docs/screenshots/24.0.0/diary.png" width="300" alt="여행 일기" /></td><td valign="top"><img src="docs/screenshots/24.0.0/export.png" width="300" alt="영상 제작 설정" /></td></tr>
 </table>
 
 기존 3D 앱을 지우지 마세요. 인터넷에 연결한 뒤 앱을 열면 **앱 실행 시 업데이트 확인** 설정에 따라 새 버전 안내가 뜹니다. 직접 확인하려면 서재에서 **업데이트 확인**을 누르세요.
@@ -58,9 +55,9 @@
 
 - **기존 여행의 경로를 다시 확인하세요.** 일기에서 **경로·사진 관리 → 타임라인 다시 분석**을 누르고 원본 JSON을 고릅니다. 구간별 거리와 이동 수단을 확인한 뒤 **경로 적용**을 눌러야 저장됩니다. 같은 메뉴에서 **분석 전 경로로 되돌리기**로 직전 경로를 복원할 수 있습니다.
 - **길이 갈라지는 곳에서는 이동 수단을 확인합니다.** 저장한 상세 지도에서 가까운 두 기록을 잇는 도로, 철로, 보행로, 항로를 찾습니다. 일방통행과 교량·터널 높이를 구별합니다. 비슷한 후보가 여럿이면 원래 선을 남깁니다. 짧은 시간에 멀리 튄 뒤 바로 돌아온 위치는 이동 속도와 측정 오차를 함께 확인합니다.
-- **여행 후반부까지 지도를 준비하세요.** 지도 설정에서 **오프라인 지도 → 여행 경로 상세 지도 → Wi-Fi에서 정밀 지도 자동 저장**을 켜면 **긴 여행 지도 이어받기**가 나타납니다. 이 기능을 별도로 켜면 종량제가 아닌 Wi-Fi에서 최대 6회 연속으로 받습니다.
+- **긴 여정도 이어받을 수 있습니다.** **오프라인 지도 → 여행 경로 상세 지도**에서 **긴 여행 지도 이어받기**를 켜면 한 번에 최대 6회까지 자동으로 받습니다.
 
-<img src="docs/screenshots/23.0.0/repair.png" width="340" alt="기존 여행의 경로와 사진을 따로 관리하는 창" />
+<img src="docs/screenshots/24.0.0/repair.png" width="340" alt="기존 여행의 경로와 사진을 따로 관리하는 창" />
 
 타임라인을 다시 읽어도 사진을 검색하거나 일기와 방문지를 바꾸지 않습니다. 직접 수정한 이동, 시각이나 위치가 맞지 않는 구간, 나누면 사진 연결이 모호해지는 구간은 유지합니다. 저장한 지도를 이용한 보정은 재생과 영상에만 보입니다. GPS 기록이 드물면 실제로 지나간 길과 차이가 날 수 있습니다.
 
@@ -69,9 +66,9 @@
 <details>
 <summary>정밀 지도 자동 저장 스위치 위치 보기</summary>
 
-**여행 경로 상세 지도** 아래에 있는 두 번째 스위치를 켜세요. 위쪽 스위치는 하천 자료를 받는 설정입니다.
+**여행 경로 상세 지도**에서 경로 자동 저장을 확인하세요. 위쪽의 하천 자료 설정은 별개입니다.
 
-<img src="docs/screenshots/23.0.0/precision.png" width="340" alt="3D · 정밀 지도 자동 저장 스위치 위치 보기" />
+<img src="docs/screenshots/24.0.0/precision.png" width="340" alt="3D · 정밀 지도 자동 저장 스위치 위치 보기" />
 
 </details>
 
@@ -81,7 +78,7 @@
 
 <table>
 <tr><th width="33%">방문지와 이동 구간</th><th width="33%">하루 경로</th><th width="33%">여행 전체</th></tr>
-<tr><td valign="top"><img src="docs/screenshots/23.0.0/playback.png" width="300" alt="3D 방문지와 이동 구간" /></td><td valign="top"><img src="docs/screenshots/23.0.0/directory.png" width="300" alt="3D 하루 경로" /></td><td valign="top"><img src="docs/screenshots/23.0.0/whole.png" width="300" alt="3D 여행 전체" /></td></tr>
+<tr><td valign="top"><img src="docs/screenshots/24.0.0/playback.png" width="300" alt="3D 방문지와 이동 구간" /></td><td valign="top"><img src="docs/screenshots/24.0.0/directory.png" width="300" alt="3D 하루 경로" /></td><td valign="top"><img src="docs/screenshots/24.0.0/whole.png" width="300" alt="3D 여행 전체" /></td></tr>
 </table>
 
 1. **오른쪽 위 날짜**를 누르면 그날의 경로와 방문 순서가 열립니다. 금색은 현재 위치, 점선은 추정 경로입니다.
@@ -133,10 +130,10 @@
 **오프라인 준비 → 한 번에 준비**를 누르면 보관할 수 있는 사진과 지역 자료를 모읍니다. 도로와 건물도 가능한 구역부터 받습니다. 지도만 따로 저장해도 됩니다.
 
 1. 여행 일기에서 **지도 설정 → 오프라인 지도**를 여세요. 영상 제작 창에서도 같은 메뉴를 사용할 수 있습니다.
-2. 17.0.0부터 해안선과 호수는 기본으로 제공됩니다. **지도 받기**를 누르면 [상세 하천 자료](https://github.com/HyeokjaeKwon26/My-Travel-Diary-Maps/releases/tag/charts-v1.0.0)를 저장합니다. **준비 완료** 표시는 이 자료에 해당합니다.
+2. 17.0.0부터 해안선과 호수는 기본으로 제공됩니다. **지도 받기**를 누르면 [상세 하천 자료](https://github.com/HyeokjaeKwon26/My-Travel-Diary-Maps/releases/tag/charts-v1.0.0)를 저장합니다.
 3. 도로와 건물까지 보려면 **경로 상세 지도 저장**을 누르세요. 안내를 읽고 **동의하고 상세 지도 받기**를 선택하면 방문지와 주요 이동 구간을 따로 저장합니다.
 
-기본 지도와 다섯 테마는 재생과 영상 제작에 같은 지도 자료를 씁니다. 한 여행에 최대 1,024개 타일을 고르므로 긴 경로에는 상세 지도가 없는 곳도 있습니다. 한 회에 192개 구역, 24 MiB까지 받으며 모든 여행의 상세 지도를 합쳐 최대 128 MiB까지 저장합니다.
+여정 재생과 영상 제작은 저장한 지도 자료를 함께 사용합니다. 한 여행에 최대 1,024개 타일을 고르므로 긴 경로에는 상세 지도가 없는 곳도 있습니다. 한 회에 192개 구역, 24 MiB까지 받으며 모든 여행의 상세 지도를 합쳐 최대 128 MiB까지 저장합니다.
 
 경로 상세 지도를 받을 때 [OpenFreeMap](https://openfreemap.org/)에 IP 주소와 타일 좌표가 전달됩니다. 좌표 조합으로 이동 경로를 추정할 수 있습니다. 한 회에 최대 192개, 24 MiB를 받으며 재생용 이미지 캐시는 최대 24 MiB입니다. **인터넷 상세 지도**는 일시정지한 화면 주변을 불러오는 별도 설정입니다.
 
@@ -150,7 +147,7 @@
 
 <table>
 <tr><th width="33%">사진 보관</th><th width="33%">백업과 복원</th><th width="33%">새 여행</th></tr>
-<tr><td valign="top"><img src="docs/screenshots/23.0.0/storage.png" width="300" alt="사진 보관" /></td><td valign="top"><img src="docs/screenshots/23.0.0/backup.png" width="300" alt="백업과 복원" /></td><td valign="top"><img src="docs/screenshots/23.0.0/new-trip.png" width="300" alt="새 여행" /></td></tr>
+<tr><td valign="top"><img src="docs/screenshots/24.0.0/storage.png" width="300" alt="사진 보관" /></td><td valign="top"><img src="docs/screenshots/24.0.0/backup.png" width="300" alt="백업과 복원" /></td><td valign="top"><img src="docs/screenshots/24.0.0/new-trip.png" width="300" alt="새 여행" /></td></tr>
 </table>
 
 1. 서재에서 **백업 → 자동 백업 설정 → 폴더 선택하고 켜기**를 누르세요. 선택한 폴더 아래 **MyTravelDiary-3D**에 저장하므로 2D와 3D의 백업이 섞이지 않습니다.

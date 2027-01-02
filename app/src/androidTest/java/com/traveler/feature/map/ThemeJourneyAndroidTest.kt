@@ -58,11 +58,35 @@ class ThemeJourneyAndroidTest {
         assertTrue(device.takeScreenshot(File(context.getExternalFilesDir(null), "$name.png")))
     }
 
+    @Test fun phonePickers() {
+        val movie = androidx.compose.runtime.mutableStateOf(false)
+        device.setOrientationNatural()
+        try {
+            compose.activityRule.scenario.onActivity { activity ->
+                activity.setContent { MaterialTheme {
+                    ThemeSheet(JourneyTheme.ORIGINAL, movie.value, {}, {})
+                } }
+            }
+            for (export in listOf(false,true)) {
+                compose.runOnIdle { movie.value=export }
+                compose.waitForIdle()
+                compose.onNodeWithText(if (export) "영상 지도 테마" else "여정 지도 테마").assertExists()
+                compose.onNodeWithTag("style-satellite").assertDoesNotExist()
+                compose.onNodeWithTag("style-hybrid").assertDoesNotExist()
+                for(theme in JourneyTheme.choices) compose.onNodeWithTag("style-"+theme.id).assertExists()
+                device.waitForIdle()
+                capture(if (export) "picker" else "playback-picker")
+            }
+        } finally { device.unfreezeRotation() }
+    }
+
     @Test fun switchesKeepPlayheadAndSeparateMoviePreference() {
         val old = ThemeTarget.entries.associateWith { it.read(context) }
         try {
             assertEquals(JourneyTheme.ORIGINAL,JourneyTheme.from(null))
             assertEquals(JourneyTheme.ORIGINAL,JourneyTheme.from("missing"))
+            assertEquals(JourneyTheme.ORIGINAL,JourneyTheme.from("satellite"))
+            assertEquals(JourneyTheme.ORIGINAL,JourneyTheme.from("hybrid"))
             ThemeTarget.EXPORT.save(context,JourneyTheme.PIXEL)
             device.setOrientationLeft()
             compose.activityRule.scenario.onActivity {
@@ -76,8 +100,11 @@ class ThemeJourneyAndroidTest {
                 .config[SemanticsProperties.ProgressBarRangeInfo].current
             compose.waitForIdle()
             val start = position()
-            for (style in JourneyTheme.entries) {
+            for (style in JourneyTheme.choices) {
                 compose.onNodeWithTag("playback-theme").performClick()
+                compose.onNodeWithTag("style-satellite").assertDoesNotExist()
+                compose.onNodeWithTag("style-hybrid").assertDoesNotExist()
+                if (style == JourneyTheme.ORIGINAL) capture("playback-picker")
                 compose.onNodeWithTag("style-"+style.id).performScrollTo().performClick()
                 compose.waitForIdle()
                 capture("live-"+style.id)
@@ -93,13 +120,15 @@ class ThemeJourneyAndroidTest {
                 ExportVideoDialog(trip,model,{}, { error("unexpected book edit") })
             } } }
             compose.onNodeWithTag("movie-theme").performScrollTo().performClick()
+            compose.onNodeWithTag("style-satellite").assertDoesNotExist()
+            compose.onNodeWithTag("style-hybrid").assertDoesNotExist()
             compose.onNodeWithTag("style-scroll").assertExists()
             compose.waitForIdle()
             capture("picker")
             compose.onNodeWithTag("style-mini").performScrollTo().performClick()
             compose.waitForIdle()
             assertEquals(JourneyTheme.MINI,ThemeTarget.EXPORT.read(context))
-            assertEquals(JourneyTheme.entries.last(),ThemeTarget.PLAYBACK.read(context))
+            assertEquals(JourneyTheme.choices.last(),ThemeTarget.PLAYBACK.read(context))
             capture("movie")
         } finally {
             old.forEach { (k,v) -> k.save(context,v) }

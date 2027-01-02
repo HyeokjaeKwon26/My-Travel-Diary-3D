@@ -30,12 +30,13 @@ private fun scan(c: Context, model: TravelMapRenderModel, styled:Boolean):List<C
     val suffix = ".mvt"
     val names = File(c.cacheDir,"street_maps_v1").list().orEmpty().filter { it.endsWith(suffix) }.toHashSet()
     val heights = File(c.filesDir,"terrain_tiles_v2").list().orEmpty().toHashSet()
+    names.addAll(com.traveler.feature.map.environment.StreetLibrary(c.assets).names)
     names.addAll(com.traveler.feature.map.environment.RoutePack.folder(c).list().orEmpty().filter { it.endsWith(suffix) })
     fun row(label:String, samples:List<GeoPoint>):Coverage {
         val points=samples.distinct()
         val levels = points.map { availableMapLevel(it,names) }
-        val detail = levels.count { it >= 10 }
-        return Coverage(label,detail,points.size,points.count { pt -> (7..13).any { cacheCell(pt,it)+".height" in heights } },levels.count { it in 6..9 })
+        val detail = levels.count { it >= 13 }
+        return Coverage(label,detail,points.size,points.count { pt -> (7..13).any { cacheCell(pt,it)+".height" in heights } },levels.count { it in 6..12 })
     }
     return model.segments.mapIndexedNotNull { index, segment ->
         if (segment.isRecordingGap) return@mapIndexedNotNull null
@@ -77,7 +78,7 @@ private fun scan(c: Context, model: TravelMapRenderModel, styled:Boolean):List<C
     }
     if (expanded) AlertDialog(onDismissRequest={expanded=false}, title={Text("구간별 지도 준비 상태")},text={
         Column {
-            Text("선택한 테마는 유지됩니다. 구간당 최대 다섯 지점에서 기기에 저장된 지도 배율을 확인합니다.",style=MaterialTheme.typography.bodySmall)
+            Text("구간마다 최대 다섯 지점의 내장 지도와 저장한 지도를 확인합니다. 거리 지도는 13단계 이상이며 건물은 지역에 따라 다릅니다.",style=MaterialTheme.typography.bodySmall)
             LazyColumn(Modifier.heightIn(max=328.dp)) {
                 items(rows.orEmpty()) { row ->
                     HorizontalDivider(Modifier.padding(vertical=10.dp))

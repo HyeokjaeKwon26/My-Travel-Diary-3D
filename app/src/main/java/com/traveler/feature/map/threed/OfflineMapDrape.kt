@@ -120,11 +120,16 @@ class OfflineMapDrape(context: Context, private val theme: com.traveler.feature.
     }
 
     companion object {
+        private const val OVERSCAN = 3.5
+        internal const val FOV = 42f
+        // A square drape includes extra terrain beyond the frustum. Its centre
+        // projects to the same screen scale as the flat renderer, across aspects.
+        internal val screenFraction = 2.0 * kotlin.math.tan(Math.toRadians(FOV / 2.0)) / OVERSCAN
         internal fun frameWindow(latitude: Double, longitude: Double, distance: Double, aspect: Double): Window {
             val p = WebMercator.project(latitude, longitude)
             // The oblique chase camera sees farther ahead and to the side than a
             // straight rear view. Cover that frustum before falling back to the globe.
-            val span = (distance * 3.5 * max(1.0, aspect) /
+            val span = (distance * OVERSCAN * max(1.0, aspect) /
                 (2 * PI * cos(Math.toRadians(latitude)).coerceAtLeast(.08))).coerceIn(.0002, .45)
             return Window(p.x - span / 2, p.y - span / 2, span)
         }

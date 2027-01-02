@@ -1,18 +1,15 @@
 # My Travel Diary 3D user guide
 
-[Download 23.0.0 for Android 8.0 or later](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v23.0.0/My-Travel-Diary-3D-23.0.0-universal.apk) · [Screenshots](../README.en.md) · [한국어](INSTALLATION_3D.md)
+[Download 24.0.0 for Android 8.0 or later](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v24.0.0/My-Travel-Diary-3D-24.0.0-universal.apk) · [Screenshots](../README.en.md) · [한국어](INSTALLATION_3D.md)
 
-## What changed in 23.0.0
+## What changed in 24.0.0
 
-**The heading shows where you are. The second line shows where you’re headed.** Open a saved trip to try it.
+**Zoom in to follow the blocks of Manhattan or zoom out to see the hills and lakes beyond the city.** The map blends streets into terrain as the visible area grows.
 
-- On a ferry the first line can identify a nearby port or a body of water. In the example, 뉴욕항 means New York Harbor and 리버티섬 방면 means toward Liberty Island.
-- Pausing or changing playback speed keeps the same heading at a given point. The map gives visible names priority and fades new labels in. Light outlines replace the black badges on stops.
-- When GPS fixes confirm missing distance, playback and new videos include it in their totals. Compare this with the originally recorded distance in the diary.
-
-Place lookup works offline. Port names are proximity hints. When the location is uncertain, the player can show just the mode of travel or a generic heading. You can use your saved trips and existing photo selections. Export again to update a video.
-
-A nearby place is labelled 인근. This does not create a visit in the diary.
+- **Automatic route maps over Wi-Fi.** Open a new or existing diary and pause playback. On unmetered Wi-Fi the app prepares missing areas along the route, starting with the departure area and walking sections. If the connection drops, the app keeps finished tiles and skips them when Wi-Fi returns.
+- **You control downloads.** Automatic saving is on by default. A previous opt-out is respected, and offline mode stops automatic requests. Turn it off under **오프라인 준비 → Wi-Fi에서 경로 지도 자동 저장**. [OpenFreeMap](https://openfreemap.org/) receives tile coordinates and your IP address. Together these can reveal a route.
+- **Faster map preparation.** Parts of Manhattan and central Seoul include both street data and ready-to-draw map images. Other regions use saved data. Street and building coverage varies by location.
+- **Choose from eight themes** independently for replay and video. Old satellite and hybrid preferences open the default map. Keep your existing diaries. Export again after the maps finish downloading to update a movie.
 
 ## Starting a trip
 
@@ -28,7 +25,7 @@ Keep the existing 3D app installed. Open it online with startup checks enabled, 
 
 - **Review a saved route.** In the diary, choose **경로·사진 관리 → 타임라인 다시 분석** and open the original Timeline JSON. Compare distances and travel modes before you tap **경로 적용**. Use **분석 전 경로로 되돌리기** in the same menu to restore the previous route.
 - **Follow connected roads and paths.** For nearby fixes, the app looks for a connected road, rail line, footpath or ferry route on the saved map. It checks direction and bridge or tunnel levels. When several routes fit equally well it keeps the recorded line. A sudden jump and immediate return are checked against travel speed and location uncertainty.
-- **Save detail for later stops too.** In map settings, open **오프라인 지도 → 여행 경로 상세 지도**. Enable **Wi-Fi에서 정밀 지도 자동 저장** to see **긴 여행 지도 이어받기**. This separate switch allows up to six consecutive passes on unmetered Wi-Fi.
+- **Long trips.** In **오프라인 지도 → 여행 경로 상세 지도**, use **긴 여행 지도 이어받기** to run up to six passes over unmetered Wi-Fi.
 
 Review leaves your notes, visits and photos in place. It skips manual edits, mismatched intervals and splits that could break photo links. Map-based adjustments affect replay and export only. Sparse GPS records may still differ from the path you took.
 
@@ -64,7 +61,7 @@ The initial pass uses the models installed on your phone. Open the map and diary
 
 Automatic preparation is optional. When enabled, opening a trip on unmetered Wi-Fi downloads the missing regions. If a transfer stops, completed regions remain available. Tap **지도 받기** again to resume.
 
-In **여행 경로 상세 지도**, turn on **Wi-Fi에서 정밀 지도 자동 저장** to prepare maps over unmetered Wi-Fi when a diary is open and playback is stopped. This is off by default. You can also save a single trip manually.
+To download a single trip manually, turn off automatic route downloads and follow the steps below.
 
 Tap **경로 상세 지도 저장 → 동의하고 상세 지도 받기** to save streets, buildings and names around stops and along selected parts of the journey. OpenFreeMap receives your IP address and tile coordinates, which may reveal the route. The app plans for up to 1,024 tiles per journey. It processes up to 192 tiles and 24 MiB per pass, keeps up to 128 MiB of maps across trips and caches up to 24 MiB of rendered images. Completed tiles remain after cancellation. Removing data through **상세 지도 관리** affects other trips using those tiles. **인터넷 상세 지도** separately caches the visible area while paused.
 

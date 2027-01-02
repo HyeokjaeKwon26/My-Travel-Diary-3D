@@ -665,7 +665,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
             motion.cameraForward * (.075 * sin(PI*shot.phase) * distance) else Vec3(0.0,0.0,0.0)
         val target=focus+forward*(distance*if(shot == null) .10 else .045)+lead
         Matrix.setLookAtM(view,0,eye.x.toFloat(),eye.y.toFloat(),eye.z.toFloat(),target.x.toFloat(),target.y.toFloat(),target.z.toFloat(),up.x.toFloat(),up.y.toFloat(),up.z.toFloat())
-        Matrix.perspectiveM(projection,0,42f,width.toFloat()/max(1,height),max(.000001,distance/8).toFloat(),(if(distance<.1) max(.03,distance*8) else distance+3).toFloat())
+        Matrix.perspectiveM(projection,0,OfflineMapDrape.FOV,width.toFloat()/max(1,height),max(.000001,distance/8).toFloat(),(if(distance<.1) max(.03,distance*8) else distance+3).toFloat())
         if (shot != null) {
             val framing = flight?.framing(flightIndex) ?: shot.media
             if (width > height) projection[8] += framing * .59f
@@ -753,7 +753,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         GL.glEnable(GL.GL_POLYGON_OFFSET_FILL)
         GL.glPolygonOffset(-1.2f, -3f)
         // Do not show future / return paths over the current journey during playback.
-        val routeUnit = (distance*2*tan(Math.toRadians(21.0))*min(width,height)/(360.0*height)).toFloat()
+        val routeUnit = (distance*2*tan(Math.toRadians(OfflineMapDrape.FOV / 2.0))*min(width,height)/(360.0*height)).toFloat()
         val outer = routeUnit * (if (theme.styled) 4.6f else if (filmExport) 2.45f else if (state == null) 3.6f else 2.7f)
         val inner = routeUnit * (if (theme.styled) 2.7f else if (filmExport) 1.45f else if (state == null) 2.4f else 1.8f)
         val ribbons = checkNotNull(ribbonPass)

@@ -41,7 +41,8 @@ class StreetMapSession(context:Context,private val network:Boolean=false,
     internal val geo = if ((vectorOnly || theme.styled) && theme.streets) GeoDetail(directory,network,theme,scope,
         if (directory==File(context.cacheDir,"street_maps_v1"))
             com.traveler.feature.map.environment.RoutePack.folder(context) else null,
-        com.traveler.feature.map.environment.RasterShelf(com.traveler.feature.map.environment.RasterShelf.folder(context))) {
+        com.traveler.feature.map.environment.RasterShelf(com.traveler.feature.map.environment.RasterShelf.folder(context)),
+        com.traveler.feature.map.environment.StreetLibrary(context.assets), OfflineMapDrape.screenFraction) {
         if (!closed) { revision.incrementAndGet(); changed() }
     } else null
     private val permissions = if (geo != null && network) context.getSharedPreferences("vector_detail",0) else null

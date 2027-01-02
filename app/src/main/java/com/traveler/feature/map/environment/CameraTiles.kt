@@ -46,13 +46,17 @@ internal object CameraTiles {
         val stops=model.visits.filterNot { it.placeName=="Private place" }.map { it.location }
         val tracks=RoutePack.sample(model.segments.filterNot { it.isRecordingGap ||
             it.effectiveMode==TransportMode.AIRPLANE },512)
+        val walking=linkedSetOf<Key>()
         val points=linkedSetOf<Key>()
         val crossed=linkedSetOf<Key>()
         val perTrack=min(4096,65536/max(1,tracks.size))
         var work=65536
         for(leg in tracks) {
+            val onFoot=leg.effectiveMode==TransportMode.WALK || leg.effectiveMode==TransportMode.RUN ||
+                leg.effectiveMode==TransportMode.BICYCLE
             var prev=ChartRoute.xy(leg.startPoint)
             fun step(point:com.traveler.core.common.geo.GeoPoint) {
+                if(onFoot) walking+=RoutePack.key(point,14)
                 points+=RoutePack.key(point,13)
                 val next=ChartRoute.xy(point)
                 // Avoid requesting invented corridors for long, sparse jumps.
@@ -78,11 +82,32 @@ internal object CameraTiles {
             else repeat(free) { plan.add(next[((it+.5)*next.size/free).toInt()]) }
         }
         // Prioritise stops and distributed samples even on a partial download.
+        // Reserve space in the first pass for real walking observations. Neighbours
+        // cover streets at tile edges. Never interpolate a walk across a recording gap.
+        val local=RoutePack.sample(walking.toList(),24)
+        // Never spend the whole first connection on regional rings. Fetch
+        // a usable street and footprint at the first observed walking point,
+        // then bridge to stops, the first road and the broader route.
+        val start=local.firstOrNull() ?: focus.firstOrNull()
+        if(start!=null) include(listOf(start.parent(),start))
+        include(points.take(1))
+        include(local.map { it.parent() },6)
+        include(local,6)
+        include(core,4)
         include(context)
-        include(core,96)
-        include(focus,64)
+        include(local.map { it.parent() },10)
+        include(local,10)
+        include(core,if(local.isEmpty()) 92 else 60)
+        include(focus,if(local.isEmpty()) 64 else 32)
+        if(local.isNotEmpty()) {
+            // A lower-resolution apron is cheaper than extending every footprint
+            // tile. Keep the streets connected at the edge of an oblique view.
+            include(local.map { it.parent() }.distinct().flatMap { around(it,1) },16)
+            include(local.flatMap { around(it,1) },24)
+        }
         include(points,64)
         include(overview)
+        include(walking,80)
         include(core,128)
         include(points,480)
         include(focus,72)

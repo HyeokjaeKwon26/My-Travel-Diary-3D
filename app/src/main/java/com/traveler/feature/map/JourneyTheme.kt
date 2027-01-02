@@ -8,7 +8,7 @@ enum class JourneyTheme(
     val id: String, val label: String, val hint: String, val sheet: Int,
     val land: Int, val water: Int, val ink: Int, val route: Int, val casing: Int, val ahead: Int, val hud: Int
 ) {
-    ORIGINAL("original", "기본 지도", "지형과 시가지, 주요 도로", 0, 0xffecebdb.toInt(), 0xff91c4d8.toInt(),
+    ORIGINAL("original", "기본 지도", "가까이서는 거리와 건물, 멀리서는 지형", 0, 0xffecebdb.toInt(), 0xff91c4d8.toInt(),
         0xff2b2638.toInt(), 0xffbb682c.toInt(), 0xffffeed4.toInt(), 0xff655b62.toInt(), 0xe3101a22.toInt()),
     TERRAIN("terrain", "자연 지형", "산과 숲, 계곡의 높낮이를 따라갑니다", 0, 0xffbed599.toInt(), 0xff75b4cb.toInt(),
         0xff234435.toInt(), 0xffb84922.toInt(), 0xfffff1d5.toInt(), 0xff677064.toInt(), 0xe3102422.toInt()),
@@ -33,7 +33,9 @@ enum class JourneyTheme(
     val imagery get() = this == SATELLITE || this == HYBRID
     val streets get() = this != SATELLITE && this != TERRAIN
     companion object {
-        fun from(id: String?) = entries.firstOrNull { it.id == id } ?: ORIGINAL
+        // Retain legacy IDs for old jobs. No picker or restored job should select imagery.
+        val choices = entries.filterNot { it.imagery }
+        fun from(id: String?) = choices.firstOrNull { it.id == id } ?: ORIGINAL
     }
 }
 
@@ -41,5 +43,5 @@ enum class ThemeTarget(val key: String) {
     PLAYBACK("journey"), EXPORT("movie");
     private fun prefs(context: Context) = context.getSharedPreferences("map_art", Context.MODE_PRIVATE)
     fun read(context: Context) = JourneyTheme.from(prefs(context).getString(key, null))
-    fun save(context: Context, theme: JourneyTheme) = prefs(context).edit().putString(key, theme.id).apply()
+    fun save(context: Context, theme: JourneyTheme) = prefs(context).edit().putString(key, JourneyTheme.from(theme.id).id).apply()
 }

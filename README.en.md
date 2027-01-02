@@ -1,38 +1,35 @@
 # My Travel Diary 3D
 
-[한국어](README.md) · **English** · Android 8.0+ · **23.0.0**
+[한국어](README.md) · **English** · Android 8.0+ · **24.0.0**
 
 Build a travel diary from your phone's photos or Google Maps Timeline. Replay a route on 3D terrain, then gather photos from several trips into a PDF or a short film with music.
 
-**[Universal APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v23.0.0/My-Travel-Diary-3D-23.0.0-universal.apk)** · [ARM64 APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v23.0.0/My-Travel-Diary-3D-23.0.0-arm64-v8a.apk) · [Release notes](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v23.0.0) · [User guide](docs/INSTALLATION_3D.en.md) · [Report an issue](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
-
-![Ferry replay in 3D 23.0.0. The route is illustrative.](docs/screenshots/23.0.0/harbor.png)
-
-*Ferry replay in 3D 23.0.0. The route is illustrative.*
-
-## What changed in 23.0.0
-
-**The heading shows where you are. The second line shows where you’re headed.** Open a saved trip to try it.
-
-- On a ferry the first line can identify a nearby port or a body of water. In the example, 뉴욕항 means New York Harbor and 리버티섬 방면 means toward Liberty Island.
-- Pausing or changing playback speed keeps the same heading at a given point. The map gives visible names priority and fades new labels in. Light outlines replace the black badges on stops.
-- When GPS fixes confirm missing distance, playback and new videos include it in their totals. Compare this with the originally recorded distance in the diary.
-
-Place lookup works offline. Port names are proximity hints. When the location is uncertain, the player can show just the mode of travel or a generic heading. You can use your saved trips and existing photo selections. Export again to update a video.
-
-[Test results and limitations](docs/verification-23.0.0.md)
-
-Offline map views of three test drives around the Finger Lakes in New York.
+**[Universal APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v24.0.0/My-Travel-Diary-3D-24.0.0-universal.apk)** · [ARM64 APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v24.0.0/My-Travel-Diary-3D-24.0.0-arm64-v8a.apk) · [Release notes](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v24.0.0) · [User guide](docs/INSTALLATION_3D.en.md) · [Report an issue](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
 
 <table>
-<tr><th width="33%">Western section</th><th width="33%">Lake Ontario</th><th width="33%">Eastern section</th></tr>
-<tr><td valign="top"><img src="docs/screenshots/23.0.0/regional-1.png" width="300" alt="3D · Western section" /></td><td valign="top"><img src="docs/screenshots/23.0.0/regional-2.png" width="300" alt="3D · Lake Ontario" /></td><td valign="top"><img src="docs/screenshots/23.0.0/regional-3.png" width="300" alt="3D · Eastern section" /></td></tr>
+<tr><th>Manhattan</th><th>Seoul</th><th>Regional terrain</th></tr>
+<tr><td valign="top"><img src="docs/screenshots/24.0.0/manhattan.png" width="300" alt="3D · Manhattan" /></td><td valign="top"><img src="docs/screenshots/24.0.0/seoul.png" width="300" alt="3D · Seoul" /></td><td valign="top"><img src="docs/screenshots/24.0.0/regional.png" width="300" alt="3D · Regional terrain" /></td></tr>
 </table>
 
-Grand Canyon replay
+*Offline replay of three test routes in 3D.*
 
-![3D · Grand Canyon](docs/screenshots/23.0.0/canyon.png)
+## What changed in 24.0.0
 
+**Zoom in to follow the blocks of Manhattan or zoom out to see the hills and lakes beyond the city.** The map blends streets into terrain as the visible area grows.
+
+- **Automatic route maps over Wi-Fi.** Open a new or existing diary and pause playback. On unmetered Wi-Fi the app prepares missing areas along the route, starting with the departure area and walking sections. If the connection drops, the app keeps finished tiles and skips them when Wi-Fi returns.
+- **You control downloads.** Automatic saving is on by default. A previous opt-out is respected, and offline mode stops automatic requests. Turn it off under **오프라인 준비 → Wi-Fi에서 경로 지도 자동 저장**. [OpenFreeMap](https://openfreemap.org/) receives tile coordinates and your IP address. Together these can reveal a route.
+- **Faster map preparation.** Parts of Manhattan and central Seoul include both street data and ready-to-draw map images. Other regions use saved data. Street and building coverage varies by location.
+- **Choose from eight themes** independently for replay and video. Old satellite and hybrid preferences open the default map. Keep your existing diaries. Export again after the maps finish downloading to update a movie.
+
+<table>
+<tr><th>Replay themes</th><th>Export themes</th><th>Exported frame</th></tr>
+<tr><td valign="top"><img src="docs/screenshots/24.0.0/replay-theme.png" width="300" alt="3D · Replay themes" /></td><td valign="top"><img src="docs/screenshots/24.0.0/movie-theme.png" width="300" alt="3D · Export themes" /></td><td valign="top"><img src="docs/screenshots/24.0.0/movie-frame.png" width="300" alt="3D · Exported frame" /></td></tr>
+</table>
+
+[Measurements and limitations](docs/verification-24.0.0.md) · [Map data](docs/STREET_DETAIL.md)
+
+![3D · Grand Canyon](docs/screenshots/24.0.0/canyon.png)
 
 ## Starting a trip
 
@@ -44,12 +41,12 @@ The map leaves room for the info button and map credits as the playback controls
 
 <table>
 <tr><th>Boston during replay</th><th>Automatic and edited names</th><th>Map sources</th></tr>
-<tr><td valign="top"><img src="docs/screenshots/23.0.0/labels.png" width="300" alt="3D · Boston route" /></td><td valign="top"><img src="docs/screenshots/23.0.0/place-check.png" width="300" alt="3D · Stop list with Cambridge" /></td><td valign="top"><img src="docs/screenshots/23.0.0/sources.png" width="300" alt="3D · Map credits" /></td></tr>
+<tr><td valign="top"><img src="docs/screenshots/24.0.0/labels.png" width="300" alt="3D · Boston route" /></td><td valign="top"><img src="docs/screenshots/24.0.0/place-check.png" width="300" alt="3D · Stop list with Cambridge" /></td><td valign="top"><img src="docs/screenshots/24.0.0/sources.png" width="300" alt="3D · Map credits" /></td></tr>
 </table>
 
 <table>
 <tr><th width="33%">Trip library</th><th width="33%">Travel diary</th><th width="33%">Video settings</th></tr>
-<tr><td valign="top"><img src="docs/screenshots/23.0.0/home.png" width="300" alt="Trip library" /></td><td valign="top"><img src="docs/screenshots/23.0.0/diary.png" width="300" alt="Travel diary" /></td><td valign="top"><img src="docs/screenshots/23.0.0/export.png" width="300" alt="Video settings" /></td></tr>
+<tr><td valign="top"><img src="docs/screenshots/24.0.0/home.png" width="300" alt="Trip library" /></td><td valign="top"><img src="docs/screenshots/24.0.0/diary.png" width="300" alt="Travel diary" /></td><td valign="top"><img src="docs/screenshots/24.0.0/export.png" width="300" alt="Video settings" /></td></tr>
 </table>
 
 Keep the existing 3D app installed. Open it online with startup checks enabled, or tap **업데이트 확인** in the library to check manually.
@@ -58,9 +55,9 @@ Keep the existing 3D app installed. Open it online with startup checks enabled, 
 
 - **Review a saved route.** In the diary, choose **경로·사진 관리 → 타임라인 다시 분석** and open the original Timeline JSON. Compare distances and travel modes before you tap **경로 적용**. Use **분석 전 경로로 되돌리기** in the same menu to restore the previous route.
 - **Follow connected roads and paths.** For nearby fixes, the app looks for a connected road, rail line, footpath or ferry route on the saved map. It checks direction and bridge or tunnel levels. When several routes fit equally well it keeps the recorded line. A sudden jump and immediate return are checked against travel speed and location uncertainty.
-- **Save detail for later stops too.** In map settings, open **오프라인 지도 → 여행 경로 상세 지도**. Enable **Wi-Fi에서 정밀 지도 자동 저장** to see **긴 여행 지도 이어받기**. This separate switch allows up to six consecutive passes on unmetered Wi-Fi.
+- **Long trips.** In **오프라인 지도 → 여행 경로 상세 지도**, use **긴 여행 지도 이어받기** to run up to six passes over unmetered Wi-Fi.
 
-<img src="docs/screenshots/23.0.0/repair.png" width="340" alt="Separate controls for route review and photo selection in a saved diary" />
+<img src="docs/screenshots/24.0.0/repair.png" width="340" alt="Separate controls for route review and photo selection in a saved diary" />
 
 Review leaves your notes, visits and photos in place. It skips manual edits, mismatched intervals and splits that could break photo links. Map-based adjustments affect replay and export only. Sparse GPS records may still differ from the path you took.
 
@@ -69,9 +66,9 @@ Open an existing diary to use these changes. Let the map finish saving before yo
 <details>
 <summary>Find the Wi-Fi switch for detailed maps</summary>
 
-Use the second switch under **여행 경로 상세 지도**. The upper switch controls river data.
+The route switch is under **여행 경로 상세 지도**. The upper switch controls river data.
 
-<img src="docs/screenshots/23.0.0/precision.png" width="340" alt="3D · Find the Wi-Fi switch for detailed maps" />
+<img src="docs/screenshots/24.0.0/precision.png" width="340" alt="3D · Find the Wi-Fi switch for detailed maps" />
 
 </details>
 
@@ -81,7 +78,7 @@ The heading appears at the top centre on wide screens and at the top left in por
 
 <table>
 <tr><th width="33%">Place and route</th><th width="33%">Day view</th><th width="33%">Entire trip</th></tr>
-<tr><td valign="top"><img src="docs/screenshots/23.0.0/playback.png" width="300" alt="3D Place and route" /></td><td valign="top"><img src="docs/screenshots/23.0.0/directory.png" width="300" alt="3D Day view" /></td><td valign="top"><img src="docs/screenshots/23.0.0/whole.png" width="300" alt="3D Entire trip" /></td></tr>
+<tr><td valign="top"><img src="docs/screenshots/24.0.0/playback.png" width="300" alt="3D Place and route" /></td><td valign="top"><img src="docs/screenshots/24.0.0/directory.png" width="300" alt="3D Day view" /></td><td valign="top"><img src="docs/screenshots/24.0.0/whole.png" width="300" alt="3D Entire trip" /></td></tr>
 </table>
 
 1. Tap the **date** at the top right for the day's route and stops. Gold marks your position. Dotted lines indicate estimated routes.
@@ -133,10 +130,10 @@ The app includes a [Natural Earth](https://www.naturalearthdata.com/about/terms-
 Open **오프라인 준비 → 한 번에 준비** to save available media and regional data. Street detail is included where available. You can also save maps separately.
 
 1. Open **오프라인 지도** in map settings or movie setup.
-2. From 17.0.0, shorelines and lakes are included. Tap **지도 받기** to save [detailed river data](https://github.com/HyeokjaeKwon26/My-Travel-Diary-Maps/releases/tag/charts-v1.0.0). **준비 완료** refers to these regional files.
+2. From 17.0.0, shorelines and lakes are included. Tap **지도 받기** to save [detailed river data](https://github.com/HyeokjaeKwon26/My-Travel-Diary-Maps/releases/tag/charts-v1.0.0).
 3. For streets and buildings, tap **경로 상세 지도 저장**, review the notice and select **동의하고 상세 지도 받기**. The app saves additional detail around stops and along selected stretches of the journey.
 
-The default map and five themes use the same saved data for playback and export. The app plans for up to 1,024 tiles per trip. Some sections of long routes may have only the built-in map. A pass saves up to 192 tiles and 24 MiB. Pinned street tiles use up to 128 MiB across trips, with up to 24 MiB of disposable images for playback.
+Replay and video export use the same saved map data. The app plans for up to 1,024 tiles per trip. Some sections of long routes may have only the built-in map. A pass saves up to 192 tiles and 24 MiB. Pinned street tiles use up to 128 MiB across trips, with up to 24 MiB of disposable images for playback.
 
 Downloading street detail sends your IP address and tile coordinates to [OpenFreeMap](https://openfreemap.org/). The selected tiles can reveal your route. The separate **인터넷 상세 지도** setting loads nearby detail while playback is paused.
 
@@ -150,7 +147,7 @@ The retrospective uses local photo classifications and trip statistics. Edit a p
 
 <table>
 <tr><th width="33%">Photo storage</th><th width="33%">Backup and recovery</th><th width="33%">New trip</th></tr>
-<tr><td valign="top"><img src="docs/screenshots/23.0.0/storage.png" width="300" alt="Photo storage" /></td><td valign="top"><img src="docs/screenshots/23.0.0/backup.png" width="300" alt="Backup and recovery" /></td><td valign="top"><img src="docs/screenshots/23.0.0/new-trip.png" width="300" alt="New trip" /></td></tr>
+<tr><td valign="top"><img src="docs/screenshots/24.0.0/storage.png" width="300" alt="Photo storage" /></td><td valign="top"><img src="docs/screenshots/24.0.0/backup.png" width="300" alt="Backup and recovery" /></td><td valign="top"><img src="docs/screenshots/24.0.0/new-trip.png" width="300" alt="New trip" /></td></tr>
 </table>
 
 1. In the library, open **백업 → 자동 백업 설정 → 폴더 선택하고 켜기**. Choose a folder you control. The app keeps its backups in **MyTravelDiary-3D**, separate from the other edition.

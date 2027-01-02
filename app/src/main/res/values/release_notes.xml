@@ -1,4 +1,4 @@
 <resources>
-    <string name="release_summary_version" translatable="false">23.0.0</string>
-    <string name="release_summary" translatable="false">현재 위치와 이동 방향을 나누어 표시합니다. 배를 탈 때는 주변 항구와 수역을 확인하고 지도 위 방문지와 지명이 더 차분하게 이어집니다. 재생 거리와 지도 그리기도 개선했습니다.</string>
+    <string name="release_summary_version" translatable="false">24.0.0</string>
+    <string name="release_summary" translatable="false">가까이서는 도로와 건물을, 멀리서는 지형을 보여줍니다. 기본 지도는 미리 그려 둔 거리 자료로 더 빨리 준비합니다. 여행을 열면 Wi-Fi에서 경로 지도를 자동으로 받습니다. 오프라인 지도에서 끌 수 있습니다. 위성 테마는 기본 지도로 바뀝니다.</string>
 </resources>

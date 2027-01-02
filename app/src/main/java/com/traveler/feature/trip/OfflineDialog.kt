@@ -100,7 +100,11 @@ internal object OfflineKit {
     AlertDialog(onDismissRequest=close,title={Text("오프라인 준비")},text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
             Text(if (done) "계획된 자료가 모두 저장됐습니다." else "사진과 영상은 앱에 복사하고, 이 여행에 필요한 지도와 명소 모델을 받습니다.")
-            Text("정밀 지도 자동 저장은 일기 지도 설정의 ‘여행 경로 상세 지도’에서 켤 수 있습니다.",style=MaterialTheme.typography.bodySmall)
+            Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+                Text("Wi-Fi에서 경로 지도 자동 저장",Modifier.weight(1f))
+                Switch(checked=autoEnabled(c),onCheckedChange={ c.getSharedPreferences("offline_charts",0).setRouteWifi(it) })
+            }
+            Text("일기를 열면 재생하지 않는 동안 종량제가 아닌 Wi-Fi에서 필요한 상세 지도를 받습니다. 오프라인 모드에서는 받지 않습니다. OpenFreeMap에 구역 번호와 IP 주소가 전달되며 경로를 추정할 수 있습니다.",style=MaterialTheme.typography.bodySmall)
             if (parts==null && failure==null) LinearProgressIndicator()
             parts.orEmpty().forEach { part ->
                 Row {

@@ -82,3 +82,7 @@ The app reads `places/replay.atlas` on the device. No track or photograph is req
 To rebuild, install pyshp and Shapely 2.1. Put the pinned ZIP archives named in `tools/build_replay_atlas.py` in a cache directory. Use the same Admin 1 archive and record order as `tools/build_places.py`. From the project root run `python tools/build_replay_atlas.py CACHE app/src/main/assets/places/replay.atlas`. The builder checks the archive hashes and uses the lakes already in `tools/basemap_sources`.
 
 The locality index includes adapted [GeoNames](https://www.geonames.org/export/) names under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). `tools/localize_replay.py` matches GeoNames identifiers and encoded positions, excludes historical and colloquial alternatives, and includes Korean spellings for a limited set of New York area places. Run it against the 22.0.0 LOC2 file with the two specified archive snapshots. The snapshot hashes are checked because GeoNames updates these archives regularly.
+
+## 24.0.0
+
+[Street detail and build instructions](STREET_DETAIL.md) cover the public Manhattan and Seoul extracts and their derived display tiles. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [OpenFreeMap](https://openfreemap.org/) and [© OpenMapTiles](https://openmaptiles.org/).

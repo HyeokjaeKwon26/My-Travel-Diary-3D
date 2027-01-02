@@ -155,24 +155,35 @@ internal object RoutePack {
         }
     }
 
-    fun saved(c:Context,keys:List<Key>)=keys.count { File(folder(c),it.name).length() in 1L..GeoDetail.LIMIT.toLong() }
+    fun saved(c:Context,keys:List<Key>):Int {
+        val included=StreetLibrary(c.assets).names
+        val dir=folder(c)
+        return keys.count { it.name in included || File(dir,it.name).length() in 1L..GeoDetail.LIMIT.toLong() }
+    }
 
-    suspend fun prepare(c:Context, keys:List<Key>, allowed:()->Boolean={ true }, progress:(Int,Int)->Unit) = withContext(Dispatchers.IO) {
+    suspend fun prepare(c:Context, keys:List<Key>, allowed:()->Boolean={ true },
+                        wifi:android.net.Network?=null, progress:(Int,Int)->Unit) = withContext(Dispatchers.IO) {
         lock.withLock {
             require(keys.size <= MAX && keys.distinct().size == keys.size)
             val dir=folder(c).apply { mkdirs() }
             val local=File(c.cacheDir,"street_maps_v1")
             val job=currentCoroutineContext().job
-            val server=MapSource { job.isActive && allowed() }
+            // Bind auto requests to the actual Wi-Fi socket. A disappearing default
+            // network must never route the next request over a cellular connection.
+            fun permitted()=job.isActive && allowed() && (wifi==null || wifi==routeWifiNetwork(c))
+            val server=if(wifi==null) MapSource(allowed=::permitted) else MapSource(open={ url ->
+                wifi.openConnection(java.net.URL(url)) as java.net.HttpURLConnection
+            },allowed=::permitted)
             var template:String?=null
             var used=dir.listFiles().orEmpty().sumOf { it.length() }
             var remaining=PASS_BYTES
             var count=saved(c,keys)
-            val missing=keys.filter { File(dir,it.name).length() !in 1L..GeoDetail.LIMIT.toLong() }
+            val included=StreetLibrary(c.assets).names
+            val missing=keys.filter { it.name !in included && File(dir,it.name).length() !in 1L..GeoDetail.LIMIT.toLong() }
             try {
                 for((i,key) in missing.withIndex()) {
                     if(i>=BATCH)throw LimitReached(false)
-                    if (!allowed()) throw CancellationException("Map preparation paused")
+                    if (!permitted()) throw CancellationException("Map preparation paused")
                     ensureActive()
                     if (used >= CAP) throw LimitReached(true)
                     val fromCache=File(local,key.name)
@@ -198,12 +209,13 @@ internal object RoutePack {
                     val labels=mutableListOf<VectorInk.Anchor>()
                     val image=VectorInk.draw(bytes,JourneyTheme.ORIGINAL,labels)
                     try {
-                        if(key.z in 12..13) RasterShelf(RasterShelf.folder(c)).put(bytes,image,labels)
+                        if(key.z in 12..14) RasterShelf(RasterShelf.folder(c)).put(bytes,image,labels)
                     } finally { image.recycle() }
                     val tmp=File.createTempFile("pack",".part",dir)
                     try {
                         tmp.writeBytes(bytes)
                         ensureActive()
+                        if (!permitted()) throw CancellationException("Map preparation paused")
                         Files.move(tmp.toPath(),File(dir,key.name).toPath(),StandardCopyOption.ATOMIC_MOVE)
                         used+=bytes.size
                         count++

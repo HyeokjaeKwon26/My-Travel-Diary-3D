@@ -64,7 +64,7 @@ internal fun ThemeSheet(theme: JourneyTheme, movie: Boolean, dismiss: () -> Unit
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text(if (movie) "저장할 영상에만 적용합니다." else "영상 제작 테마는 따로 선택할 수 있습니다.",
                     color = Atlas.secondary, fontSize = 13.sp)
-                JourneyTheme.entries.forEach { style ->
+                JourneyTheme.choices.forEach { style ->
                     val selected = theme == style
                     val shape = RoundedCornerShape(12.dp)
                     Row(Modifier.fillMaxWidth().testTag("style-" + style.id).clip(shape)
@@ -80,7 +80,7 @@ internal fun ThemeSheet(theme: JourneyTheme, movie: Boolean, dismiss: () -> Unit
                         if (selected) Text("✓", color = Atlas.pine, fontWeight = FontWeight.Bold)
                     }
                 }
-                Text("위성 화면은 NASA의 2004년 7월 지구 합성 영상입니다. 도시를 확대해 도로를 보려면 ‘위성 + 도로’를 선택하세요.",
+                Text("상세 지도가 있는 곳에서는 확대하면 골목과 건물이 보입니다. 다른 구간은 여행 일기의 ‘오프라인 지도’에서 미리 받으세요.",
                     fontSize = 11.sp, lineHeight = 16.sp, color = Atlas.secondary)
                 Text("다섯 가지 일러스트 테마는 여행 지역과 현지 계절을 반영합니다. 나무와 건물은 환경을 나타내는 삽화입니다. 기본 설정에서는 Wi-Fi로 지역 자료를 받습니다.",
                     fontSize = 11.sp, lineHeight = 16.sp, color = Atlas.secondary)

@@ -11,7 +11,9 @@ import kotlin.math.*
 /** Separate, optional geometry layer. Only the foreground viewport can initiate a request.
  * Export reads an immutable local snapshot. Local disk work never waits for a network transfer. */
 internal class GeoDetail(private val directory: File, private val live: Boolean, private val theme: JourneyTheme,
-                         scope: CoroutineScope, private val pinned:File?=null, private val shelf:RasterShelf?=null, private val changed: () -> Unit) {
+                         scope: CoroutineScope, private val pinned:File?=null, private val shelf:RasterShelf?=null,
+                         private val library:StreetLibrary?=null,
+                         private val visibleFraction:Double=1.0, private val changed: () -> Unit) {
     data class Key(val z: Int, val x: Int, val y: Int) {
         fun parent() = Key(z-1,x shr 1,y shr 1)
         val name get() = "$z-$x-$y.mvt"
@@ -24,15 +26,16 @@ internal class GeoDetail(private val directory: File, private val live: Boolean,
     private val cache = LruCache<Key,Ink>(if(Runtime.getRuntime().maxMemory() < 220L*1024*1024) 28 else DetailDemand.CAPACITY)
     private fun render(key:Key, data:ByteArray):Ink {
         val anchors=mutableListOf<VectorInk.Anchor>()
-        val cached=if(key.z in 12..13 && theme==JourneyTheme.ORIGINAL) shelf?.get(data,anchors) else null
-        val image=cached ?: VectorInk.draw(data,theme,anchors)
+        return ink(key,VectorInk.draw(data,theme,anchors),anchors)
+    }
+    private fun ink(key:Key,image:Bitmap,anchors:List<VectorInk.Anchor>):Ink {
         val n=(1 shl key.z).toDouble()
         return Ink(image,anchors.map {
             PublicName(com.traveler.core.common.geo.WebMercator.unproject(
                 com.traveler.core.common.geo.WorldPoint((key.x+it.x.toDouble())/n,(key.y+it.y.toDouble())/n)),it.text,it.kind)
         })
     }
-    val atlas=PrecisionAtlas(directory,pinned,theme,live,scope,shelf) { publish() }
+    val atlas=PrecisionAtlas(directory,pinned,theme,live,scope,shelf,library,visibleFraction) { publish() }
     fun prime(model:com.traveler.feature.map.renderer.TravelMapRenderModel) {
         val first=model.segments.firstOrNull { !it.isRecordingGap }?.startPoint ?: model.visits.firstOrNull()?.location ?: model.focusedLocation ?: return
         val p=com.traveler.core.common.geo.WebMercator.project(first)
@@ -51,9 +54,23 @@ internal class GeoDetail(private val directory: File, private val live: Boolean,
         return names
     }
     @Volatile private var upcoming=emptyList<Key>()
+    @Volatile private var nearby=emptyList<Key>()
+    private var closeCenter:Key?=null
+    // The animated view may request a coarse level while moving. Warm just the
+    // local cells at the camera centre, without widening the network viewport.
+    private fun streetWindow(x:Double,y:Double,span:Double) {
+        if(!live) return
+        val center=if(DetailZoom.streets(span)>0f && x.isFinite() && y in 0.0..1.0)
+            Key(14, Math.floorMod(floor(x*16384).toInt(),16384),floor(y*16384).toInt().coerceAtMost(16383))
+        else null
+        if(center==closeCenter) return
+        closeCenter=center
+        nearby=center?.let { CameraTiles.around(it,2) }.orEmpty()
+        disk.trySend(Unit)
+    }
     private val disk = Channel<Unit>(Channel.CONFLATED)
     private val frozen = if (live) null else
-        (directory.list().orEmpty().asSequence()+pinned?.list().orEmpty().asSequence()).filter { it.endsWith(".mvt") }.toSet()
+        (directory.list().orEmpty().asSequence()+pinned?.list().orEmpty().asSequence()).filter { it.endsWith(".mvt") }.toSet() + library?.names.orEmpty()
     @Volatile private var visible = emptyList<Key>()
     @Volatile private var enabled = false
     @Volatile var revision = 0L
@@ -70,18 +87,19 @@ internal class GeoDetail(private val directory: File, private val live: Boolean,
                     val keys = visible
                     val forecast = upcoming
                     val resident = cache.snapshot().keys
-                    val plan = DetailDemand.plan(keys,forecast) { key ->
+                    val close=nearby
+                    val plan = DetailDemand.plan(if(close.isEmpty()) keys else close+keys,forecast) { key ->
                         key in resident || pinned?.let { File(it,key.name).isFile } == true ||
-                            File(directory,key.name).isFile
+                            File(directory,key.name).isFile || key.name in library?.names.orEmpty()
                     }
-                    if (keys !== visible || !isActive) continue
+                    if (keys !== visible || close !== nearby || !isActive) continue
                     // Touch chosen residents before admitting another bitmap: otherwise
                     // the first successful read could evict the last visible parent.
                     for (key in plan) if (key in resident) cache.get(key)
                     var dirty = false
                     for (key in plan) {
                         if (atlas.contains(key)) continue
-                        if (keys !== visible || !isActive) break
+                        if (keys !== visible || close !== nearby || !isActive) break
                         if (cache.get(key)==null && read(key)) dirty = true
                     }
                     if (dirty) publish()
@@ -93,6 +111,7 @@ internal class GeoDetail(private val directory: File, private val live: Boolean,
 
     private suspend fun loadVisible(key: Key) {
         val file = File(directory, key.name)
+        if (key.name in library?.names.orEmpty()) return
         if (pinned?.let { File(it, key.name).isFile } == true) return
         if (file.isFile && System.currentTimeMillis() - file.lastModified() < 7L * 86400000) return
         val base = template ?: source.directoryUrl().also { template = it }
@@ -122,9 +141,10 @@ internal class GeoDetail(private val directory: File, private val live: Boolean,
     private fun read(key: Key): Boolean {
         if (frozen != null && key.name !in frozen) return false
         val file = pinned?.let { File(it,key.name) }?.takeIf { it.isFile } ?: File(directory,key.name)
-        if (file.length() !in 1L..LIMIT.toLong()) return false
         return try {
-            cache.put(key,render(key,file.readBytes()))
+            val anchors=mutableListOf<VectorInk.Anchor>()
+            val image=streetBitmap(file,key,library,theme,shelf,anchors) ?: return false
+            cache.put(key,ink(key,image,anchors))
             true
         } catch (_: Exception) { false }
     }
@@ -163,22 +183,29 @@ internal class GeoDetail(private val directory: File, private val live: Boolean,
      * on top when the source contains finer z14 cells. */
     fun sheet(c:Canvas,left:Double,top:Double,span:Double,height:Double,complete:Boolean,
               invalidate:(()->Unit)?=null,strokes:MutableList<Stroke>?=null):Boolean {
+        val extent=max(span,height)*visibleFraction
+        streetWindow(left+span*.5,top+height*.5,extent)
         if(!atlas.draw(c,left,top,span,height,complete,invalidate,strokes))return false
         if(!atlas.hasClose)return true
-        val detail=DetailZoom.at(max(span,height),max(c.width,c.height))
-        if(detail.level!=14 || detail.mix<=0f)return true
+        val blend=DetailZoom.streets(extent)
+        if(blend<=0f)return true
         val n=16384
         val w=c.width/(span*n)
         val h=c.height/(height*n)
-        for(j in max(0,floor(top*n).toInt()) until min(n,ceil((top+height)*n).toInt()))
-            for(i in floor(left*n).toInt() until ceil((left+span)*n).toInt()) {
+        // A tilted texture has wide unused margins. Read no more than the
+        // 5x5 focus window, matching the live worker and the smallest bitmap cache.
+        val cx=floor((left+span*.5)*n).toInt()
+        val cy=floor((top+height*.5)*n).toInt()
+        val rows=maxOf(0,cy-2,floor(top*n).toInt())..minOf(n-1,cy+2,ceil((top+height)*n).toInt()-1)
+        val cols=max(cx-2,floor(left*n).toInt())..min(cx+2,ceil((left+span)*n).toInt()-1)
+        for(j in rows) for(i in cols) {
                 val key=Key(14,Math.floorMod(i,n),j)
                 val tile=cache.get(key) ?: if(!live && read(key))cache.get(key) ?: continue else continue
                 val x=(i-left*n)*w
                 val y=(j-top*n)*h
                 val rect=RectF(x.toFloat(),y.toFloat(),(x+w).toFloat(),(y+h).toFloat())
                 val fade=if(!live || invalidate==null)1f else DetailZoom.smooth((android.os.SystemClock.uptimeMillis()-tile.arrived)/380.0)
-                filter.alpha=(255*detail.mix*fade).roundToInt()
+                filter.alpha=(255*blend*fade).roundToInt()
                 c.drawBitmap(tile.image,null,rect,filter)
                 strokes?.add(Stroke(tile.id,rect,filter.alpha,null))
                 if(fade<1f)invalidate?.invoke()
@@ -193,7 +220,8 @@ internal class GeoDetail(private val directory: File, private val live: Boolean,
         if (live && cache.size()==0) return sheet(c,left,top,span,height,false,invalidate,strokes)
         if (frozen?.isEmpty()==true || span<=0 || height<=0) return false
         val detail=DetailZoom.at(max(span,height),max(c.width,c.height))
-        val zoom=detail.level
+        val streetMix=DetailZoom.streets(max(span,height))
+        val zoom=if(streetMix>0f) 14 else detail.level
         if(detail.strength<=0f) return false
         val n=1 shl zoom
         val w=c.width / (span*n)
@@ -223,7 +251,8 @@ internal class GeoDetail(private val directory: File, private val live: Boolean,
                 val arrival = if (exact==null) 0f else if (invalidate==null || !live) 1f
                     else DetailZoom.smooth((now-exact.arrived)/380.0)
                 var mix=arrival
-                if (arrival < 1f || detail.mix<1f) {
+                val blend=if(zoom==14) streetMix else detail.mix
+                if (arrival < 1f || blend<1f) {
                     fading = fading || exact!=null && arrival<1f
                     filter.alpha=(255*detail.strength*(1f-arrival)).roundToInt()
                     var ancestor = key.parent()
@@ -233,7 +262,7 @@ internal class GeoDetail(private val directory: File, private val live: Boolean,
                         if (ink != null) {
                             // Never fade to a missing parent. Carry the closest available
                             // ancestor across consecutive missing levels.
-                            mix=arrival*detail.mix
+                            mix=arrival*blend
                             filter.alpha=(255*detail.strength*(1f-mix*mix)).roundToInt()
                             val step=ink.image.width shr (zoom-ancestor.z)
                             val sx=(key.x*step)%ink.image.width

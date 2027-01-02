@@ -331,17 +331,20 @@ class ChartAndroidTest {
     }
 
     /** Offline regional drive with no saved visits to prop up the label count. */
-    @Test fun regionalDrive() {
+    @Test fun streetAndTerrain() = renderRoutes(streets=true)
+    @Test fun regionalDrive() = renderRoutes(streets=false)
+
+    private fun renderRoutes(streets:Boolean) {
         val w=540
         val h=1158
-        val paths=listOf(1.5, 3.0, 4.7)
+        val paths=if(streets) listOf(.02,.03,3.0) else listOf(1.5,3.0,4.7)
         val rgba=ByteBuffer.allocateDirect(w*h*4)
         val image=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
         val pixels=IntArray(w*h)
-        val out=File(context.getExternalFilesDir(null),"regional").apply { mkdirs() }
+        val out=File(context.getExternalFilesDir(null),if(streets)"street-scale" else "regional").apply { mkdirs() }
         val args=InstrumentationRegistry.getArguments()
-        val audit=args.getString("auditLabels")=="true"
-        val fixed=args.getString("fixedMaps")=="true"
+        val audit=streets || InstrumentationRegistry.getArguments().getString("auditLabels")=="true"
+        val fixed=if(streets) args.getString("liveStreets")!="true" else args.getString("fixedMaps")=="true"
         // Optional uncompressed captures for the independent channel-error check.
         val raw = if (fixed && audit && args.getString("rawFrames")=="true")
             File(context.getExternalFilesDir(null),"fixed-rgba").apply { mkdirs() } else null
@@ -351,16 +354,26 @@ class ChartAndroidTest {
         File(out,"regional.csv").printWriter().use { log ->
             log.println("extent,frame,count,ms,rgba,labels,rasters,labelUs,cpuUs,mapUs,uploadUs,mipUs,drawUs,readUs")
             for (extent in paths) withPbuffer(w,h) {
-                val points=List(101){ GeoPoint(42.99+.04*cos(it*.09),-76.83+extent*(it/100.0-.5)) }
-                val seg=MovementSegment("regional",1000000L,10000000L,points.first(),points.last(),
+                val points=List(101) {
+                    val u=it/100.0-.5
+                    when (extent) {
+                        .02 -> GeoPoint(40.759+.012*u,-73.984+.0088*u)
+                        .03 -> GeoPoint(37.5665+.0007*u,126.978+.013*u)
+                        else -> GeoPoint(42.99+.04*cos(it*.09),-76.83+extent*u)
+                    }
+                }
+                // Compare the two street fixtures in local daylight. Keep the
+                // regional benchmark at its original timestamp for continuity.
+                val startMs=when(extent) { .02 -> 54_000_000L; .03 -> 7_200_000L; else -> 1_000_000L }
+                val seg=MovementSegment("regional",startMs,startMs+9_000_000L,points.first(),points.last(),
                     simplifiedPoints=points,distanceMeters=com.traveler.core.common.geo.GeodesicUtils.pathDistanceMeters(points),
-                    durationMillis=9000000L,transport=TransportPrediction(TransportMode.CAR,1f,"test"),
+                    durationMillis=9000000L,transport=TransportPrediction(if(extent<1)TransportMode.WALK else TransportMode.CAR,1f,"test"),
                     geometryProvenance=GeometryProvenance.OBSERVED)
                 val model=TravelMapRenderModel(emptyList(), listOf(seg))
                 model.regionalNames=RegionalNames(PlaceAtlas.load(context),emptyList())
                 val timeline=TravelStoryTimeline.build(model)
                 val scene=SceneGeometry(model,timeline,emptyList())
-                val renderer=TravelGlRenderer(context,scene,StreetMapSession(context,network=false,vectorOnly=true),asyncMaps=!fixed)
+                val renderer=TravelGlRenderer(context,scene,StreetMapSession(context,network=streets && !fixed,vectorOnly=true).apply { setActive(false) },asyncMaps=!fixed)
                 try {
                     renderer.initialize()
                     var startLabels=0L
@@ -391,6 +404,7 @@ class ChartAndroidTest {
                     val frames=(0..300).map { timeline.evaluate(it/300f) }.filter { it.currentSegment!=null }
                     check(frames.size>30)
                     repeat(36) { i ->
+                        if(streets && !fixed) Thread.sleep(75)
                         val state=frames[(frames.size*(.28+i*.012)).toInt()]
                         uploadEnd=0L
                         mipStart=0L
@@ -408,7 +422,7 @@ class ChartAndroidTest {
                         val n=labels.visibleNames.size
                         if (audit) File(out,"names.tsv").appendText(
                             "$extent\t$i\t" + labels.visibleNames.sorted().joinToString("|") + "\n")
-                        check(n>0 || legacy) { "No place labels on drive $extent at frame $i" }
+                        check(n>0 || legacy || extent<1.0) { "No place labels on drive $extent at frame $i" }
                         val hash=if (audit) java.util.zip.CRC32().apply { rgba.rewind(); update(rgba) }.value else 0L
                         if (raw != null) File(raw,"$extent-$i.rgba").outputStream().use { file ->
                             rgba.rewind()
