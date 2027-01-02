@@ -18,6 +18,12 @@ data class TravelMapRenderModel(
         com.traveler.core.timeline.PlaybackBoundaries.recover(visits, segments)
     }
 
+    internal val distanceRestored: Boolean by lazy {
+        playbackSegments !== segments && segments.indices.any {
+            playbackSegments[it].distanceMeters != segments[it].distanceMeters
+        }
+    }
+
     // Rendering cache, never part of trip identity or persisted data.
     internal val preparationNote = kotlinx.coroutines.flow.MutableStateFlow("")
     @Volatile internal var regionalNames: com.traveler.feature.map.RegionalNames? = null

@@ -311,7 +311,7 @@ fun TravelDiaryScreen(
                                         }
                                     }
                                     DiaryIndex(trip) { targetRow = it }
-                                    TripSummaryHeader(trip)
+                                    TripSummaryHeader(trip, allVisits, allSegments)
                                     PlaceJournal(trip,viewModel::refreshMemories,viewModel::openPhotoDetail) { day, lang -> editingDay=day; draftLanguage=lang }
                                     DiaryPhotoReview(trip, { viewModel.loadTrip(trip.id) }, viewModel::openPhotoDetail)
                                     PhotoCurationPanel(trip) { viewModel.openPhotoDetail(it) }

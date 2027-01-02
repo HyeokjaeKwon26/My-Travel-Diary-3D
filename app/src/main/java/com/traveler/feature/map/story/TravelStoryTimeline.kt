@@ -602,6 +602,8 @@ class TravelStoryTimeline private constructor(
             return route.visits to route.segments
         }
 
+        internal fun playbackDistance(renderModel: TravelMapRenderModel) = canonicalRoute(renderModel).recordedMeters
+
         private fun canonicalRoute(renderModel: TravelMapRenderModel): CanonicalRoute {
             val canonicalSegments = CanonicalTimelineValidator.requireNonOverlapping(
                 if (CanonicalTimelineValidator.countOverlapViolations(renderModel.playbackSegments) == 0) {
@@ -967,7 +969,9 @@ class TravelStoryTimeline private constructor(
                 episodes = expandedEpisodes,
                 photoMoments = expandedPhotos,
                 titleCard = titleCard,
-                endCard = endCard,
+                endCard = if (endCard != null && renderModel.distanceRestored)
+                    endCard.copy(totalDistanceStr = String.format(java.util.Locale.US, "%.1f km", totalTripDist / 1000.0))
+                else endCard,
                 totalStoryDurationSeconds = totalDuration + shift,
                 episodeStartTimes = expandedStarts,
                 diagnostics = storyDiagnostics,

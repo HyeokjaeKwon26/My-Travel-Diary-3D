@@ -32,7 +32,7 @@ internal fun playbackHeader(
     val region = cue?.headline ?: frame.currentVisit?.publicCaption() ?: atlas?.label(frame)
     val country = when (cue?.evidence) {
         PlaceEvidence.PRIVATE, PlaceEvidence.ESTIMATE, PlaceEvidence.GAP -> null
-        else -> atlas?.country(frame)
+        else -> if (resolver?.chapters?.timeline === timeline) resolver.country(frame) else atlas?.country(frame)
     }
     val compact = short && frame.activePhoto != null
     val showDistance = !compact && (cue == null || (broad && cue.evidence != PlaceEvidence.PRIVATE))

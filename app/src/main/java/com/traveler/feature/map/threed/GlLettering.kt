@@ -26,6 +26,7 @@ internal class GlLettering(context: Context, private val style: JourneyTheme, pr
     private fun vertex(i: Int, x: Float, y: Float, s: Float, t: Float) {
         vertices[i]=x
         vertices[i+1]=y
+        vertices[i+2]=type.opacity
         vertices[i+3]=s
         vertices[i+4]=t
     }

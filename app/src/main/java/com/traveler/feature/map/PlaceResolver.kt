@@ -55,15 +55,21 @@ internal class PlaceChapters(val timeline: TravelStoryTimeline, private val hint
         val b=after.getOrNull(i)
         return when {
             a!=null && b!=null && a!=b -> "$a → $b"
-            b!=null -> "다음 기록 · $b"
-            a!=null -> "이전 기록 · $a"
+            a==null && b!=null -> "$b 방면"
+            a!=null && b==null -> "$a 출발"
             else -> null
         }
     }
 }
 
 /** A centre point may only be a proximity hint. Never persist it or use it as evidence of a stop. */
-internal class PlaceResolver(private val atlas:JourneyPlaces, private val towns:Localities, val chapters:PlaceChapters, private val map:PlaceAtlas?=null) {
+internal class PlaceResolver(private val atlas:JourneyPlaces, private val towns:Localities, val chapters:PlaceChapters, private val map:PlaceAtlas?=null,
+    geo: ReplayAtlas? = null) {
+    private val route = geo?.let { RouteCaptions(atlas,towns,chapters,it) }
+    fun country(s: TravelPlaybackState): String? {
+        if (route == null || s.currentVisit != null) return atlas.country(s)
+        return route.at(s.episodeIndex, s.routeFraction ?: return null)?.country
+    }
     private val window=towns.Window()
     private val references = towns.Window()
     private var referenceKey = Long.MIN_VALUE
@@ -144,39 +150,37 @@ internal class PlaceResolver(private val atlas:JourneyPlaces, private val towns:
     }
     /** Pure in story time. Scrubbing, replay and export cannot inherit a stale
      * town from a prior frame. Stop, privacy and gap cues always take priority. */
+    @Suppress("UNUSED_PARAMETER")
     fun displayCue(s: TravelPlaybackState, speed: Float = 1f): PlaceCue? {
-        val ep = chapters.timeline.episodes.getOrNull(s.episodeIndex) as? StoryEpisode.MovementEpisode
-        if (speed <= 0f || ep == null || ep.segment !== s.currentSegment ||
-            s.isRecordingGap || s.currentVisit != null || s.isOverflight || s.isTitleCardActive ||
-            s.isEndCardActive || ep.segment.geometryProvenance !in observed) return cue(s)
-        val movingSeconds = ep.durationStorySeconds - (chapters.timeline.byEpisode[s.episodeIndex]?.total ?: 0.0)
-        val prior = chapters.timeline.episodes.getOrNull(s.episodeIndex - 1) as? StoryEpisode.VisitEpisode
-        val mins = if (prior?.passThrough == true) prior.visit.durationMillis / 60_000L else 0L
-        val through = mins >= 1 && chapters.timeline.elapsedInEpisode(s) < 1.6f * speed
-        // In 1.6 seconds the nearest town may be kilometres behind. Use the
-        // actual administrative area instead, leaving individual names on the map.
-        if (ep.totalDistanceMeters * speed > 1000.0 * movingSeconds || through) {
-            val region = atlas.travelRegion(s.currentPosition)
-            val leg = chapters.leg(s.episodeIndex)
-            val line = when {
-                through -> if (mins < 60) "${mins}분 머묾" else "${mins / 60}시간 ${mins % 60}분 머묾"
-                region != null && leg != null && leg != region -> leg
-                else -> "이동 중"
-            }
-            return PlaceCue(region ?: leg ?: "이동 구간", line, PlaceEvidence.MOVE)
+        val i = s.episodeIndex
+        val ep = chapters.timeline.episodes.getOrNull(i) as? StoryEpisode.MovementEpisode
+        if (ep == null || ep.segment !== s.currentSegment || s.currentVisit != null ||
+            s.isRecordingGap || s.isTitleCardActive || s.isEndCardActive) return cue(s)
+        val leg = chapters.leg(i)
+        if (ep.segment.geometryProvenance !in observed) {
+            return PlaceCue("추정 경로",leg ?: "위치 미확인", PlaceEvidence.ESTIMATE)
         }
-        val precise = cue(s) ?: return null
-        val town = precise.headline.substringBeforeLast(" 약 ", "")
-        return if (town.isNotEmpty() && precise.headline.endsWith("km") && chapters.leg(s.episodeIndex) == null)
-            precise.copy(headline = town + " 주변", line = precise.headline.substringAfterLast(" 약 ") + " 거리")
-        else precise
+        if (s.isOverflight) return PlaceCue("항공 이동",leg ?: "비행 중",PlaceEvidence.MOVE)
+        val ferry = ep.segment.effectiveMode == com.traveler.core.model.TransportMode.FERRY
+        val area = if (route != null) route.at(i,s.routeFraction ?: 0.0)?.headline
+            else if (ferry) null else atlas.travelRegion(s.currentPosition)
+        val prior = chapters.timeline.episodes.getOrNull(i - 1) as? StoryEpisode.VisitEpisode
+        val mins = if (prior?.passThrough == true) prior.visit.durationMillis / 60_000L else 0L
+        val line = when {
+            mins >= 1 && chapters.timeline.elapsedInEpisode(s) < 1.6f ->
+                if (mins < 60) "${mins}분 머묾" else "${mins / 60}시간 ${mins % 60}분 머묾"
+            leg != null && leg != area -> leg
+            ferry && area != null -> "페리 이동"
+            else -> "이동 중"
+        }
+        return PlaceCue(area ?: if (ferry) "페리 이동" else "이동 구간",line,PlaceEvidence.MOVE)
     }
 
     fun cue(s:TravelPlaybackState):PlaceCue? {
         if(s.isTitleCardActive || s.isEndCardActive) return null
         val visit=s.currentVisit
         if(visit?.placeName=="Private place") return PlaceCue("비공개 장소","위치 숨김",PlaceEvidence.PRIVATE)
-        if(s.isRecordingGap) return PlaceCue("위치 기록 없음","다음 기록부터 표시",PlaceEvidence.GAP)
+        if(s.isRecordingGap) return PlaceCue("위치 기록 없음","위치 확인 대기",PlaceEvidence.GAP)
         if (visit?.hasAutomaticPlaceLabel == true) return PlaceCue("머문 곳", "방문 기록", PlaceEvidence.RECORD)
         val area=atlas.area(s.currentPosition)
         val label=visit?.publicCaption()
@@ -217,6 +221,6 @@ internal class PlaceResolver(private val atlas:JourneyPlaces, private val towns:
             return PlaceChapters(timeline,VisitLandmarks.prepare(context,visits))
         }
         fun load(context:android.content.Context,timeline:TravelStoryTimeline)=
-            PlaceResolver(JourneyPlaces.load(context),Localities.load(context),prepareChapters(context,timeline),PlaceAtlas.load(context))
+            PlaceResolver(JourneyPlaces.load(context),Localities.load(context),prepareChapters(context,timeline),PlaceAtlas.load(context),ReplayAtlas.load(context))
     }
 }

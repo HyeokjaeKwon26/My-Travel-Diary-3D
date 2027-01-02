@@ -99,8 +99,63 @@ class ReplayBoundaryTest {
         assertEquals(setOf("뉴욕주"),names.toSet())
         for(i in frames.indices.reversed())assertEquals(names[i],resolver.displayCue(frames[i],2f)?.headline)
         val here=frames.first()
-        assertEquals(resolver.cue(here),resolver.displayCue(here,0f))
+        assertEquals(resolver.displayCue(here,2f),resolver.displayCue(here,0f))
         assertEquals(PlaceEvidence.PRIVATE,resolver.displayCue(here.copy(currentVisit=visit.copy(placeName="Private place")))?.evidence)
         assertEquals("50분 머묾",resolver.displayCue(tl.evaluate(tl.jumpTo(1)))?.line)
+    }
+
+    // The first four fixes precede the false departure. The provider reported
+    // only the second half. An independently measured full track is required.
+    private fun clipped(): MovementSegment {
+        val pts = (0..10).map { i ->
+            LocationPoint("d$i", 4000000L + 30000L * i, pt(if (i == 0) .05 else i * .01),
+                if (i == 0 || i == 10) LocationSource.TIMELINE_JSON else LocationSource.DEVICE_SENSOR)
+        }
+        return b.copy(startPoint=pt(.05), endPoint=pt(.10), rawPoints=pts,
+            endTimestampEpochMs=4300000, durationMillis=300000, simplifiedPoints=pts.map { it.coordinate },
+            distanceMeters=com.traveler.core.common.geo.GeodesicUtils.pathDistanceMeters(pts.drop(5).map { it.coordinate }))
+    }
+
+    @Test fun provenTruncationChangesOnlyTheDisplayedOdometer() {
+        val source=clipped()
+        val trip=model(source)
+        val end=StoryEndCard("a","1 Day","old","1 Memory")
+        for (profile in StoryDurationProfile.values()) {
+            val tl=TravelStoryTimeline.build(trip,profile,endCard=end)
+            val drive=tl.episodes.filterIsInstance<StoryEpisode.MovementEpisode>().last()
+            assertTrue(trip.distanceRestored)
+            assertEquals(drive.totalDistanceMeters, drive.segment.distanceMeters, .01)
+            assertEquals(16000 + drive.totalDistanceMeters,tl.totalTripDistanceMeters,.01)
+            assertEquals(tl.totalTripDistanceMeters,tl.evaluate(1f).currentTraveledDistanceMeters,.01)
+            assertEquals(String.format(java.util.Locale.US,"%.1f km",tl.totalTripDistanceMeters/1000),tl.endCard!!.totalDistanceStr)
+            assertEquals(tl.totalTripDistanceMeters,TravelStoryTimeline.playbackDistance(trip),.01)
+        }
+        assertTrue(source.distanceMeters < 5000)
+        assertSame(source,trip.segments.last())
+        assertFalse(model(trip.playbackSegments.last()).distanceRestored)
+    }
+
+    @Test fun badArrivalCanOmitTheLastArc() {
+        val src=clipped()
+        val pts=src.rawPoints.reversed().map { it.copy(timestampEpochMs=8300000L-it.timestampEpochMs) }
+        val reverse=src.copy(startPoint=src.endPoint,endPoint=src.startPoint,rawPoints=pts,
+            simplifiedPoints=pts.map { it.coordinate })
+        val test=model(reverse,visit.copy(startTimestampEpochMs=4300000,endTimestampEpochMs=4500000))
+        assertTrue(test.distanceRestored)
+        assertEquals(src.distanceMeters * 2,test.playbackSegments.last().distanceMeters,2.0)
+    }
+
+    @Test fun conflictingOrInsufficientEvidenceCannotRewriteDistance() {
+        val src=clipped()
+        val cases=listOf(src.copy(distanceMeters=src.distanceMeters*2),
+            src.copy(distanceMeters=src.distanceMeters+180),
+            src.copy(geometryProvenance=GeometryProvenance.UNKNOWN),
+            src.copy(rawPoints=src.rawPoints.filterIndexed { i,_ -> i !in 6..8 }),
+            src.copy(rawPoints=src.rawPoints.mapIndexed { i,fix -> if(i==8) fix.copy(coordinate=pt(.5)) else fix }),
+            src.copy(rawPoints=src.rawPoints.mapIndexed { i,fix -> if(i==6) fix.copy(coordinate=pt(.05)) else fix }).copy(isUserOverride=true))
+        for (leg in cases) {
+            assertFalse(model(leg).distanceRestored)
+            assertEquals(leg.distanceMeters,model(leg).playbackSegments.last().distanceMeters,.001)
+        }
     }
 }

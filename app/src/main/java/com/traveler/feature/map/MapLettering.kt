@@ -12,7 +12,7 @@ import com.traveler.feature.map.renderer.TravelPlaybackState
 import com.traveler.feature.map.renderer.TravelViewportCalculator
 import kotlin.math.*
 
-/** Public place names use an outlined typeface. Only actual diary stops get a destination flag.
+/** Public place names use an outlined typeface. Diary stops use the same halo as public names.
  * The same layout is projected through the active map camera on Canvas and OpenGL. */
 internal class MapLettering(context: Context, private val style: JourneyTheme) {
     companion object { const val MAX_LABELS = 12 }
@@ -47,7 +47,12 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
     var sourceFootprint: SourceFootprint? = null
     private var lastSource: DiaryBox? = null
     var lineOfSight:((GeoPoint)->Boolean)?=null
-    private data class Caption(val text:String,val bitmap:Bitmap,val rect:RectF,val x:Float,val y:Float)
+    private data class Caption(val text:String,val bitmap:Bitmap,val rect:RectF,val x:Float,val y:Float,
+        val anchor: GeoPoint, val kind: Kind, val born: Double)
+    var opacity = 1f
+        private set
+    private var lastClock = Double.NaN
+    private var lastScale = 0.0
     private var previous=ArrayList<Caption>(10)
     private var batch=ArrayList<Caption>(10)
     private var lastWidth=0
@@ -73,7 +78,7 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
     private fun configure(kind: Kind) {
         ink.typeface = face
         ink.textSize = when (kind) {
-            Kind.STOP -> 14.4f
+            Kind.STOP -> 13.6f
             Kind.CAPITAL -> 15f
             Kind.STREET -> 11.5f
             else -> 12.9f
@@ -87,8 +92,8 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
         configure(key.kind)
         val stop = key.kind == Kind.STOP
         val name = TextUtils.ellipsize(key.text, ink, if (stop) 146f else 117f, TextUtils.TruncateAt.END).toString()
-        val width = ceil(ink.measureText(name)).toInt() + if (stop) 27 else 21
-        return Metrics(name, width, if (stop) 29 else 23).also { bounds.put(key, it) }
+        val width = ceil(ink.measureText(name)).toInt() + if (stop) 14 else 21
+        return Metrics(name, width, if (stop) 24 else 23).also { bounds.put(key, it) }
     }
 
     private fun image(key: Label): Bitmap {
@@ -110,23 +115,13 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
         ink.strokeJoin = Paint.Join.ROUND
         ink.strokeCap = Paint.Cap.ROUND
         if (stop) {
-            val r = if (pixel) 0f else 5f
-            ink.color = 0x48071313
-            c.drawRoundRect(1f,3f,w-1f,h-.2f,r,r,ink)
-            ink.color = dark
-            c.drawRoundRect(1f,1f,w-1f,h-1.5f,r,r,ink)
             ink.style = Paint.Style.STROKE
-            ink.color = 0xeef4d79b.toInt()
-            ink.strokeWidth = .95f
-            c.drawRoundRect(2f,2f,w-2f,h-2.5f,r,r,ink)
-            ink.style = Paint.Style.FILL
-            ink.color = gold
-            c.save()
-            c.rotate(45f,10.2f,y)
-            c.drawRect(7.5f,y-2.7f,12.9f,y+2.7f,ink)
-            c.restore()
             ink.color = ivory
-            c.drawText(name,17f,base,ink)
+            ink.strokeWidth = 3.6f
+            c.drawText(name,7f,base,ink)
+            ink.style = Paint.Style.FILL
+            ink.color = dark
+            c.drawText(name,7f,base,ink)
         } else if (kind == Kind.STREET && (name.endsWith("번 도로") ||
                 (name.length <= 9 && name.any { it.isDigit() } && name.none { it.isLowerCase() }))) {
             // Neutral route badge. Never infer a national highway class from a bare number.
@@ -183,7 +178,7 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
             { p, xy ->
                 view.toScreenAtY(mercatorY(p.latitude), WebMercator.unwrapLongitude(view.referenceLng,p.longitude),xy)
                 true
-            }, { b, box -> c.drawBitmap(b,null,box,stamp) }, diary)
+            }, { b, box -> stamp.alpha = (opacity*255).roundToInt(); c.drawBitmap(b,null,box,stamp) }, diary)
     }
 
     fun layout(w: Int, h: Int, model: TravelMapRenderModel, state: TravelPlaybackState?,
@@ -218,6 +213,15 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
             else -> min(150f,h/u*.32f)
         }
         val ground = groundRadius ?: min(latRadius, lonRadius * cos(Math.toRadians(center.latitude)))
+        val clock = state?.animationTimeSeconds ?: Double.NaN
+        val contiguous = previous.isNotEmpty() && clock-lastClock in 0.0..0.55 &&
+            ground / lastScale in .72..1.4 && state != null && state.activePhoto == null && !state.isOverflight
+        if (!contiguous && state != null) {
+            previous.clear()
+            retained.clear()
+        }
+        lastClock = clock
+        lastScale = ground
         val orient = state != null && !state.isOverflight && state.activePhoto == null && ground < 3.0
         val maxNames = if (wide) (if (orient) MAX_LABELS else 10) else if (orient) 8 else 7
         occupied.clear()
@@ -296,7 +300,11 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
                     val mid = y-height*.5f-(if (symbols) 16f else 0f)*u
                     // A route can force a destination to a shoulder. Check the button
                     // again there, not just at the initial position above the anchor.
-                    if (!stopAt(left,edge) && !stopAt(left,y+(if (state!=null) 38 else 11)*u) &&
+                    // With no large pin, try the actual stop first. Keep the high slot as
+                    // a fallback for the vehicle, route and playback controls.
+                    val close = state?.currentSegment != null && !symbols && !state.isOverflight &&
+                        free(left,y-12*u-height,left+width,y-12*u)
+                    if (!close && !stopAt(left,edge) && !stopAt(left,y+(if (state!=null) 38 else 11)*u) &&
                         !stopAt(x+side,mid) && !stopAt(x-side-width,mid)) return false
                     false
                 }
@@ -314,7 +322,9 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
             if (lineOfSight?.invoke(anchor)==false) return false
             val rect=RectF(boxes)
             occupied += rect
-            batch.add(Caption(text,image(label),rect,x,y))
+            val old = previous.firstOrNull { it.text == text && it.anchor == anchor }
+            val born = old?.born ?: if (contiguous) clock else clock - .2
+            batch.add(Caption(text,image(label),rect,x,y,anchor,kind,born))
             names.add(text)
             // Split a bilingual caption once, not for every town considered later.
             val divider = text.indexOf(" · ")
@@ -337,6 +347,21 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
             val text=v.publicCaption() ?: model.regionalNames?.stops?.get(v.id) ?: continue
             if (text=="Private place" || text=="Stop" || !visible(v.location)) continue
             place(text,Kind.STOP,point[0],point[1],v.location)
+        }
+        // Reproject the same geographic anchors first. Never keep a bitmap at its old
+        // screen coordinates. A route, occlusion, the information control or a photo wins.
+        // Leave room for new major centres and for at least two context signs.
+        if (contiguous && orient) {
+            for (old in previous) {
+                if (names.size >= maxNames - 3) break
+                if (old.kind != Kind.TOWN && old.kind != Kind.CAPITAL && old.kind != Kind.PEAK) continue
+                if (!visible(old.anchor)) continue
+                val x = point[0]
+                val y = point[1]
+                if (y < (top-8)*u || y > h-(bottom-8)*u ||
+                    abs(x-old.x) > 72*u || abs(y-old.y) > 72*u) continue
+                place(old.text, old.kind, x, y, old.anchor)
+            }
         }
         // Reserve context even when all the high zoom tile anchors lie offscreen.
         // Deliberately prefer only one of each type before filling the other slots.
@@ -417,7 +442,9 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
             }
         }
         towns(window.around(center,latRadius,lonRadius))
-        if (orient && names.size < (if (wide) 7 else 5) && max(latRadius,lonRadius)>=.6) {
+        // A retained name can cross the old sparse-view threshold. Fill the remaining
+        // slots even then, so the local layer never switches on and off as a group.
+        if (orient && names.size < maxNames && max(latRadius,lonRadius)>=.6) {
             val dy = (ground * 1.25).coerceIn(.08, .56)
             val dx = min(.58, dy / cos(Math.toRadians(center.latitude)).coerceAtLeast(.04))
             towns(localWindow.around(center,dy,dx))
@@ -436,6 +463,12 @@ internal class MapLettering(context: Context, private val style: JourneyTheme) {
                 self=null
             }
             boxes.set(rect); boxes.inset(4*u,3*u)
+            opacity = if (contiguous && item.born.isFinite()) {
+                val age = ((clock-item.born)/.18).coerceIn(0.0,1.0).toFloat()
+                val margin = min(min(boxes.left,w-boxes.right)-6*u,min(boxes.top-top*u,h-bottom*u-boxes.bottom))
+                val edge = (margin / (9*u)).coerceIn(0f,1f)
+                .32f + .68f * min(age*age*(3-2*age), .55f+.45f*edge)
+            } else 1f
             draw(item.bitmap,boxes)
         }
         val tmp=previous; previous=batch; batch=tmp; batch.clear()

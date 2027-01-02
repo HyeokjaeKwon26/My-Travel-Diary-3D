@@ -177,15 +177,15 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
         private val transform: Int
         init {
             val vertex = if (sprite) """
-                attribute vec3 p; attribute vec2 uv; varying mediump vec2 st;
-                void main(){ gl_Position=vec4(p,1.0); st=uv; }
+                attribute vec3 p; attribute vec2 uv; varying mediump vec2 st; varying mediump float alpha;
+                void main(){ gl_Position=vec4(p.xy,0.,1.0); st=uv; alpha=p.z; }
             """ else """
                 attribute vec3 p; attribute vec4 color; uniform mat4 view; varying mediump vec4 tint;
                 void main(){ gl_Position=view*vec4(p,1.0); tint=color; }
             """
             val fragment = if (sprite) """
-                precision mediump float; varying mediump vec2 st; uniform sampler2D label;
-                void main(){ gl_FragColor=texture2D(label,st); }
+                precision mediump float; varying mediump vec2 st; uniform sampler2D label; varying mediump float alpha;
+                void main(){ gl_FragColor=texture2D(label,st)*alpha; }
             """ else """
                 precision mediump float; varying mediump vec4 tint;
                 void main(){ gl_FragColor=tint; }
@@ -220,9 +220,13 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
                 GL.glDrawArrays(mode,0,count)
             } else {
                 // Submit all XY/Z/UV data once. No client-side attribute copies per label.
-                if (stream[0] == 0) GL.glGenBuffers(1,stream,0)
+                // Quads use a fixed capacity for MAX_LABELS. Reuse the allocation
+                // across frames and upload just the active prefix of the buffer.
+                val fresh = stream[0] == 0
+                if (fresh) GL.glGenBuffers(1,stream,0)
                 GL.glBindBuffer(GL.GL_ARRAY_BUFFER,stream[0])
-                GL.glBufferData(GL.GL_ARRAY_BUFFER,data.remaining()*4,data,GL.GL_STREAM_DRAW)
+                if (fresh) GL.glBufferData(GL.GL_ARRAY_BUFFER,data.capacity()*4,null,GL.GL_STREAM_DRAW)
+                GL.glBufferSubData(GL.GL_ARRAY_BUFFER,0,data.remaining()*4,data)
                 GL.glVertexAttribPointer(pos,3,GL.GL_FLOAT,false,20,0)
                 GL.glVertexAttribPointer(attr,2,GL.GL_FLOAT,false,20,12)
                 for (i in 0 until count) {
@@ -779,6 +783,9 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
             }
             if (theme.styled) drawSymbols(width,height,eye,car)
             if ((shot?.media ?: 0f) < .15f) traceMap("Diary3D.labels") {
+                // Let the driver start the terrain and route while the CPU projects
+                // the current frame's names. Never wait for completion here.
+                if (asyncMaps && !filmExport) GL.glFlush()
                 val labels = placeLayer ?: GlLettering(context,theme,scene,streets.geo).also { placeLayer = it }
                 labels.render(width,height,center,distance,state,motion?.position,eye,matrix,filmExport,diary,sourceFootprint) { data, textures, count ->
                     checkNotNull(stampPass).draw(data,count,GL.GL_TRIANGLE_STRIP,textures)
@@ -870,7 +877,7 @@ class TravelGlRenderer(private val context: Context, val scene: SceneGeometry,
                 val right = i%2==1
                 val top = i<2
                 val x = point.first + (if (right) size else -size)/width
-                vehicleBuffer.put(x).put(y+(if (top) size else -size)/height).put(0f)
+                vehicleBuffer.put(x).put(y+(if (top) size else -size)/height).put(1f)
                 repeat(4) { vehicleBuffer.put(1f) }
                 vehicleBuffer.put(if (right xor flip) .998f else .502f).put(v+if (top) .002f else .498f)
             }

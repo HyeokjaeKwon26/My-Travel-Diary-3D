@@ -61,8 +61,13 @@ internal class JourneyPlaces(input: InputStream, private val countries: List<Str
     }
 
     fun travelRegion(point: GeoPoint): String? {
-        val id = regionIndex(point.latitude, point.longitude)
-        val name = names[id].ifBlank { return null }
+        return regionName(regionIndex(point.latitude, point.longitude))
+    }
+
+    fun nation(id: Int) = displayCountries[countries.getOrNull(id)]?.takeIf { it.isNotBlank() }
+
+    fun regionName(id: Int): String? {
+        val name = names.getOrNull(id)?.takeIf { it.isNotBlank() } ?: return null
         // Disambiguate e.g. New York State from the city in the travel caption.
         return if (countries.getOrNull(id) == "US" && !name.endsWith("주") &&
             name != "컬럼비아 특별구" && !name.contains("워싱턴 D")) name + "주" else name

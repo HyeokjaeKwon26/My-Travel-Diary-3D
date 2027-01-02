@@ -67,10 +67,10 @@ class TimelineStoryCompressor(
     init {
         // P1-11: Consume canonical segments and visits directly without overlap violations
         val canonicalSegments = CanonicalTimelineValidator.requireNonOverlapping(
-            if (CanonicalTimelineValidator.countOverlapViolations(renderModel.segments) == 0) {
-                renderModel.segments
+            if (CanonicalTimelineValidator.countOverlapViolations(renderModel.playbackSegments) == 0) {
+                renderModel.playbackSegments
             } else {
-                MovementTimelineCanonicalizer.canonicalize(renderModel.segments).canonicalSegments
+                MovementTimelineCanonicalizer.canonicalize(renderModel.playbackSegments).canonicalSegments
             }
         ).sortedBy { it.startTimestampEpochMs }
 

@@ -84,7 +84,7 @@ internal fun PlaybackOverlays(frames: State<TravelPlaybackState>, timeline: Trav
         val compact = short && state.activePhoto != null
         val displayArea = !compact && region != null
         if (displayArea && broad) {
-            RegionMark(region!!,country,Modifier.align(Alignment.TopCenter)
+            RegionMark(region!!,cue?.line ?: country,Modifier.align(Alignment.TopCenter)
                 .padding(top = 8.dp).width((maxWidth-364.dp).coerceAtMost(320.dp)))
         }
         if (maxWidth < 360.dp && state.activePhoto == null) {
@@ -149,7 +149,7 @@ internal fun PlaybackOverlays(frames: State<TravelPlaybackState>, timeline: Trav
                             }
                         }
                         Icon(icon, null, tint = Atlas.brass, modifier = Modifier.size(16.dp))
-                        Text(cue?.line ?: if (displayArea && !broad) state.distance else mode,
+                        Text(if (broad && displayArea) (if (state.currentVisit != null) "방문" else mode) else cue?.line ?: if (displayArea) state.distance else mode,
                             Modifier.weight(1f), color = Atlas.paper,
                             fontSize = if (this@BoxWithConstraints.maxWidth < 360.dp)
                                 (13f / density.fontScale.coerceIn(1f, 1.7f)).sp else 13.sp,
@@ -174,7 +174,7 @@ internal fun PlaybackOverlays(frames: State<TravelPlaybackState>, timeline: Trav
                         fontWeight = FontWeight.SemiBold, maxLines = 1)
                     Text(day+(if(browse!=null) " · 경로" else ""), color = Atlas.brass,
                         fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1)
-                    if (displayArea && !broad && country != null)
+                    if (displayArea && country != null)
                         Text(country, color = Atlas.paper, fontSize = 12.sp, lineHeight = 15.sp,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -243,43 +243,15 @@ internal fun PlaybackOverlays(frames: State<TravelPlaybackState>, timeline: Trav
 
 
 @Composable
-private fun RegionMark(name: String, country: String?, modifier: Modifier) {
-    val paper = Color(0xFFFFF8E6)
-    val gold = Color(0xFFFFD181)
-    val dark = mapHud.copy(alpha = 1f)
-    // One text node per line. Never overlap names or animate the card itself.
-    val place = name
-    val nation = country
-    Box(modifier, contentAlignment = Alignment.Center) {
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.matchParentSize()) {
-                val w=size.width
-                val h=size.height
-                val cut=8.dp.toPx()
-                val path=Path().apply {
-                    moveTo(cut,0f);lineTo(w-cut,0f);lineTo(w,cut);lineTo(w,h-cut)
-                    lineTo(w-cut,h);lineTo(cut,h);lineTo(0f,h-cut);lineTo(0f,cut);close()
-                }
-                drawPath(path,Brush.verticalGradient(listOf(dark,dark.copy(alpha=.94f))))
-                drawPath(path,gold.copy(alpha=.88f),style=androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
-                for (x in listOf(10.dp.toPx(),w-10.dp.toPx())) {
-                    val y=h*.5f
-                    val r=2.55.dp.toPx()
-                    drawPath(Path().apply { moveTo(x,y-r);lineTo(x+r,y);lineTo(x,y+r);lineTo(x-r,y);close() },gold)
-                }
-            }
-            Column(Modifier.padding(horizontal=22.dp,vertical=5.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-                if (nation!=null && nation!=place) Row(verticalAlignment=Alignment.CenterVertically,
-                    horizontalArrangement=Arrangement.spacedBy(7.dp)) {
-                    Spacer(Modifier.width(18.dp).height(1.dp).background(gold.copy(alpha=.56f)))
-                    Text(nation,color=gold,fontSize=11.sp,fontWeight=FontWeight.SemiBold,letterSpacing=1.4.sp,
-                        lineHeight=14.sp,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f,false))
-                    Spacer(Modifier.width(18.dp).height(1.dp).background(gold.copy(alpha=.56f)))
-                }
-                Text(place,Modifier.testTag("journey-region"),color=paper,fontSize=20.sp,
-                    lineHeight=25.sp,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center,
-                    maxLines=1,overflow=TextOverflow.Ellipsis)
-            }
-        }
+private fun RegionMark(name: String, detail: String?, modifier: Modifier) {
+    Column(modifier.background(mapHud, RoundedCornerShape(14.dp))
+        .border(1.dp, mapEdge, RoundedCornerShape(14.dp))
+        .padding(horizontal = 12.dp, vertical = 5.dp),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(name, Modifier.testTag("journey-region"), color = Atlas.paper, fontSize = 18.sp,
+            lineHeight = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (detail != null && detail != name) Text(detail, color = Atlas.brass, fontSize = 12.sp,
+            lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

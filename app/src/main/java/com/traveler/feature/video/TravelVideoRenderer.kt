@@ -186,7 +186,7 @@ class TravelVideoRenderer(
                     com.traveler.feature.map.PlaceEvidence.PRIVATE,
                     com.traveler.feature.map.PlaceEvidence.GAP,
                     com.traveler.feature.map.PlaceEvidence.ESTIMATE -> null
-                    else -> regions.country(state)
+                    else -> resolver.country(state)
                 }
                 overlay.draw(canvas,width,height,frame,media,prior,false,cue?.headline,country)
                 shot.photo?.let { photo ->

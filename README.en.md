@@ -1,33 +1,37 @@
 # My Travel Diary 3D
 
-[한국어](README.md) · **English** · Android 8.0+ · **22.0.0**
+[한국어](README.md) · **English** · Android 8.0+ · **23.0.0**
 
 Build a travel diary from your phone's photos or Google Maps Timeline. Replay a route on 3D terrain, then gather photos from several trips into a PDF or a short film with music.
 
-**[Universal APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v22.0.0/My-Travel-Diary-3D-22.0.0-universal.apk)** · [ARM64 APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v22.0.0/My-Travel-Diary-3D-22.0.0-arm64-v8a.apk) · [Release notes](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v22.0.0) · [User guide](docs/INSTALLATION_3D.en.md) · [Report an issue](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
+**[Universal APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v23.0.0/My-Travel-Diary-3D-23.0.0-universal.apk)** · [ARM64 APK](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v23.0.0/My-Travel-Diary-3D-23.0.0-arm64-v8a.apk) · [Release notes](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/tag/v23.0.0) · [User guide](docs/INSTALLATION_3D.en.md) · [Report an issue](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/issues)
 
-![Landscape replay of the Grand Canyon sample in 3D](docs/screenshots/22.0.0/canyon.png)
+![Ferry replay in 3D 23.0.0. The route is illustrative.](docs/screenshots/23.0.0/harbor.png)
 
-*Grand Canyon route shown in 3D 22.0.0. The route is illustrative.*
+*Ferry replay in 3D 23.0.0. The route is illustrative.*
 
-## What changed in 22.0.0
+## What changed in 23.0.0
 
-**Open a saved trip and press play.** No need to import the trip again or reanalyse your photos.
+**The heading shows where you are. The second line shows where you’re headed.** Open a saved trip to try it.
 
-- **Place names**　At high playback speeds, the header shows the region while towns and roads stay on the map. Pause for details about the current location.
-- **Continuous travel**　When two legs of the same journey connect and use the same mode of transport, the trip can pass through an automatic stop without pausing if there are no photos to show. The stop stays in the chapter list. Selected photos and manually marked visits keep their own scenes.
-- **Route corrections**　An imported drive can start or end at a coordinate copied from another time. The player only corrects it when several GPS fixes agree with the adjacent visit. Original coordinates and recorded distances stay intact.
+- On a ferry the first line can identify a nearby port or a body of water. In the example, 뉴욕항 means New York Harbor and 리버티섬 방면 means toward Liberty Island.
+- Pausing or changing playback speed keeps the same heading at a given point. The map gives visible names priority and fades new labels in. Light outlines replace the black badges on stops.
+- When GPS fixes confirm missing distance, playback and new videos include it in their totals. Compare this with the originally recorded distance in the diary.
 
-New videos follow the same route and stop rules. Export again to apply the changes to a previously saved video.
+Place lookup works offline. Port names are proximity hints. When the location is uncertain, the player can show just the mode of travel or a generic heading. You can use your saved trips and existing photo selections. Export again to update a video.
 
-The playback tests cover saved trips and newly imported routes. [See the tests and limitations](docs/verification-22.0.0.md)
+[Test results and limitations](docs/verification-23.0.0.md)
 
-The Finger Lakes region in three offline test drives. These images show the map layer without playback controls.
+Offline map views of three test drives around the Finger Lakes in New York.
 
 <table>
 <tr><th width="33%">Western section</th><th width="33%">Lake Ontario</th><th width="33%">Eastern section</th></tr>
-<tr><td valign="top"><img src="docs/screenshots/22.0.0/regional-1.png" width="300" alt="3D · Western section" /></td><td valign="top"><img src="docs/screenshots/22.0.0/regional-2.png" width="300" alt="3D · Lake Ontario" /></td><td valign="top"><img src="docs/screenshots/22.0.0/regional-3.png" width="300" alt="3D · Eastern section" /></td></tr>
+<tr><td valign="top"><img src="docs/screenshots/23.0.0/regional-1.png" width="300" alt="3D · Western section" /></td><td valign="top"><img src="docs/screenshots/23.0.0/regional-2.png" width="300" alt="3D · Lake Ontario" /></td><td valign="top"><img src="docs/screenshots/23.0.0/regional-3.png" width="300" alt="3D · Eastern section" /></td></tr>
 </table>
+
+Grand Canyon replay
+
+![3D · Grand Canyon](docs/screenshots/23.0.0/canyon.png)
 
 
 ## Starting a trip
@@ -40,12 +44,12 @@ The map leaves room for the info button and map credits as the playback controls
 
 <table>
 <tr><th>Boston during replay</th><th>Automatic and edited names</th><th>Map sources</th></tr>
-<tr><td valign="top"><img src="docs/screenshots/22.0.0/labels.png" width="300" alt="3D · Boston route" /></td><td valign="top"><img src="docs/screenshots/22.0.0/place-check.png" width="300" alt="3D · Stop list with Cambridge" /></td><td valign="top"><img src="docs/screenshots/22.0.0/sources.png" width="300" alt="3D · Map credits" /></td></tr>
+<tr><td valign="top"><img src="docs/screenshots/23.0.0/labels.png" width="300" alt="3D · Boston route" /></td><td valign="top"><img src="docs/screenshots/23.0.0/place-check.png" width="300" alt="3D · Stop list with Cambridge" /></td><td valign="top"><img src="docs/screenshots/23.0.0/sources.png" width="300" alt="3D · Map credits" /></td></tr>
 </table>
 
 <table>
 <tr><th width="33%">Trip library</th><th width="33%">Travel diary</th><th width="33%">Video settings</th></tr>
-<tr><td valign="top"><img src="docs/screenshots/22.0.0/home.png" width="300" alt="Trip library" /></td><td valign="top"><img src="docs/screenshots/22.0.0/diary.png" width="300" alt="Travel diary" /></td><td valign="top"><img src="docs/screenshots/22.0.0/export.png" width="300" alt="Video settings" /></td></tr>
+<tr><td valign="top"><img src="docs/screenshots/23.0.0/home.png" width="300" alt="Trip library" /></td><td valign="top"><img src="docs/screenshots/23.0.0/diary.png" width="300" alt="Travel diary" /></td><td valign="top"><img src="docs/screenshots/23.0.0/export.png" width="300" alt="Video settings" /></td></tr>
 </table>
 
 Keep the existing 3D app installed. Open it online with startup checks enabled, or tap **업데이트 확인** in the library to check manually.
@@ -56,7 +60,7 @@ Keep the existing 3D app installed. Open it online with startup checks enabled, 
 - **Follow connected roads and paths.** For nearby fixes, the app looks for a connected road, rail line, footpath or ferry route on the saved map. It checks direction and bridge or tunnel levels. When several routes fit equally well it keeps the recorded line. A sudden jump and immediate return are checked against travel speed and location uncertainty.
 - **Save detail for later stops too.** In map settings, open **오프라인 지도 → 여행 경로 상세 지도**. Enable **Wi-Fi에서 정밀 지도 자동 저장** to see **긴 여행 지도 이어받기**. This separate switch allows up to six consecutive passes on unmetered Wi-Fi.
 
-<img src="docs/screenshots/22.0.0/repair.png" width="340" alt="Separate controls for route review and photo selection in a saved diary" />
+<img src="docs/screenshots/23.0.0/repair.png" width="340" alt="Separate controls for route review and photo selection in a saved diary" />
 
 Review leaves your notes, visits and photos in place. It skips manual edits, mismatched intervals and splits that could break photo links. Map-based adjustments affect replay and export only. Sparse GPS records may still differ from the path you took.
 
@@ -67,17 +71,17 @@ Open an existing diary to use these changes. Let the map finish saving before yo
 
 Use the second switch under **여행 경로 상세 지도**. The upper switch controls river data.
 
-<img src="docs/screenshots/22.0.0/precision.png" width="340" alt="3D · Find the Wi-Fi switch for detailed maps" />
+<img src="docs/screenshots/23.0.0/precision.png" width="340" alt="3D · Find the Wi-Fi switch for detailed maps" />
 
 </details>
 
 ## Find a stop during replay
 
-Look at the top left to see the stop you reached. Your edits take priority. Between stops, the player shows the previous and next entries for that day when available. **인근** means “nearby.” A nearby town is a reference point and never creates a visit in your diary.
+The heading appears at the top centre on wide screens and at the top left in portrait mode. At stops, your edits take priority. Travel directions come from visits recorded that day. **인근** means “nearby.” A nearby town is a reference point and never creates a visit in your diary.
 
 <table>
 <tr><th width="33%">Place and route</th><th width="33%">Day view</th><th width="33%">Entire trip</th></tr>
-<tr><td valign="top"><img src="docs/screenshots/22.0.0/playback.png" width="300" alt="3D Place and route" /></td><td valign="top"><img src="docs/screenshots/22.0.0/directory.png" width="300" alt="3D Day view" /></td><td valign="top"><img src="docs/screenshots/22.0.0/whole.png" width="300" alt="3D Entire trip" /></td></tr>
+<tr><td valign="top"><img src="docs/screenshots/23.0.0/playback.png" width="300" alt="3D Place and route" /></td><td valign="top"><img src="docs/screenshots/23.0.0/directory.png" width="300" alt="3D Day view" /></td><td valign="top"><img src="docs/screenshots/23.0.0/whole.png" width="300" alt="3D Entire trip" /></td></tr>
 </table>
 
 1. Tap the **date** at the top right for the day's route and stops. Gold marks your position. Dotted lines indicate estimated routes.
@@ -124,7 +128,7 @@ Use **위치 없는 화보 · PDF/PNG** in the diary to choose protected places 
 
 ## Save place names and streets for offline replay
 
-The app includes a [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/) index of lakes, rivers and selected roads. Coverage varies by region and scale. A road cue requires several matching GPS fixes. It does not confirm which road you drove on. In 3D, the app checks the loaded terrain to avoid placing names behind ridges.
+The app includes a [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/) index of administrative regions, ports, seas, lakes, rivers and selected roads. Coverage varies by region and scale. A road name on the map does not confirm which road you drove on. In 3D, the app checks the loaded terrain to avoid placing names behind ridges.
 
 Open **오프라인 준비 → 한 번에 준비** to save available media and regional data. Street detail is included where available. You can also save maps separately.
 
@@ -146,7 +150,7 @@ The retrospective uses local photo classifications and trip statistics. Edit a p
 
 <table>
 <tr><th width="33%">Photo storage</th><th width="33%">Backup and recovery</th><th width="33%">New trip</th></tr>
-<tr><td valign="top"><img src="docs/screenshots/22.0.0/storage.png" width="300" alt="Photo storage" /></td><td valign="top"><img src="docs/screenshots/22.0.0/backup.png" width="300" alt="Backup and recovery" /></td><td valign="top"><img src="docs/screenshots/22.0.0/new-trip.png" width="300" alt="New trip" /></td></tr>
+<tr><td valign="top"><img src="docs/screenshots/23.0.0/storage.png" width="300" alt="Photo storage" /></td><td valign="top"><img src="docs/screenshots/23.0.0/backup.png" width="300" alt="Backup and recovery" /></td><td valign="top"><img src="docs/screenshots/23.0.0/new-trip.png" width="300" alt="New trip" /></td></tr>
 </table>
 
 1. In the library, open **백업 → 자동 백업 설정 → 폴더 선택하고 켜기**. Choose a folder you control. The app keeps its backups in **MyTravelDiary-3D**, separate from the other edition.

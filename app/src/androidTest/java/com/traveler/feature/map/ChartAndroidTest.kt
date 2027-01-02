@@ -347,8 +347,9 @@ class ChartAndroidTest {
             File(context.getExternalFilesDir(null),"fixed-rgba").apply { mkdirs() } else null
         val profile=args.getString("profileLabels")=="true"
         val legacy=context.packageManager.getPackageInfo(context.packageName,0).versionName=="20.0.0"
+        if (audit) File(out,"names.tsv").writeText("")
         File(out,"regional.csv").printWriter().use { log ->
-            log.println("extent,frame,count,ms,rgba,labels,rasters,labelUs,cpuUs")
+            log.println("extent,frame,count,ms,rgba,labels,rasters,labelUs,cpuUs,mapUs,uploadUs,mipUs,drawUs,readUs")
             for (extent in paths) withPbuffer(w,h) {
                 val points=List(101){ GeoPoint(42.99+.04*cos(it*.09),-76.83+extent*(it/100.0-.5)) }
                 val seg=MovementSegment("regional",1000000L,10000000L,points.first(),points.last(),
@@ -366,7 +367,19 @@ class ChartAndroidTest {
                     var startCpu=0L
                     var labelUs=0L
                     var cpuUs=0L
+                    // Sample separately from normal timings. GL work can complete on readback.
+                    var frameStart=0L
+                    var uploadEnd=0L
+                    var mipStart=0L
+                    var mipUs=0L
+                    var cameraEnd=0L
                     if (profile) renderer.probe={ phase ->
+                        when (phase) {
+                            "upload" -> uploadEnd=System.nanoTime()
+                            "beforeMip" -> mipStart=System.nanoTime()
+                            "afterMip" -> if (mipStart!=0L) mipUs=(System.nanoTime()-mipStart)/1000
+                            "cameraMap" -> cameraEnd=System.nanoTime()
+                        }
                         if (phase=="ribbons") {
                             startLabels=System.nanoTime()
                             startCpu=android.os.Debug.threadCpuTimeNanos()
@@ -379,8 +392,13 @@ class ChartAndroidTest {
                     check(frames.size>30)
                     repeat(36) { i ->
                         val state=frames[(frames.size*(.28+i*.012)).toInt()]
+                        uploadEnd=0L
+                        mipStart=0L
+                        mipUs=0L
                         val start=System.nanoTime()
+                        frameStart=start
                         renderer.render(w,h,state,true)
+                        val drawEnd=if (profile) System.nanoTime() else start
                         rgba.rewind()
                         GLES20.glReadPixels(0,0,w,h,GLES20.GL_RGBA,GLES20.GL_UNSIGNED_BYTE,rgba)
                         val ms=(System.nanoTime()-start)/1e6
@@ -388,6 +406,8 @@ class ChartAndroidTest {
                         val layer=renderer.javaClass.getDeclaredField("placeLayer").apply { isAccessible=true }.get(renderer)
                         val labels=layer.javaClass.getDeclaredField("type").apply { isAccessible=true }.get(layer) as MapLettering
                         val n=labels.visibleNames.size
+                        if (audit) File(out,"names.tsv").appendText(
+                            "$extent\t$i\t" + labels.visibleNames.sorted().joinToString("|") + "\n")
                         check(n>0 || legacy) { "No place labels on drive $extent at frame $i" }
                         val hash=if (audit) java.util.zip.CRC32().apply { rgba.rewind(); update(rgba) }.value else 0L
                         if (raw != null) File(raw,"$extent-$i.rgba").outputStream().use { file ->
@@ -397,7 +417,9 @@ class ChartAndroidTest {
                         val signature=if (audit) java.util.zip.CRC32().apply {
                             update(labels.visibleNames.joinToString("|").toByteArray())
                         }.value else 0L
-                        log.println("$extent,$i,$n,$ms,$hash,$signature,${labels.rasterizedCount},$labelUs,$cpuUs")
+                        log.println("$extent,$i,$n,$ms,$hash,$signature,${labels.rasterizedCount},$labelUs,$cpuUs," +
+                            "${(cameraEnd-frameStart).coerceAtLeast(0L)/1000},${(uploadEnd-frameStart).coerceAtLeast(0L)/1000},$mipUs," +
+                            "${(drawEnd-start)/1000},${if (profile) (ms*1000).toLong()-(drawEnd-start)/1000 else 0}")
                         if (i in listOf(9,18,27)) {
                             rgba.rewind()
                             image.copyPixelsFromBuffer(rgba)

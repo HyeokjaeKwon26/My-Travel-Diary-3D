@@ -61,6 +61,7 @@ class LabelCoverageAndroidTest {
             File(out, "references.txt").writeText("total=${points.size} near=$near withDistance=$named")
             if (!local) check(named > near && named == points.size)
         }
+        val sets = StringBuilder()
         val csv = StringBuilder("span,film,frame,count,micros,rasters,signature\n")
         for (film in listOf(false, true)) for (span in listOf(.07, .22, .48)) {
             val w = if (film) 1280 else 720
@@ -70,7 +71,7 @@ class LabelCoverageAndroidTest {
             val scale = min(w,h) / (span * 2)
             points.forEachIndexed { i, p ->
                 val state = TravelPlaybackState(i.toFloat()/points.size, i*1000L, p, TransportMode.CAR, 0f,
-                    cameraCenter=p, cameraSpanLat=h/scale, cameraSpanLng=w/scale)
+                    cameraCenter=p, cameraSpanLat=h/scale, cameraSpanLng=w/scale, animationTimeSeconds=i/30.0)
                 val cosLat = cos(Math.toRadians(p.latitude))
                 boxes.clear()
                 val start = System.nanoTime()
@@ -90,9 +91,11 @@ class LabelCoverageAndroidTest {
                     val key = labels.visibleNames.joinToString("|")+boxes.joinToString("|")
                     java.util.zip.CRC32().apply { update(key.toByteArray()) }.value
                 } else 0L
+                if (audit) sets.appendLine("$span-$film\t$i\t" + labels.visibleNames.sorted().joinToString("|"))
                 csv.appendLine("$span,$film,$i,${boxes.size},$us,${labels.rasterizedCount},$signature")
             }
         }
         File(out, "coverage.csv").writeText(csv.toString())
+        if (audit) File(out, "coverage.tsv").writeText(sets.toString())
     }
 }

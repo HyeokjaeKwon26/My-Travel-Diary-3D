@@ -1,18 +1,18 @@
 # My Travel Diary 3D user guide
 
-[Download 22.0.0 for Android 8.0 or later](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v22.0.0/My-Travel-Diary-3D-22.0.0-universal.apk) · [Screenshots](../README.en.md) · [한국어](INSTALLATION_3D.md)
+[Download 23.0.0 for Android 8.0 or later](https://github.com/HyeokjaeKwon26/My-Travel-Diary-3D/releases/download/v23.0.0/My-Travel-Diary-3D-23.0.0-universal.apk) · [Screenshots](../README.en.md) · [한국어](INSTALLATION_3D.md)
 
-## What changed in 22.0.0
+## What changed in 23.0.0
 
-**Open a saved trip and press play.** No need to import the trip again or reanalyse your photos.
+**The heading shows where you are. The second line shows where you’re headed.** Open a saved trip to try it.
 
-- **Place names**　At high playback speeds, the header shows the region while towns and roads stay on the map. Pause for details about the current location.
-- **Continuous travel**　When two legs of the same journey connect and use the same mode of transport, the trip can pass through an automatic stop without pausing if there are no photos to show. The stop stays in the chapter list. Selected photos and manually marked visits keep their own scenes.
-- **Route corrections**　An imported drive can start or end at a coordinate copied from another time. The player only corrects it when several GPS fixes agree with the adjacent visit. Original coordinates and recorded distances stay intact.
+- On a ferry the first line can identify a nearby port or a body of water. In the example, 뉴욕항 means New York Harbor and 리버티섬 방면 means toward Liberty Island.
+- Pausing or changing playback speed keeps the same heading at a given point. The map gives visible names priority and fades new labels in. Light outlines replace the black badges on stops.
+- When GPS fixes confirm missing distance, playback and new videos include it in their totals. Compare this with the originally recorded distance in the diary.
 
-New videos follow the same route and stop rules. Export again to apply the changes to a previously saved video.
+Place lookup works offline. Port names are proximity hints. When the location is uncertain, the player can show just the mode of travel or a generic heading. You can use your saved trips and existing photo selections. Export again to update a video.
 
-The word ‘인근’ means nearby. If the app shows a distance next to a town, it is the approximate straight-line distance to its centre. The label does not add a visit to your diary.
+A nearby place is labelled 인근. This does not create a visit in the diary.
 
 ## Starting a trip
 

@@ -73,7 +73,7 @@ class PlaceResolverTest {
         assertEquals(PlaceEvidence.ESTIMATE,r.cue(state.copy(currentSegment=seg.copy(geometryProvenance=GeometryProvenance.ESTIMATED_GEODESIC)))!!.evidence)
         assertEquals(PlaceEvidence.GAP,r.cue(state.copy(currentSegment=seg.copy(id="bridge_test",geometryProvenance=GeometryProvenance.CONTINUITY_ESTIMATE)))!!.evidence)
         val hidden=PlaceChapters(TravelStoryTimeline.build(TravelMapRenderModel(listOf(a,b.copy(placeName="Private place")),listOf(seg))))
-        assertEquals("이전 기록 · 내가 정한 전망대",hidden.leg(i))
+        assertEquals("내가 정한 전망대 출발",hidden.leg(i))
     }
     @Test fun flightsNeverNameTownsBeneathThemAsNearbyStops() {
         val plane = seg.copy(transport=TransportPrediction(TransportMode.AIRPLANE,1f,"test"))
@@ -178,7 +178,9 @@ class PlaceResolverTest {
         assertEquals(header(state), header(moving))
         assertEquals("", header(moving).distance)
         assertEquals(PlaybackOverlayContent.distance(moving), header(moving, true).distance)
-        assertNotEquals(header(state), header(state.copy(currentPosition = q)))
+        // Two points in the same region must retain the heading. A real border must change it.
+        assertEquals(header(state), header(state.copy(currentPosition = q)))
+        assertNotEquals(header(state), header(state.copy(currentPosition = GeoPoint(37.8,-111.6))))
         assertNotEquals(header(state), header(state.copy(storyTimeMs = state.storyTimeMs + 86400000)))
         val hidden = state.copy(currentVisit = a.copy(placeName = "Private place"))
         assertEquals(PlaceEvidence.PRIVATE, header(hidden).cue?.evidence)
@@ -189,7 +191,7 @@ class PlaceResolverTest {
         val reference = PlaceResolver(atlas, towns, PlaceChapters(tl))
         for (i in (0..400) + (400 downTo 0)) {
             val frame = tl.evaluate(i / 400f)
-            val expected = reference.cue(frame)
+            val expected = reference.displayCue(frame)
             val actual = header(frame)
             assertEquals(expected, actual.cue)
             assertEquals(expected?.headline ?: frame.currentVisit?.publicCaption() ?: atlas.label(frame), actual.region)
@@ -220,6 +222,37 @@ class PlaceResolverTest {
                 }.take(60)
                 assertEquals(expected, window.around(names, center, span, span))
             }
+        }
+    }
+
+    @Test fun harbourAndDirectionRemainIndependentOfPlaybackSpeed() {
+        val geo = ReplayAtlas(java.nio.ByteBuffer.wrap(File(dir,"replay.atlas").readBytes()))
+        val port = GeoPoint(40.69,-74.035)
+        val dock = GeoPoint(40.698,-74.017)
+        assertEquals("뉴욕항",geo.water(port))
+        assertNotNull(geo.water(GeoPoint(44.0,-82.0)))
+        assertNull(geo.region(GeoPoint(0.0,-30.0)))
+        assertNull(geo.water(GeoPoint(39.74,-104.99)))
+        val areas = File(dir,"regions.bin").inputStream().use { JourneyPlaces(it,File(dir,"countries.txt").readLines()) }
+        assertEquals("뉴욕주",areas.regionName(geo.region(GeoPoint(40.78,-73.97))!!))
+        assertEquals("미국",areas.nation(geo.region(GeoPoint(40.78,-73.97))!!))
+        assertEquals("대한민국",areas.nation(geo.region(GeoPoint(37.56,126.98))!!))
+        val boat = seg.copy(startPoint=dock,endPoint=port,simplifiedPoints=listOf(dock,port),
+            transport=TransportPrediction(TransportMode.FERRY,1f,"test"))
+        val stop = b.copy(placeName="리버티섬",location=port)
+        val timeline = TravelStoryTimeline.build(TravelMapRenderModel(listOf(stop),listOf(boat)))
+        val resolver = PlaceResolver(areas,towns,PlaceChapters(timeline),geo=geo)
+        val moving = (0..200).map { timeline.evaluate(it/200f) }.filter { it.currentSegment != null }
+        assertTrue(moving.size > 5)
+        for (frame in moving.reversed()) {
+            val cue = resolver.displayCue(frame,1f)!!
+            assertEquals("뉴욕항",cue.headline)
+            assertEquals("리버티섬 방면",cue.line)
+            assertEquals(cue,resolver.displayCue(frame,0f))
+            assertEquals(cue,resolver.displayCue(frame,3f))
+            assertNull(resolver.country(frame))
+            assertEquals(PlaceEvidence.PRIVATE,resolver.displayCue(frame.copy(
+                currentVisit=stop.copy(placeName="Private place")))?.evidence)
         }
     }
 }

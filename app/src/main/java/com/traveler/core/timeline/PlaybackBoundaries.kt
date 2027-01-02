@@ -6,7 +6,7 @@ import com.traveler.core.common.geo.GeodesicUtils.distanceMeters
 import com.traveler.core.model.*
 
 /** A Timeline activity can start at a fix copied from much later in the same drive.
- * Recover the display track only. The archive, edits, IDs, timestamps and odometer stay intact. */
+ * Recover the display track only. The archive, edits, IDs, timestamps and original odometer stay intact. */
 internal object PlaybackBoundaries {
     fun recover(visits: List<Visit>, legs: List<MovementSegment>): List<MovementSegment> {
         if (visits.isEmpty() || legs.isEmpty()) return legs
@@ -27,10 +27,60 @@ internal object PlaybackBoundaries {
             if (last != null) pts[pts.lastIndex] = pts.last().copy(coordinate = last)
             val line = MotionGuard.filter(pts, leg.effectiveMode).map { it.coordinate }
             if (changed == null) changed = legs.toMutableList()
-            changed[i] = leg.copy(startPoint = first ?: leg.startPoint, endPoint = last ?: leg.endPoint,
+            val recovered = leg.copy(startPoint = first ?: leg.startPoint, endPoint = last ?: leg.endPoint,
                 rawPoints = pts, simplifiedPoints = DouglasPeucker.simplify(line, 20.0))
+            val distance = displayDistance(leg, recovered, first != null, last != null)
+            changed[i] = if (distance == leg.distanceMeters) recovered else recovered.copy(distanceMeters = distance)
         }
         return changed ?: legs
+    }
+
+    // The segment distance may already include the missing prefix. Accept a new
+    // odometer only when dense independent GPS fixes explain BOTH the missing
+    // arc and the remaining recorded length. A double repair is ambiguous.
+    private fun displayDistance(leg: MovementSegment, recovered: MovementSegment,
+                                first: Boolean, last: Boolean): Double {
+        val recorded = leg.distanceMeters
+        if (first == last || !recorded.isFinite() || recorded <= 0.0 ||
+            (leg.geometryProvenance != GeometryProvenance.OBSERVED &&
+                leg.geometryProvenance != GeometryProvenance.SIMPLIFIED_OBSERVED)) return recorded
+        val points = if (first) recovered.rawPoints else recovered.rawPoints.asReversed()
+        val anchor = if (first) leg.startPoint else leg.endPoint
+        val direction = if (first) 1 else -1
+        var previous = points.first()
+        var length = 0.0
+        var missing = 0.0
+        var matched = false
+        var fixes = 0
+        var after = 0
+        for (i in 1..points.lastIndex) {
+            val fix = points[i]
+            val sensor = fix.source == LocationSource.DEVICE_SENSOR &&
+                (fix.coordinate.accuracyMeters ?: Float.MAX_VALUE) in 0f..35f
+            if (!sensor && i != points.lastIndex) continue
+            val dt = (fix.timestampEpochMs - previous.timestampEpochMs) * direction
+            val step = distanceMeters(previous.coordinate, fix.coordinate)
+            if (dt !in 0L..90_000L || !step.isFinite() || step > 100.0 + dt * .065 ||
+                (dt == 0L && step > 1.0)) return recorded
+            previous = fix
+            length += step
+            if (!sensor) continue
+            fixes++
+            if (matched) after++
+            if (fixes >= 4 && (fix.timestampEpochMs - points.first().timestampEpochMs)*direction >= 120_000L &&
+                distanceMeters(fix.coordinate, anchor) <= 25.0) {
+                if (matched && length - missing > 100.0) return recorded // loop, ambiguous cut
+                if (!matched) missing = length
+                matched = true
+            }
+        }
+        if (!matched || after < 3 || missing < 1500.0 ||
+            kotlin.math.abs(length - missing - recorded) > maxOf(75.0, minOf(350.0, recorded * .002))) return recorded
+        val drawn = com.traveler.core.common.geo.GeodesicUtils.pathDistanceMeters(
+            com.traveler.core.terrain.SharedRouteGeometry.path(recovered))
+        if (!drawn.isFinite() || kotlin.math.abs(drawn - length) > maxOf(50.0, minOf(350.0, length * .003)) ||
+            drawn - recorded < missing * .9) return recorded
+        return drawn
     }
 
     private val roadModes = setOf(TransportMode.CAR, TransportMode.BUS)

@@ -39,6 +39,20 @@ class VehicleRenderAndroidTest {
                 TripDayItem.VisitItem(home),TripDayItem.MovementItem(segment),TripDayItem.VisitItem(end)),totalDistanceMeters=distance)))
         val repository=TripRepositoryImpl(TravelerDatabase.getDatabase(context))
         runBlocking {
+            if (InstrumentationRegistry.getArguments().getString("harbor") == "true") {
+                // Synthetic waypoints for a repeatable public, offline ferry UI test.
+                val water = listOf(GeoPoint(40.703,-74.016),GeoPoint(40.699,-74.021),
+                    GeoPoint(40.694,-74.027),GeoPoint(40.689,-74.035),GeoPoint(40.6895,-74.043))
+                val meters = GeodesicUtils.pathDistanceMeters(water)
+                val crossing = segment.copy(id="test-crossing",startPoint=water.first(),endPoint=water.last(),
+                    simplifiedPoints=water,distanceMeters=meters,transport=TransportPrediction(TransportMode.FERRY,1f,"QA"),
+                    geometryProvenance=GeometryProvenance.OBSERVED)
+                val finish = end.copy(id="test-finish",placeName="리버티섬",location=water.last())
+                repository.saveTrip(Trip("showcase-harbor","New York Harbor","2026-09-12","2026-09-12",meters,
+                    days=listOf(TripDay(1,"2026-09-12","America/New_York",listOf(
+                        TripDayItem.MovementItem(crossing),TripDayItem.VisitItem(finish)),totalDistanceMeters=meters))))
+                return@runBlocking
+            }
             repository.saveTrip(trip)
             repository.saveTrip(CanyonDemo.trip().copy(id="modern-showcase-canyon",title="Canyon Road Trip"))
         }

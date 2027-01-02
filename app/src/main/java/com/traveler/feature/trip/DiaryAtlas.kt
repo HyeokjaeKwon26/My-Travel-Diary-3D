@@ -60,35 +60,53 @@ internal fun DiaryIndex(trip: Trip, onJump: (Int) -> Unit) {
 }
 
 @Composable
-internal fun TripSummaryHeader(trip: Trip) {
-    val distance = String.format(Locale.US, "%,.1f km", trip.totalDistanceMeters / 1000.0)
-    val metrics = listOf(Triple(Icons.Default.Route, distance, "이동 거리"),
+internal fun TripSummaryHeader(
+    trip: Trip,
+    visits: List<com.traveler.core.model.Visit> = emptyList(),
+    segments: List<com.traveler.core.model.MovementSegment> = emptyList()
+) {
+    val playback by produceState<Double?>(null, visits, segments) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val model = com.traveler.feature.map.renderer.TravelMapRenderModel(visits, segments)
+            if (model.distanceRestored) com.traveler.feature.map.story.TravelStoryTimeline.playbackDistance(model)
+            else null
+        }
+    }
+    val distance = String.format(Locale.US, "%,.1f km", (playback ?: trip.totalDistanceMeters) / 1000.0)
+    val metrics = listOf(Triple(Icons.Default.Route, distance, if (playback == null) "이동 거리" else "재생 거리"),
         Triple(Icons.Default.PhotoLibrary, "${trip.totalMediaCount}개", "사진·영상"),
         Triple(Icons.Default.DateRange, "${trip.days.size}일", "여행 기간"))
     val shape = RoundedCornerShape(14.dp)
-    BoxWithConstraints(Modifier.fillMaxWidth().background(Atlas.card,shape).border(1.dp,Atlas.rule,shape)
-        .padding(vertical = 12.dp, horizontal = 8.dp)) {
-        if (maxWidth.value / LocalDensity.current.fontScale < 300) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                metrics.forEach { (icon,value,label) ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(icon,null,Modifier.size(18.dp),tint = Atlas.copper)
-                        Text(label, Modifier.weight(1f).padding(start = 8.dp), color = Atlas.secondary)
-                        Text(value, fontWeight = FontWeight.Bold)
+    Column {
+        BoxWithConstraints(Modifier.fillMaxWidth().background(Atlas.card,shape).border(1.dp,Atlas.rule,shape)
+            .padding(vertical = 12.dp, horizontal = 8.dp)) {
+            if (maxWidth.value / LocalDensity.current.fontScale < 300) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    metrics.forEach { (icon,value,label) ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(icon,null,Modifier.size(18.dp),tint = Atlas.copper)
+                            Text(label, Modifier.weight(1f).padding(start = 8.dp), color = Atlas.secondary)
+                            Text(value, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            } else Row(verticalAlignment = Alignment.CenterVertically) {
+                metrics.forEachIndexed { index,(icon,value,label) ->
+                    if (index != 0) Spacer(Modifier.height(36.dp).width(1.dp).background(Atlas.rule))
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Icon(icon,null,Modifier.size(15.dp),tint = Atlas.copper)
+                            Text(label, color = Atlas.secondary, fontSize = 12.sp)
+                        }
+                        Text(value, color = Atlas.ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     }
                 }
             }
-        } else Row(verticalAlignment = Alignment.CenterVertically) {
-            metrics.forEachIndexed { index,(icon,value,label) ->
-                if (index != 0) Spacer(Modifier.height(36.dp).width(1.dp).background(Atlas.rule))
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Icon(icon,null,Modifier.size(15.dp),tint = Atlas.copper)
-                        Text(label, color = Atlas.secondary, fontSize = 12.sp)
-                    }
-                    Text(value, color = Atlas.ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                }
-            }
+        }
+        if (playback != null) {
+            val recorded = String.format(Locale.US, "%,.1f km", trip.totalDistanceMeters / 1000.0)
+            Text("원본 기록 $recorded · GPS로 확인한 누락 구간을 재생 거리에 포함했습니다.",
+                color = Atlas.secondary, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
         }
     }
 }
